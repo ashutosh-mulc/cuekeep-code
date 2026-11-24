@@ -40,4 +40,4 @@ gate:
   max_refresh_every: 4
   max_overhead_frac: 0.15     # paging adds ≤ 15% to a full-KV decode step
   max_commit_frac: 0.05       # waiting for fetches adds ≤ 5% (lookahead hides the copy)
-  judge: preregistered        # preregistered | in_process. Switching needs the human (E005 README)
+  judge: in_process          # decided by the human 2026-11-24, before round 1 ran (decisions/0006)

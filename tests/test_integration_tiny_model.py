@@ -136,6 +136,6 @@ def test_e005_round1_with_in_process_baseline_runs(tiny_dir):
     exp = "E005-paging-overhead-microbench"
     rdir = REPO_ROOT / out.split(f"[run] {exp} → ")[1].split()[0]
     s = json.loads((rdir / "summary.json").read_text())
-    assert s["in_process/decode_samples"] == 2 * 3 and s["gate/judge"] == "preregistered"
+    assert s["in_process/decode_samples"] == 2 * 3 and s["gate/judge"] == "in_process"   # decided 2026-11-24
     assert s["gate/valid"] is False                                # timings only count on CUDA
     assert "batched/n4096/g4/k4/total_ms" in s and "per_layer/n4096/g4/k4/total_ms" in s
