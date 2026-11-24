@@ -60,7 +60,7 @@ python scripts/run.py experiments/E005-paging-overhead-microbench/config.gate.ya
 ```
 
 Report the `gate/*` block, both the `gate/preregistered/*` and the `gate/in_process/*` values.
-`gate/pass` follows the pre-registered baseline until the human decides otherwise.
+`gate/pass` follows the in-process baseline (decided 2026-11-24).
 
 ## Step 2: the gate dump and G6, side by side
 

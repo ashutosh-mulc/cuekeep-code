@@ -90,8 +90,9 @@ Changes (decisions/0006):
 **In-process baseline.** The real model decodes at 4,096 visual tokens in 8 rounds of 32 tokens,
 interleaved with paging steps at the gate point. Medians are compared.
 
-**Judging.** Both verdicts are reported. `gate/pass` follows `gate.judge: preregistered` (E000's mean,
-42.9 ms) until the human decides whether the in-process baseline should judge.
+**Judging (decided by the human 2026-11-24, before round 1 ran).** `gate/pass` follows the
+in-process baseline (`gate.judge: in_process`). The verdict against the pre-registered 42.9 ms (E000's
+mean, inflated by contention on the shared GPU) is still reported, as `gate/preregistered/*`.
 
 Laptop check (MPS, 34 layers, 4,096 tokens, g = 4; not representative of CUDA copies):
 | | refresh_every 1 | refresh_every 4 |

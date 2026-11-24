@@ -1,7 +1,7 @@
 # 0006: Build G4–G6 code ahead of their gates; how G4, G5 and G6 are run
 
 - **Date:** 2026-11-16
-- **Status:** accepted (one item awaits the human: G5's judging baseline)
+- **Status:** accepted (G5's judging baseline decided by the human on 2026-11-24: in-process)
 
 ## Context
 The server cannot push and runs only what is prepared on the laptop. It gets one working session per
@@ -26,8 +26,9 @@ code. The human asked for everything that can be prepared to be ready for the ne
      15.9 ms to 6.8 ms.
    - Round 1 also measures a **baseline in the same process**. The real model decodes at the gate's
      visual-token count, interleaved with paging steps, and medians are compared. Both verdicts are
-     reported. `gate.judge` stays `preregistered` (E000's mean, 42.9 ms) **until the human decides**
-     whether `in_process` should judge, since this changes the judging after a failure.
+     reported. **Decided by the human on 2026-11-24, before round 1 ran: the in-process baseline
+     judges G5** (`gate.judge: in_process`). The pre-registered 42.9 ms (E000's mean, inflated by
+     contention on the shared GPU) is still reported, as `gate/preregistered/*`.
 
 3. **G6 (E002) uses an in-repo harness on MathVista-mini and ScreenSpot-Pro**, not VLMEvalKit's full
    suite. The pre-registration was revised before any run. Reasons:
