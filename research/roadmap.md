@@ -1,5 +1,8 @@
 # Roadmap
 
+> **2026-11-26:** the paging milestones below are paused ([decisions/0007](decisions/0007-pivot-to-analysis-paper.md)).
+> Active plan: [experiment_design_analysis.md](experiment_design_analysis.md) (G8–G10, then E009).
+
 _Last updated: 2026-11-12 · Target: ICML 2027 submission (late Jan 2027; confirm the exact date when the call is out)_
 
 The order of work follows the gates in [experiment_design.md](experiment_design.md). A milestone is

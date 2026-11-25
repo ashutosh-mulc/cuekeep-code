@@ -19,3 +19,16 @@ P0 = must contrast head-on in the paper.
 | P2 | MuKV | arXiv 2605.22269 | Multi-grained visual KV | ☐ |
 | P2 | EffiVLM-Bench | arXiv 2506.00479 | Eval protocol for KV methods on VLMs | ☐ |
 | P2 | KV Cache Offloading for Context-Intensive Tasks | arXiv 2604.08426 | ShadowKV on Qwen3 | ☐ |
+
+## Added 2026-11-26 (analysis paper)
+
+See [surveys/2026-11-26-literature-check.md](surveys/2026-11-26-literature-check.md) for what was verified.
+
+| P | Paper | ID | Why | Status |
+|---|---|---|---|---|
+| P0 | VisiPruner | EMNLP 2025, DOI 10.18653/v1/2025.emnlp-main.955 | Layer-wise information flow; check the claimed "attention ≠ utility" result | ☐ read PDF |
+| P0 | Visual CoT | NeurIPS 2024 D&B | Evidence boxes for reasoning questions (RQ2 beyond ScreenSpot-Pro) | ☐ |
+| P1 | Hallucination backtracking (2026) | PMC (per the list) | When grounding deteriorates during generation (RQ3 metrics) | ☐ verify |
+| P1 | Seeing Far and Clearly | CVPR 2025 (per the list) | Causal attention interventions for hallucination | ☐ verify |
+| P1 | Blink | CVPR 2026 (per the list) | Dynamic resolution following attention | ☐ verify (CVF 403) |
+| P2 | VGR, RSVP, image-grounded CoT survey | ICLR 2026 / ACL 2025 / ACL 2026 (per the list) | Grounded intermediate reasoning | ☐ verify |
