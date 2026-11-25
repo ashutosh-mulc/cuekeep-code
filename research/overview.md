@@ -1,54 +1,65 @@
-# Overview
+# Overview: do thinking VLMs re-read the image?
 
-_Last updated: 2026-11-11_
+_Last updated: 2026-11-26 · Direction set by [decisions/0007](decisions/0007-pivot-to-analysis-paper.md) ·
+The earlier paging direction is archived at [archive/overview_v1_paging.md](archive/overview_v1_paging.md)._
+
+**Target:** an analysis and faithfulness paper (ACL / EMNLP style; confirm the submission cycle).
+**Model:** Qwen3-VL-4B-Thinking. **Status:** plan written, awaiting approval; no results yet.
 
 ## Problem
 
-Thinking VLMs such as Qwen3-VL-Thinking reason for thousands of tokens about an image. Throughout
-decoding, the visual tokens' KV (hundreds to thousands of entries per image, in every layer) stays
-resident on the GPU and is attended at every step. Existing visual-token pruning methods fall into
-two groups:
+Thinking VLMs reason over an image for hundreds to thousands of tokens. Visual-token pruning work
+increasingly assumes that what matters during decoding can be read off attention. DSTP (Kim et al.,
+arXiv 2604.12358), for example, detects a "relevant visual information shift" as a drop in cosine
+similarity between each decode step's attention over visual tokens and the prefill attention, and
+re-admits tokens accordingly. That evidence is correlational. No paper we have read (checked
+2026-11-26; see [literature/surveys/2026-11-26-literature-check.md](literature/surveys/2026-11-26-literature-check.md))
+asks the causal question at each decoding step: **when the model's attention moves to an image
+region, does its next prediction actually start to depend on that region?** And when a needed
+region is no longer available, what does the model do?
 
-- **Prune once, before or at prefill** (FastV, PDrop, SparseVLM, DART, ...). What a long reasoning
-  trace needs from the image changes over time, so evidence pruned early is lost when the trace later
-  needs it. DSTP documents this "relevant visual information shift".
-- **Select per step but keep everything resident** (VisionPulse, ViMoD, SparseVILA). These save
-  compute, but not memory. ViMoD's reported peak memory is *higher* than full KV.
+## Research questions
 
-## Core idea: pooled-KV paging
+- **RQ1 (attention vs reliance).** At each decode step, how well does attention to an image area
+  predict the causal effect of hiding that area on the next-token distribution?
+- **RQ2 (re-reading vs absorption).** Once the model has used an evidence region, is that evidence
+  carried forward in the text stream, or must it be re-read? Measured as the accuracy of the final
+  answer when the ground-truth evidence region is hidden from decode step t onwards, as a function of t.
+- **RQ3 (causes vs exposes).** When pruning makes a thinking VLM fail, does it destroy evidence the
+  model was relying on, or expose an existing weakness (low reliance on the evidence even without
+  pruning)? And when the evidence is gone, does the model hedge, re-look, or answer confidently
+  wrong (faithfulness)?
 
-1. Partition each image's merged token grid into g×g **regions**.
-2. For each region, keep one **pooled entry** (mean K, mean V) on the GPU. It takes part in attention
-   with a **log m bias**, where m is the region's size, so a region whose keys are all equal is
-   represented *exactly*. The pooled entries act as a coarse, always-on stand-in for the whole image.
-3. Move the **exact region KV** to pinned host memory.
-4. At each decode step (or every k steps), compute a **query-aware demand score** for every region.
-   The score is the pooled logit plus a low-rank key-covariance correction. Fetch the top regions
-   into a fixed-size GPU slot pool, and **evict under a hard memory cap**.
-5. When a region is resident, attention uses its exact KV in place of its pooled stand-in.
+## Hypotheses (directional, pre-registered in the experiments)
 
-## Hypotheses
+- **H0 (premise):** decoding steps materially depend on vision: hiding all visual tokens from a single
+  step's query changes the next-token distribution (KL ≥ 0.1 nats) at a non-trivial fraction of
+  steps, including late in the trace.
+- **H1:** attention is a weak guide to reliance: across image areas, the per-step rank correlation
+  between attention share and causal effect is moderate at best, and the top-attended area is often
+  not the area the step relies on most.
+- **H2:** hiding the evidence region early hurts much more than hiding it late; after the model has
+  first relied on it, much of the evidence is carried in the text stream (absorption), so late
+  removal costs little.
+- **H3:** under pruning, wrong answers are mostly confident wrong answers (few hedges or re-look
+  attempts), and pruning failures concentrate on samples whose clean-run reliance on the evidence
+  region was high.
 
-- **H1 (fidelity):** with the log m bias, the pooled stand-ins preserve attention output well enough
-  that a small resident budget recovers full-KV accuracy on thinking benchmarks.
-  → [E001](../experiments/E001-pooled-attention-fidelity/)
-- **H2 (dynamics):** the regions a thinking trace needs shift during decoding, so recall beats
-  prune-once at equal memory.
-- **H3 (systems):** at a hard GPU visual-KV cap well below full KV, end-to-end latency stays
-  competitive once PCIe transfer is included, and the longer traces caused by degraded perception
-  are counted too.
+Each can fail. A failed H1 (attention is a good proxy) is itself publishable as support for
+attention-based dynamic pruning; the plan treats it as a fork, not a dead end.
 
-## Claimed contributions (draft)
+## Why this is defensible against close work
 
-1. A training-free pooled stand-in with a log m bias. It is exact in the limit, and the paper should
-   state an error bound in terms of within-region key spread.
-2. A query-aware demand score with a low-rank covariance correction, used both to choose fetches and
-   to drive eviction under a hard cap.
-3. A real offload implementation that reduces measured peak GPU memory, unlike ViMoD and VisionPulse.
-4. An evaluation on long thinking traces that reports total response time, PCIe bytes per token and
-   peak memory alongside accuracy.
+- DSTP and attention-structure hallucination detectors (e.g. Cao et al., arXiv 2605.11559) measure
+  attention, not effect. We intervene: we hide one area from one query and measure the change.
+- Layer-wise analyses (VisiPruner, DyVTE) study where in the network visual information flows, inside
+  a forward pass. Our axis is decoding time, across a long reasoning trace.
+- Ground-truth evidence boxes (ScreenSpot-Pro) let us ask whether reliance lands on the *right* region,
+  which no paper we read does.
 
-> ⚠️ This overview was reconstructed on 2026-11-11 from the baseline-codebase survey
-> ([literature/surveys/2026-11-11-baseline-codebases-survey.md](literature/surveys/2026-11-11-baseline-codebases-survey.md)).
-> The original design conversation was not imported. Check the details in [method.md](method.md)
-> against it, especially the exact form of the demand score.
+## Tools (from the earlier direction, reused)
+
+Teacher-forced capture (`analysis/capture.py`; reproduces greedy decoding exactly), the masked-attention
+hook pattern (`sim/paged_sim.py`), loaders with a fixed dev / test split, the run tracker and the gate
+ledger. New: a per-step intervention probe on the KV cache, and evidence-region masking during
+free-running generation (to be built once the plan is approved).

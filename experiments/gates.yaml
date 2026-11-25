@@ -78,3 +78,18 @@ gates:
     - E006 main
     - baseline implementations
     status: pending
+  G8:
+    title: Decode-time visual reliance exists (analysis paper)
+    experiment: E007-attention-vs-reliance
+    unlocks: [G9, G10, E007 main]
+    status: pending
+  G9:
+    title: Attention vs causal reliance per decode step (analysis paper)
+    experiment: E007-attention-vs-reliance
+    unlocks: [E007 main]
+    status: pending
+  G10:
+    title: Evidence-removal timing on ScreenSpot-Pro (analysis paper)
+    experiment: E008-evidence-timing
+    unlocks: [E008 main]
+    status: pending
