@@ -1,7 +1,7 @@
 ---
 citekey: cao2026laplacian
 title: "When Looking Is Not Enough: Visual Attention Structure Reveals Hallucination in MLLMs"
-authors: ["Cao, Fanpu", "Zou, Xin", "Hu, Xuming", "Xiong, Hui"]
+authors: "Cao, Fanpu; Zou, Xin; Hu, Xuming; Xiong, Hui"
 year: 2026
 venue: "arXiv preprint (12 May 2026), no venue stated"
 arxiv: "2605.11559"

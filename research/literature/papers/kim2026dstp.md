@@ -1,7 +1,7 @@
 ---
 citekey: kim2026dstp
 title: "Why and When Visual Token Pruning Fails? A Study on Relevant Visual Information Shift in MLLMs Decoding"
-authors: ["Kim, Jiwan", "Kim, Kibum", "Kim, Wonjoong", "Lee, Byung-Kwan", "Park, Chanyoung"]
+authors: "Kim, Jiwan; Kim, Kibum; Kim, Wonjoong; Lee, Byung-Kwan; Park, Chanyoung"
 year: 2026
 venue: "arXiv preprint (no venue stated on arXiv, v2 15 Apr 2026)"
 arxiv: "2604.12358"
@@ -35,3 +35,23 @@ step attends to drift away from the prefill selection ("RVIS"); DSTP detects the
   token-ablation test that the shifted tokens are used, no link to specific reasoning steps, and no
   ground-truth evidence regions. These are exactly RQ1–RQ2 in research/overview.md.
 - Their output-length finding motivates our RQ3 faithfulness measurements.
+
+## Algorithm details for the reimplementation (read 2026-11-26, arXiv HTML v2)
+Verbatim in the text: Eq. 1, 2, 4, 5, 7; τ = 0.75 (Sec. 5.1, footnote 12); L = 20 (Sec. 5.1); "After this
+duration, the initial prefill-stage set X_v^Pruned is reused" (Sec. 4.2). Read from a summary, not
+verbatim: Algorithm II and appendices H, L and N.
+- Eq. 1: a = Softmax(q K_vᵀ / √d) over the visual keys only. The prefill reference is the last
+  instruction token, and the prefill keep set is the top-k of it (Eq. 2).
+- Eq. 4–5: s_l = cos(a^Pruned_t0, a^Pruned_tl), with both softmaxes over the k retained keys. The trigger
+  fires when s_l < τ.
+- CPTS:
+  - Score the reserved tokens with the step's query (Eq. 6), take the top-k over all visual tokens, and
+    form the union with the prefill set (Eq. 7, k ≤ k* ≤ 2k).
+  - Keep the union for L steps, then revert to the prefill set.
+  - Detection only runs when the window is closed (Algorithm II, from the summary).
+- The same tokens are used in all layers (Appendix N). FastV prunes "at the second layer" (Appendix H).
+  Decoding is greedy with max_new_tokens 4,096 (Appendix H). The hardware is an L40S.
+- Not stated: which layer produces the attention vectors, head aggregation, and whether pruned KV is
+  kept or deleted. Our choices are in decisions/0008.
+- Table 3 ablation (Qwen3-VL, MathVerse / MMMU-Pro): random trigger 37.69 / 22.36; running-average
+  trigger 51.51 / 27.68; CPTS 52.54 / 30.52. Appendix F: without reversion, 44.04 / 22.03.

@@ -1,0 +1,44 @@
+# Gate G13 (the plan's gate 3): if the key evidence disappears partway through reasoning, does the answer change?
+# Needs G12 passed and G12's finished `full` run:
+#   GPUS=0 SCRIPT=scripts/run_conditions.py bash scripts/launch.sh experiments/E012-evidence-mask-timing/config.gate.yaml \
+#       --jobs 4 --set source_run=runs/E011-counterfactual-chart-pairs/<ts>-full
+# Verdict: python scripts/analyze_gates.py experiments/E012-evidence-mask-timing/config.gate.yaml
+extends:
+  - configs/base.yaml
+  - configs/model/qwen3_vl_4b_thinking.yaml
+
+tier: gate
+requires_gates: [G12]
+seed: 0
+model:
+  decoding: greedy
+  max_new_tokens: 8192
+
+source_run: null                       # G12's full run directory (gives the items, reference answers and trace lengths)
+pairs_dir: data/chart_pairs/synthetic-v1   # must be the pairs that source_run used (checked)
+n_items: 30                            # the first 30 pairs (pair order) that full answers right on both images
+require_correct_both: true
+role: edit                             # the edited image: the edited mark decides its answer by construction
+probe:
+  layers: [1, 18, 35]                  # per-step rvis_cos and key-region attention mass (steps.jsonl.gz); plus entropy
+
+condition: full
+conditions:
+  full:     {kind: full}                                          # rerun with the probe; determinism check vs G12
+  key-f0:   {kind: region_mask, region: key, from_frac: 0.0}
+  key-f25:  {kind: region_mask, region: key, from_frac: 0.25}
+  key-f50:  {kind: region_mask, region: key, from_frac: 0.5}
+  key-f75:  {kind: region_mask, region: key, from_frac: 0.75}
+  rand-f0:  {kind: region_mask, region: random, from_frac: 0.0}
+  rand-f25: {kind: region_mask, region: random, from_frac: 0.25}
+  rand-f50: {kind: region_mask, region: random, from_frac: 0.5}
+  rand-f75: {kind: region_mask, region: random, from_frac: 0.75}
+run_conditions: [full, key-f0, key-f25, key-f50, key-f75, rand-f0, rand-f25, rand-f50, rand-f75]
+
+gate:
+  id: G13
+  full: full
+  late_frac: 0.5               # "masking from 0.5 onward"
+  front_early_min: 0.20        # front-loaded: key from 0 changes > 20 % of answers ...
+  front_late_max: 0.05         # ... and key from 0.5 changes < 5 %
+  spread_late_min: 0.10        # spread: key from 0.5 still changes > 10 %

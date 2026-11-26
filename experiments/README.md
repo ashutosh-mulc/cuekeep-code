@@ -2,7 +2,8 @@
 
 The plan is staged: small **gates** on fixed dev-split samples decide go / no-go, and each **main**
 tier is held until its gates pass. The design, thresholds and on-fail actions are in
-[research/experiment_design.md](../research/experiment_design.md); the live status is in
+[research/experiment_design.md](../research/experiment_design.md) (paging, paused) and
+[research/experiment_design_gates_v3.md](../research/experiment_design_gates_v3.md) (active: G11–G13); the live status is in
 [gates.yaml](gates.yaml) (`python scripts/gate.py list`).
 
 Each experiment is a folder `E###-slug/`, created with `python scripts/new_experiment.py "title"`:
@@ -17,6 +18,8 @@ Each experiment is a folder `E###-slug/`, created with `python scripts/new_exper
 
 ```bash
 python scripts/run.py experiments/E003-attention-shift/config.gate.yaml dump_path=<dir>   # refuses if a required gate has not passed
+GPUS=0 SCRIPT=scripts/run_conditions.py bash scripts/launch.sh experiments/E011-counterfactual-chart-pairs/config.gate.yaml --jobs 3   # one run per condition
+python scripts/analyze_gates.py experiments/E011-counterfactual-chart-pairs/config.gate.yaml   # G11-G13 verdicts across condition runs
 python scripts/gate.py set G3 passed --evidence runs/E003-attention-shift/<ts>-gate --note "gap 0.14 on ScreenSpot-Pro"
 ```
 
@@ -34,4 +37,7 @@ experiment or a failed gate; its `negative_results` feed the paper's limitations
 | [E004](E004-teacher-forced-paging-fidelity/) | Paging fidelity under teacher forcing | G4 | — (gate only) | ☐ ready; held by G2, G3 | — | 2026-11-12 |
 | [E005](E005-paging-overhead-microbench/) | Paging overhead microbenchmark | G5 | — (gate only) | ✗ round 0; round 1 ready | Overhead 0.60× of a decode step (limit 0.15): per-layer host syncs; lookahead hides the copy | 2026-11-12 |
 | [E006](E006-accuracy-memory-tradeoff/) | Accuracy vs visual-KV memory | G7 (pilot) | G3, G4, G6, G7 | ☐ planned | — | 2026-11-12 |
+| [E010](E010-no-image-control/) | No-image control on MathVerse (plan gate 1) | G11 | — (gate only) | ☐ ready to run | — | 2026-11-26 |
+| [E011](E011-counterfactual-chart-pairs/) | Counterfactual chart pairs under pruning (plan gate 2) | G12 | — (gate only) | ☐ ready to run | — | 2026-11-26 |
+| [E012](E012-evidence-mask-timing/) | Evidence-mask timing (plan gate 3) | G13 | — (gate only) | ☐ ready; held by G12 | — | 2026-11-26 |
 <!-- index:end -->

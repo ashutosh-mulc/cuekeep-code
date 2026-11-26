@@ -1,0 +1,16 @@
+# ARS Material Passport `experiment_provenance[]` entry (schema: ARS shared/contracts/passport/experiment_provenance_entry.schema.json).
+# Exported with `python scripts/export_provenance.py`. Keep it honest: ARS integrity gates check claims against it.
+experiment_id: "E012"
+title: "Evidence-mask timing (gate G13)"
+description: "On 30 chart pairs the full model answers right, hide the edited mark's visual tokens (or a same-size random region) from decode step t = f x T onward, f in {0, 0.25, 0.5, 0.75}, and measure how often the answer changes; per-step attention and entropy logs for later signal analysis."
+repro_lock: null
+repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per run in runs/E012-evidence-mask-timing/<timestamp>/, including the G12 source run."
+planned_vs_executed:
+  - planned: "full rerun + key and random region masks from 4 times on 30 edited images (270 generations)"
+    executed: false
+    skip_reason: "held by G12"
+negative_results: []
+known_limitations:
+  - "30 items: a 5 % change rate is at most one changed answer."
+  - "The mask hides the region from decode-step queries only; the prompt's text tokens have already attended to it during prefill."
+  - "Synthetic bar charts only."

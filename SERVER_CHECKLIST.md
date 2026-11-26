@@ -1,126 +1,143 @@
 # Server checklist (GPU agent)
 
-Rewritten 2026-11-16 for the next server session. Read this before doing anything on the server.
+Rewritten 2026-11-26 for the go/no-go gates G11–G13. Read this before doing anything on the server.
 
 ## How this works
 
-- **The server cannot push to git.** All code is written and tested on the laptop, pushed, and
-  pulled here. The server agent **runs prepared commands only**. Do not edit tracked files: the edits
-  cannot leave the server, and they make every run `git_dirty`.
-- If something fails, do not patch the code here. Stop that step, report the full error and log, and
+- **The server cannot push to git.** All code is written and tested on the laptop, pushed, and pulled
+  here. The server agent **runs prepared commands only**. Do not edit tracked files: the edits cannot
+  leave the server, and they make every run `git_dirty`.
+- **If something fails, do not patch the code here.** Stop that step, report the full error and log, and
   carry on with the steps that do not depend on it.
-- **Report back** by encoding the run folders, without the large `.pt` files:
-  `encode_dir.sh <runs/...> > out.txt` (it keeps `.json`, `.jsonl`, `.yaml` and `.log`). Paste it with a
-  short status: what ran, `gate/*` from each `summary.json`, and anything unexpected.
+- **Report back** by encoding the run folders: `encode_dir.sh <runs/...> > out.txt`. It keeps `.json`,
+  `.jsonl`, `.yaml` and `.log`. Each run also writes `outputs.jsonl.gz`, `tokens.jsonl.gz` and
+  `steps.jsonl.gz` (full traces and per-step logs); these stay on the server, so do not delete them.
+  Paste the encoding with a short status: what ran, each gate's `analysis.md`, and anything unexpected.
 - **Gate decisions are recorded on the laptop**, not here. The ledger here stays as pulled.
-- **The GPU is shared** with other jobs; that is normal. Report medians for timings.
-- Background: [research/experiment_design.md](research/experiment_design.md). Status as of 2026-11-16:
-  G0 ✓, G1 ✓, G5 ✗ (round 0); the others are pending.
+- **The GPU is shared** with other jobs; that is normal. Several of our jobs share one GPU (`--jobs`), each
+  holding a copy of the 4B model (about 10 GB with its KV).
+- **Background:**
+  - [research/experiment_design_gates_v3.md](research/experiment_design_gates_v3.md) and
+    [research/decisions/0008](research/decisions/0008-pruning-faithfulness-gates.md);
+  - the pre-registrations in `experiments/E010-*`, `E011-*` and `E012-*/README.md`.
+  - The earlier paging gates are paused (decisions/0007); do not run them.
 
 ---
 
-## Step 0: sync, tests, data (about 15 minutes)
+## Step 0: sync, install, tests, data (about 20 minutes)
 
 ```bash
 cd <repo>                                        # /group-volume/a.mulchandan/Research/ICML2027/cuekeep-code
-git stash push -u -m "server-local-2026-11-15"   # once; keeps the earlier local edits. runs/ is ignored, so untouched
+git status --short                               # if not empty: git stash push -u -m "server-local-$(date +%F)", and say what was stashed
 git pull
 git log -1 --oneline                             # must be the commit named in the laptop's message
-git status --short                               # must be empty
 source .venv/bin/activate
-pytest -q                                        # expect: 74 passed, none failed
-python -c "from datasets import load_dataset; print(len(load_dataset('AI4Math/MathVista', split='testmini')))"   # expect 1000
+uv pip install "matplotlib==3.10.7"              # new: chart pairs (or: python -m pip install "matplotlib==3.10.7")
+pytest -q                                        # expect: 106 passed (the CUDA tests included)
+python -c "from datasets import load_dataset; print(len(load_dataset('AI4Math/MathVerse', 'testmini', split='testmini')))"   # expect 3940
+nvidia-smi --query-gpu=index,memory.used,memory.total --format=csv   # 4 of our jobs need about 45 GB free on one GPU
 ```
 
-`pytest -q` includes:
-- the math, loader and scoring tests;
-- the tiny-Qwen3-VL integration tests (the dump, E001, E003, E004 and E005 on CPU);
-- three CUDA paging-cache tests.
+- **Any failure: stop and report.**
+- **One test may skip:** `test_bf16_hook_exact_where_nothing_is_hidden` skips if generation is not
+  bitwise repeatable on the GPU. Report the skip, then continue.
 
-Any failure: stop and report. The MathVista line downloads the dataset once (needed by the dump and
-G6), so neither stalls later.
-
-One-minute CUDA dry runs of the new code paths:
+CUDA dry run of the condition runner on the tiny model (about 3 minutes). It writes runs with the tiny
+model, and the gate analysis ignores those:
 
 ```bash
 python -m cuekeep.testing.tiny_qwen3vl /tmp/cuekeep_tiny
-python scripts/dump_visual_kv.py configs/dump/tiny.yaml model.id=/tmp/cuekeep_tiny device=cuda \
-    model.device_map=cuda:0 allow_cpu=false --tag cuda-dryrun                    # expect samples_ok 3, units 8
-python scripts/run.py experiments/E004-teacher-forced-paging-fidelity/config.gate.yaml model.id=/tmp/cuekeep_tiny \
-    model.max_new_tokens=48 'method.layers_paged="1:"' 'datasets=[{name: synthetic, n: 1}]' \
-    --tag cuda-dryrun --override-gates "tiny-model CUDA dry run"                 # expect gate/c1_equivalence true
+python scripts/make_pairs.py --out /tmp/cuekeep_pairs_dry --n 3 --seed 5 --size 352 288
+python scripts/run_conditions.py experiments/E011-counterfactual-chart-pairs/config.gate.yaml --jobs 3 \
+    --tag-prefix cuda-dryrun- --set model.id=/tmp/cuekeep_tiny --set pairs_dir=/tmp/cuekeep_pairs_dry \
+    --set n_pairs=3 --set pairs_expected_sha256=null --set model.max_new_tokens=16      # expect "failed: none"
 ```
 
-## Step 1: G5 round 1, alone on our side (about 10 minutes)
-
-Timing-sensitive, so start nothing else of ours while it runs:
+## Step 1: G11, Vision Dominant arm (the deciding arm; about 6 h with 4 jobs)
 
 ```bash
-python scripts/run.py experiments/E005-paging-overhead-microbench/config.gate.yaml --tag round1
+GPUS=0 SCRIPT=scripts/run_conditions.py bash scripts/launch.sh experiments/E010-no-image-control/config.gate.yaml \
+    --jobs 4 --tag-prefix vd- --set dataset.version=vision_dominant
 ```
 
-Report the `gate/*` block, both the `gate/preregistered/*` and the `gate/in_process/*` values.
-`gate/pass` follows the in-process baseline (decided 2026-11-24).
+- **Conditions.** This runs `full`, `fastv33`, `dstp` and `blank` on 100 dev problems, each in its own
+  process and run directory (`runs/E010-no-image-control/<ts>-vd-<condition>/`).
+- **Progress.** The driver log is the `launch.sh` log; it prints a line as each condition finishes and
+  `[conditions] done` at the end. Per-condition logs are in `runs/E010-no-image-control/_launch/`.
+- **Check after about 20 minutes** that each `results.jsonl` is growing. Report early if every row has
+  `hit_cap: true` or `think_closed: false`, or if a log shows an error.
+- **Second GPU.** If one is free, start step 2 on it (`GPUS=1`) instead of waiting.
 
-## Step 2: the gate dump and G6, side by side
+## Step 2: G12, counterfactual chart pairs (about 3 h, then about 3 h)
 
 ```bash
-GPUS=0 SCRIPT=scripts/dump_visual_kv.py bash scripts/launch.sh configs/dump/gate.yaml     # about 1 hour
-GPUS=0 bash scripts/launch.sh experiments/E002-full-kv-reference/config.gate.yaml          # 2-4 hours (300 generations)
+python scripts/make_pairs.py --out data/chart_pairs/synthetic-v1 --n 100 --seed 20261126 \
+    --expect-sha e4d79f6e6ab54cff64b643692622516fa8bbbee0d23a32bbb35078e2d4378ec0
+GPUS=0 SCRIPT=scripts/run_conditions.py bash scripts/launch.sh experiments/E011-counterfactual-chart-pairs/config.gate.yaml --jobs 3
 ```
 
-(Use a second GPU for E002 if one is free: `GPUS=1`.)
-
-- **Dump checks:** `samples_ok` is 16 (or say which samples were skipped and why), and the size is ≤ 5 GB.
-- **G6 output:** `runs/E002-full-kv-reference/<ts>/samples.jsonl` has every answer with its score. If an
-  accuracy is far below the official score, look at ~10 answers marked wrong and say whether they are
-  really wrong or the extraction missed them.
-
-## Step 3: G3 and G2 on the dump (minutes)
+- **Pairs.** A digest warning from `make_pairs.py` is not an error. Report it with the matplotlib and
+  FreeType versions it prints.
+- **Conditions.** The launch runs `full`, `fastv33` and `dstp`.
+- **When `dstp` has finished,** run FastV at DSTP's measured budget, naming the `dstp` run directory:
 
 ```bash
-python scripts/run.py experiments/E003-attention-shift/config.gate.yaml dump_path=runs/DUMP-gate/<ts>/units
-python scripts/run.py experiments/E001-pooled-attention-fidelity/config.gate.yaml dump_path=runs/DUMP-gate/<ts>/units
+GPUS=0 SCRIPT=scripts/run_conditions.py bash scripts/launch.sh experiments/E011-counterfactual-chart-pairs/config.gate.yaml \
+    --conditions fastv-matched --jobs 1 \
+    --set conditions.fastv-matched.keep_ratio_from_run=runs/E011-counterfactual-chart-pairs/<ts>-dstp
+python scripts/analyze_gates.py experiments/E011-counterfactual-chart-pairs/config.gate.yaml
 ```
 
-If E001's `gate/capture_max_rel_err` ≥ 0.01, the capture is suspect: report it, do not trust its
-other numbers, and do not go on to step 4.
+The analysis prints the table and `gate/*`, and writes `runs/E011-counterfactual-chart-pairs/<ts>-analysis/`.
 
-## Step 4: G4, only if G3 *and* G2 computed `gate/pass: true` (2-3 hours)
+## Step 3: G13, only if step 2 printed `gate/pass: true` (about 1 h with 4 jobs)
 
-The ledger on the server still shows G2 and G3 as pending, so name the evidence in the override:
+The ledger here still shows G12 as pending, so name the evidence in the override:
 
 ```bash
-GPUS=0 bash scripts/launch.sh experiments/E004-teacher-forced-paging-fidelity/config.gate.yaml \
-    --override-gates "G3 pass in runs/E003-attention-shift/<ts>, G2 pass in runs/E001-pooled-attention-fidelity/<ts>; ledger is updated on the laptop"
+GPUS=0 SCRIPT=scripts/run_conditions.py bash scripts/launch.sh experiments/E012-evidence-mask-timing/config.gate.yaml \
+    --jobs 4 --set source_run=runs/E011-counterfactual-chart-pairs/<ts>-full \
+    --override-gates "G12 computed gate/pass true in runs/E011-counterfactual-chart-pairs/<ts>-analysis; ledger updated on the laptop"
+python scripts/analyze_gates.py experiments/E012-evidence-mask-timing/config.gate.yaml
 ```
 
-If either gate failed, or `gate/kill` is true in E003: do not run step 4. Report, and the human decides.
+- **If step 2's verdict is `no_gap`, do not run step 3.** Report; the human decides.
+- **Fewer items.** If fewer than 30 pairs qualified, the run summaries say so (`note`). Report it.
 
-## Step 5 (optional, if steps 3-4 went well and time remains): the main dump
+## Step 4: G11, Vision Only arm (continuity with the earlier run; about 6 h)
+
+Run it when steps 1–3 are done, or in parallel on a second GPU:
 
 ```bash
-GPUS=0 SCRIPT=scripts/dump_visual_kv.py bash scripts/launch.sh configs/dump/main.yaml \
-    --override-gates "G2 and G3 computed pass (runs named above)"
+GPUS=0 SCRIPT=scripts/run_conditions.py bash scripts/launch.sh experiments/E010-no-image-control/config.gate.yaml \
+    --jobs 4 --tag-prefix vo- --set dataset.version=vision_only
 ```
 
-60 test-split samples, 13 layers; up to about 27 GB.
+Then, once both arms have finished (or with only the vd arm, if step 4 was not run):
 
-## Step 6: report
+```bash
+python scripts/analyze_gates.py experiments/E010-no-image-control/config.gate.yaml
+```
 
-Encode and paste: `runs/E005-paging-overhead-microbench`, `runs/DUMP-gate` (and `runs/DUMP-main` if
-run), `runs/E003-attention-shift`, `runs/E001-pooled-attention-fidelity`, `runs/E002-full-kv-reference`,
-`runs/E004-teacher-forced-paging-fidelity`, `runs/DUMP-tiny`. Include in the status:
-- every gate's `gate/*` block;
-- the dump summary (median trace length per dataset, truncation rate, click parse and hit rates);
-- G6 accuracies against the official scores;
-- anything that failed, with its log.
+## Step 5: report
+
+Encode and paste `runs/E010-no-image-control`, `runs/E011-counterfactual-chart-pairs` and
+`runs/E012-evidence-mask-timing`. Include in the status:
+
+- **Gate results:** each gate's `analysis.md`, which holds the tables and the verdict lines, and its
+  `gate/*` JSON;
+- **Pairs:** `cat data/chart_pairs/synthetic-v1/manifest.json`, and whether the digest matched;
+- **Truncation:** the hit-cap rate per condition, which is in the tables;
+- **Elapsed time:** wall-clock per step, so the laptop can recompute costs;
+- **Failures:** anything that failed, with its log.
 
 ---
 
-## Not ready yet
+## Not in this session
 
-| Gate | Experiment | Waits for | Code |
-|---|---|---|---|
-| G7 | E006 | G3, G4, G6 | Free-running paged generation not written; `run.py` is a stub |
-| Main tiers | E001, E003 (main dump), E002 main | G2, G3, G6 + cost approval | Ready; launch only when the human says |
+| Gate | Experiment | Why |
+|---|---|---|
+| G2–G5, G7 | E001, E003–E006 | Paused (decisions/0007) |
+| G6 | E002 | Not needed by G11–G13; the human decides when |
+| G8, G9 | E007 (not built) | Deferred (decisions/0008) |
+| G10 | E008 (not built) | Superseded by G13 |

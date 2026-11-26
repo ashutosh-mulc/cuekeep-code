@@ -26,6 +26,7 @@ eval = [
   "pillow",
   "pandas",
   "wandb",
+  "matplotlib==3.10.7",           # chart pairs (G12); pinned so pixels match the laptop build
 ]
 dev = [
   "pytest>=8",

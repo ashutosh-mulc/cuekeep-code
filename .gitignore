@@ -32,3 +32,6 @@ paper/passports/*.rejections.yaml
 .DS_Store
 .vscode/
 .idea/
+
+# Generated datasets (rebuilt by scripts, e.g. scripts/make_pairs.py)
+/data/
