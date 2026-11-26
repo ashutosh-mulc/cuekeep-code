@@ -1,5 +1,9 @@
 # Experiment design: the analysis paper (gates G8–G10)
 
+> **2026-11-26 (later): the active plan is the go/no-go gates G11–G13**
+> ([experiment_design_gates_v3.md](experiment_design_gates_v3.md), [decisions/0008](decisions/0008-pruning-faithfulness-gates.md)).
+> G8 and G9 are deferred; G10 is superseded by G13. Nothing below has run.
+
 _Last updated: 2026-11-26 · Decision: [decisions/0007](decisions/0007-pivot-to-analysis-paper.md) ·
 Framing: [overview.md](overview.md) · Ledger: [experiments/gates.yaml](../experiments/gates.yaml)_
 

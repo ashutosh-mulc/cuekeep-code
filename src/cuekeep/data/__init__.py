@@ -77,7 +77,10 @@ def load_samples(cfg: Dict[str, Any]) -> List[Row]:
     if name == "mathvista":
         from .mathvista import load_mathvista
         return load_mathvista(cfg)
+    if name == "mathverse":
+        from .mathverse import load_mathverse
+        return load_mathverse(cfg)
     if name == "synthetic":
         from .synthetic import load_synthetic
         return load_synthetic(cfg)
-    raise ValueError(f"unknown dataset: {name} (mme | screenspot_pro | mathvista | synthetic)")
+    raise ValueError(f"unknown dataset: {name} (mme | screenspot_pro | mathvista | mathverse | synthetic)")

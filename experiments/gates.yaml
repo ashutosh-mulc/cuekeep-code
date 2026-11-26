@@ -83,13 +83,31 @@ gates:
     experiment: E007-attention-vs-reliance
     unlocks: [G9, G10, E007 main]
     status: pending
+    note: 'Deferred 2026-11-26 by decisions/0008 (the go/no-go plan G11-G13 runs first); not run.'
   G9:
     title: Attention vs causal reliance per decode step (analysis paper)
     experiment: E007-attention-vs-reliance
     unlocks: [E007 main]
     status: pending
+    note: 'Deferred 2026-11-26 by decisions/0008; not run.'
   G10:
     title: Evidence-removal timing on ScreenSpot-Pro (analysis paper)
     experiment: E008-evidence-timing
     unlocks: [E008 main]
+    status: pending
+    note: 'Superseded 2026-11-26 by G13 (same evidence-masking design, on chart pairs); not run.'
+  G11:
+    title: No-image control on MathVerse (plan gate 1)
+    experiment: E010-no-image-control
+    unlocks: [further MathVerse experiments]
+    status: pending
+  G12:
+    title: Counterfactual chart pairs under pruning (plan gate 2)
+    experiment: E011-counterfactual-chart-pairs
+    unlocks: [G13]
+    status: pending
+  G13:
+    title: When the trace depends on the key region (plan gate 3)
+    experiment: E012-evidence-mask-timing
+    unlocks: [direction decision (human)]
     status: pending

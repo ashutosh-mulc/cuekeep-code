@@ -1,7 +1,9 @@
 # Roadmap
 
 > **2026-11-26:** the paging milestones below are paused ([decisions/0007](decisions/0007-pivot-to-analysis-paper.md)).
-> Active plan: [experiment_design_analysis.md](experiment_design_analysis.md) (G8–G10, then E009).
+> Active plan, later the same day: the go/no-go gates G11–G13 in
+> [experiment_design_gates_v3.md](experiment_design_gates_v3.md) ([decisions/0008](decisions/0008-pruning-faithfulness-gates.md)).
+> G8–G9 ([experiment_design_analysis.md](experiment_design_analysis.md)) are deferred; G10 is superseded by G13.
 
 _Last updated: 2026-11-12 · Target: ICML 2027 submission (late Jan 2027; confirm the exact date when the call is out)_
 

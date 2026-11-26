@@ -1,0 +1,20 @@
+# ARS Material Passport `experiment_provenance[]` entry (schema: ARS shared/contracts/passport/experiment_provenance_entry.schema.json).
+# Exported with `python scripts/export_provenance.py`. Keep it honest: ARS integrity gates check claims against it.
+experiment_id: "E010"
+title: "No-image control on MathVerse (gate G11)"
+description: "Does MathVerse need the image for Qwen3-VL-4B-Thinking? Full, FastV 33 %, DSTP and a gray-image control on 100 dev problems, Vision Dominant (deciding) and Vision Only arms, greedy, 8,192-token cap."
+repro_lock: null
+repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment (torch/transformers/CUDA/GPU) are recorded per run in runs/E010-no-image-control/<timestamp>/ (config.yaml, meta.json, env.json, run_config.json)."
+planned_vs_executed:
+  - planned: "Vision Dominant arm: full, fastv33, dstp, blank on 100 dev problems (gate G11 decision)"
+    executed: false
+    skip_reason: "not yet run"
+  - planned: "Vision Only arm: the same four conditions (continuity with the earlier 4,096-cap run; not deciding)"
+    executed: false
+    skip_reason: "not yet run"
+negative_results: []
+known_limitations:
+  - "Rule-based scoring; free-form MathVerse answers are a lower bound compared with the official GPT-judge protocol."
+  - "Pruning is simulated by KV masking (no memory or latency saving)."
+  - "DSTP's signal layer and head aggregation are not specified by the paper; chosen as layer K-1 (1) and mean over heads after the softmax (decisions/0008)."
+  - "In the Vision Only arm a blank image removes the question itself, so that arm's blank condition does not measure priors."

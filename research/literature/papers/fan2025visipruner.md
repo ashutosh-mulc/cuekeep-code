@@ -1,7 +1,7 @@
 ---
 citekey: fan2025visipruner
 title: "VisiPruner: Decoding Discontinuous Cross-Modal Dynamics for Efficient Multimodal LLMs"
-authors: ["Fan, Yingqi", "Zhao, Anhao", "Fu, Jinlan", "Tong, Junlong", "Su, Hui", "Pan, Yijie", "Zhang, Wei", "Shen, Xiaoyu"]
+authors: "Fan, Yingqi; Zhao, Anhao; Fu, Jinlan; Tong, Junlong; Su, Hui; Pan, Yijie; Zhang, Wei; Shen, Xiaoyu"
 year: 2025
 venue: "EMNLP 2025 (Proceedings, pages 18885-18902)"
 arxiv: ""

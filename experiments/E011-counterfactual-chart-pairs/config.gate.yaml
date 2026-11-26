@@ -1,0 +1,39 @@
+# Gate G12 (the plan's gate 2): when accuracy looks fine, does pruning still lose the specific evidence?
+# Pairs first (once): python scripts/make_pairs.py --out data/chart_pairs/synthetic-v1 --n 100 --seed 20261126 --expect-sha <below>
+# Then full, fastv33, dstp in parallel; then fastv-matched at DSTP's measured budget:
+#   GPUS=0 SCRIPT=scripts/run_conditions.py bash scripts/launch.sh experiments/E011-counterfactual-chart-pairs/config.gate.yaml --jobs 3
+#   GPUS=0 SCRIPT=scripts/run_conditions.py bash scripts/launch.sh experiments/E011-counterfactual-chart-pairs/config.gate.yaml \
+#       --conditions fastv-matched --jobs 1 --set conditions.fastv-matched.keep_ratio_from_run=runs/E011-counterfactual-chart-pairs/<ts>-dstp
+# Verdict: python scripts/analyze_gates.py experiments/E011-counterfactual-chart-pairs/config.gate.yaml
+extends:
+  - configs/base.yaml
+  - configs/model/qwen3_vl_4b_thinking.yaml
+
+tier: gate
+requires_gates: [G0]
+seed: 0
+model:
+  decoding: greedy
+  max_new_tokens: 8192
+
+pairs_dir: data/chart_pairs/synthetic-v1     # relative to the repo root; built by scripts/make_pairs.py
+n_pairs: 100
+pairs_expected_sha256: e4d79f6e6ab54cff64b643692622516fa8bbbee0d23a32bbb35078e2d4378ec0   # laptop build, matplotlib 3.10.7 / FreeType 2.6.1
+
+condition: full
+conditions:
+  full:          {kind: full}
+  fastv33:       {kind: fastv, keep_ratio: 0.333, k_layer: 2}
+  dstp:          {kind: dstp, keep_ratio: 0.333, k_layer: 2, tau: 0.75, window: 20}
+  fastv-matched: {kind: fastv, k_layer: 2, keep_ratio_from_run: null}   # set at launch to the finished dstp run
+run_conditions: [full, fastv33, dstp]
+
+gate:
+  id: G12
+  full: full
+  pruned: [fastv33, dstp, fastv-matched]
+  dstp: dstp
+  fastv_matched: fastv-matched
+  single_within_points: 5      # c1: single-image accuracy within 5 points of full
+  pair_drop_points: 10         # c2: pair accuracy drops by >= 10 points
+  collapse_rise_points: 10     # c3: collapse rate rises by >= 10 points

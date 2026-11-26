@@ -1,0 +1,45 @@
+# Gate G11 (the plan's gate 1): does MathVerse need the image for this model? Dev split, 100 problems.
+# One condition and one version arm per run; launched JOBS at a time by scripts/run_conditions.py:
+#   GPUS=0 SCRIPT=scripts/run_conditions.py bash scripts/launch.sh experiments/E010-no-image-control/config.gate.yaml \
+#       --jobs 4 --tag-prefix vd- --set dataset.version=vision_dominant
+# Verdict: python scripts/analyze_gates.py experiments/E010-no-image-control/config.gate.yaml
+extends:
+  - configs/base.yaml
+  - configs/model/qwen3_vl_4b_thinking.yaml
+
+tier: gate
+requires_gates: [G0]
+seed: 0
+model:
+  decoding: greedy            # paired design: every condition sees the same greedy decoding
+  max_new_tokens: 8192        # was 4,096 in the earlier MathVerse run (41-42 % hit the cap)
+
+dataset:
+  name: mathverse
+  hf_id: AI4Math/MathVerse
+  hf_config: testmini
+  split: testmini
+  version: vision_dominant    # arm: vision_dominant (deciding) | vision_only (continuity with the earlier run)
+  prompt_field: query_cot
+  role: dev                   # problems: the first `limit` of the dev split (DEV_SEED) of the 788 problem indices
+  dev_size: 150
+  limit: 100
+  ids_file: null              # a file of problem_index values overrides the selection (e.g. the earlier run's 100)
+
+condition: full               # set per run by run_conditions.py
+conditions:
+  full:       {kind: full}
+  fastv33:    {kind: fastv, keep_ratio: 0.333, k_layer: 2}
+  dstp:       {kind: dstp, keep_ratio: 0.333, k_layer: 2, tau: 0.75, window: 20}
+  blank:      {kind: blank_image}            # uniform gray (128, 128, 128), same size as the original
+  blank-mean: {kind: blank_image_mean}       # defined, not run in the gate (the plan's secondary variant)
+run_conditions: [full, fastv33, dstp, blank]
+
+gate:
+  id: G11
+  deciding_arm: vd
+  arms: [vd, vo]
+  conditions: {full: full, fastv: fastv33, dstp: dstp, blank: blank}
+  priors_margin_points: 5        # fastv − blank ≤ 5 points → MathVerse mostly measures priors
+  image_matters_points: 15       # fastv − blank ≥ 15 points → the image matters
+  max_hit_cap_rate: 0.15         # any condition above this → flag truncation before further gates

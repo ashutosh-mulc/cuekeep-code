@@ -2,6 +2,12 @@
 
 **Status:** active research · **Target venue:** ICML 2027 · **Primary model:** Qwen3-VL-4B-Thinking
 
+> **Current direction (2026-11-26).** The paging work below is paused. The project now asks whether visual-token
+> pruning breaks the evidence a thinking VLM's reasoning depends on, and first runs three go/no-go gates (G11–G13):
+> [research/overview.md](research/overview.md), [decisions/0007](research/decisions/0007-pivot-to-analysis-paper.md),
+> [decisions/0008](research/decisions/0008-pruning-faithfulness-gates.md). Conditions (FastV, DSTP, blank image,
+> region masks) are in [src/cuekeep/conditions/](src/cuekeep/conditions/).
+
 Thinking VLMs produce traces of thousands of tokens while they keep every visual token's KV
 resident on the GPU. CueKeep keeps a **cheap pooled stand-in** for every image region on the GPU,
 **pages the exact region KV to host memory**, and **recalls a region on demand** when the
@@ -28,7 +34,7 @@ ViMoD, VisionPulse, SparseVILA and ShadowKV is set out in [research/related_work
 | [configs/](configs/) | Composable YAML configs (`model/`, `method/`, `eval/`); every experiment config extends `configs/base.yaml` |
 | [src/cuekeep/](src/cuekeep/) | The library: `cache/` (the paged cache and pooling math), `analysis/` (dump format, attention-shift metrics), `models/`, `data/`, `baselines/`, `eval/`, `tracking/` (runs, configs, gates) |
 | [paper/](paper/) | ARS `academic-pipeline` workspace: one folder per stage (research → draft → integrity → review → revision → final), the Material Passport, figures |
-| [scripts/](scripts/) | `new_experiment.py`, `run.py`, `gate.py`, `launch.sh` / `slurm_template.sbatch`, `setup_server.sh`, `env_check.py`, `export_provenance.py`, `build_corpus.sh` |
+| [scripts/](scripts/) | `new_experiment.py`, `run.py`, `gate.py`, `launch.sh` / `slurm_template.sbatch`, `setup_server.sh`, `env_check.py`, `export_provenance.py`, `build_corpus.sh`; for G11–G13: `run_conditions.py` (conditions in parallel), `make_pairs.py`, `analyze_gates.py` |
 | [tests/](tests/) | Unit tests; the pooling-math tests run on CPU |
 | [third_party/](third_party/) | External codebases we borrow from: provenance, licenses, pinned commits |
 | [legacy/](legacy/) | Code from the earlier pruning direction, kept for reference and outside the gated pipeline: [vlm2_gate0/](legacy/vlm2_gate0/) (unpruned Qwen2.5-VL baselines on VLM²-Bench, and that direction's notes) |

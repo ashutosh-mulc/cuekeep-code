@@ -1,7 +1,7 @@
 ---
 citekey: wu2024dyvte
 title: "Accelerating Multimodal Large Language Models via Dynamic Visual-Token Exit and the Empirical Findings"
-authors: ["Wu, Qiong", "Lin, Wenhao", "Zhou, Yiyi", "Ye, Weihao", "Zeng, Zhanpeng", "Sun, Xiaoshuai", "Ji, Rongrong"]
+authors: "Wu, Qiong; Lin, Wenhao; Zhou, Yiyi; Ye, Weihao; Zeng, Zhanpeng; Sun, Xiaoshuai; Ji, Rongrong"
 year: 2024
 venue: "arXiv preprint (v1 29 Nov 2024, v2 25 Jul 2025); NeurIPS 2025 claimed elsewhere, not confirmed"
 arxiv: "2411.19628"

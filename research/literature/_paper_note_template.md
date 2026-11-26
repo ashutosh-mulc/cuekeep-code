@@ -1,7 +1,7 @@
 ---
 citekey: family2026keyword
 title: "Exact paper title"
-authors: ["Family, Given", "Family, Given"]
+authors: "Family, Given; Family, Given"   # "Family, Given; Family, Given" (ARS obsidian adapter)
 year: 2026
 venue: "arXiv"          # or ICML 2025, ...
 arxiv: "2600.00000"

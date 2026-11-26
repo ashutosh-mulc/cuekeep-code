@@ -1,7 +1,7 @@
 # Experiment design: staged gates
 
 > **2026-11-26: the paging gates G2–G5 and G7 are paused** ([decisions/0007](decisions/0007-pivot-to-analysis-paper.md)).
-> The active plan is [experiment_design_analysis.md](experiment_design_analysis.md). G6 continues.
+> The active plan is [experiment_design_gates_v3.md](experiment_design_gates_v3.md) (G11–G13, decisions/0008). G6 continues.
 
 _Last updated: 2026-11-16 · Decision record: [decisions/0005](decisions/0005-staged-gates.md) · Ledger: [experiments/gates.yaml](../experiments/gates.yaml)_
 

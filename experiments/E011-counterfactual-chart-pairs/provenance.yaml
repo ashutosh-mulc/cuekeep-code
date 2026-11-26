@@ -1,0 +1,19 @@
+# ARS Material Passport `experiment_provenance[]` entry (schema: ARS shared/contracts/passport/experiment_provenance_entry.schema.json).
+# Exported with `python scripts/export_provenance.py`. Keep it honest: ARS integrity gates check claims against it.
+experiment_id: "E011"
+title: "Counterfactual chart pairs under pruning (gate G12)"
+description: "100 synthetic bar-chart pairs that differ in one value so the gold answer flips. Single-image accuracy, pair accuracy and collapse rate under full, FastV 33 %, DSTP and budget-matched FastV; greedy, 8,192-token cap."
+repro_lock: null
+repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per run in runs/E011-counterfactual-chart-pairs/<timestamp>/; the pairs' pixel digest is in data/chart_pairs/<name>/manifest.json and in each run summary."
+planned_vs_executed:
+  - planned: "full, fastv33, dstp on 100 pairs (200 images)"
+    executed: false
+    skip_reason: "not yet run"
+  - planned: "fastv-matched at DSTP's measured mean visible fraction"
+    executed: false
+    skip_reason: "not yet run"
+negative_results: []
+known_limitations:
+  - "Synthetic bar charts (word-list labels, three question templates); ChartQA tables are used only if cleared before the run."
+  - "Pruning is simulated by KV masking (no memory or latency saving)."
+  - "If errors on the two images were independent, pair accuracy would fall about twice as fast as single-image accuracy, so the pair-drop criterion alone is weak evidence of a hidden failure; the collapse rate is the specific signal."

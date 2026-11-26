@@ -3,6 +3,11 @@
 _Last updated: 2026-11-26 · Direction set by [decisions/0007](decisions/0007-pivot-to-analysis-paper.md) ·
 The earlier paging direction is archived at [archive/overview_v1_paging.md](archive/overview_v1_paging.md)._
 
+> **2026-11-26 (later), the human's go/no-go plan:** first decide cheaply whether *pruning breaks the visual
+> evidence a reasoning step depends on, and nothing detects it* is real and measurable: gates G11–G13
+> ([experiment_design_gates_v3.md](experiment_design_gates_v3.md), [decisions/0008](decisions/0008-pruning-faithfulness-gates.md)).
+> This tests the premise of RQ3 below before RQ1/RQ2's probes are built.
+
 **Target:** an analysis and faithfulness paper (ACL / EMNLP style; confirm the submission cycle).
 **Model:** Qwen3-VL-4B-Thinking. **Status:** plan written, awaiting approval; no results yet.
 
