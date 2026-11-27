@@ -97,7 +97,7 @@ class Qwen3VLAdapter(VLMAdapter):
             if torch.cuda.is_available():
                 torch.cuda.manual_seed_all(seed)
 
-        tracker = PhaseTracker(self.model.device if torch.cuda.is_available() else None).start()
+        tracker = PhaseTracker(self.model.device).start()       # measures CUDA only if the model is on a GPU
         out = self.model.generate(**inputs, streamer=tracker, **gen)
         if tracker.t_end is None:          # streamer.end() not called by this transformers version
             tracker.end()

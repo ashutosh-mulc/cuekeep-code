@@ -28,13 +28,11 @@ from typing import Dict, List
 import torch
 
 from cuekeep.cache import PagedVisualCache, region_ids_for_grid
+from cuekeep.devices import synchronize
 
 
 def _sync(device: torch.device) -> None:
-    if device.type == "cuda":
-        torch.cuda.synchronize(device)
-    elif device.type == "mps":
-        torch.mps.synchronize()
+    synchronize(device)               # CUDA or MPS; nothing on CPU
 
 
 class Pager:

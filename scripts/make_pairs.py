@@ -34,14 +34,16 @@ def main() -> None:
     args = ap.parse_args()
     out = Path(args.out)
     if (out / "pairs.jsonl").exists():
-        sys.exit(f"{out}/pairs.jsonl exists; pairs are never overwritten. Use a new --out.")
-    if args.source == "synthetic":
-        tables = synthetic_tables(4 * args.n, args.seed)
+        # Never overwrite pairs that runs may already point at: reuse them (delete the folder to rebuild).
+        print(f"{out}/pairs.jsonl exists; reusing it.")
+        m = json.loads((out / "manifest.json").read_text())
+    elif args.source == "synthetic":
+        m = build_pairs(synthetic_tables(4 * args.n, args.seed), str(out), args.n, args.seed, size=tuple(args.size))
     else:
         if not args.tables_dir:
             sys.exit("--tables-dir is required for --source chartqa_tables")
         tables = read_chartqa_tables(args.tables_dir, 4 * args.n, args.seed)
-    m = build_pairs(tables, str(out), args.n, args.seed, size=tuple(args.size))
+        m = build_pairs(tables, str(out), args.n, args.seed, size=tuple(args.size))
     print(json.dumps(m, indent=2))
     if args.expect_sha and m["pixels_sha256"] != args.expect_sha:
         print(f"WARNING: pixel digest {m['pixels_sha256']} differs from the laptop's {args.expect_sha}. "

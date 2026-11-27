@@ -46,7 +46,7 @@ On the GPU server (NVIDIA, CUDA). The full ordered task list for the server agen
 [SERVER_CHECKLIST.md](SERVER_CHECKLIST.md).
 
 ```bash
-uv sync --locked                            # .venv from uv.lock: CUDA torch (cu132), transformers 5.23, everything else
+uv sync                                     # .venv from uv.lock: CUDA torch (cu132), transformers 5.23, everything else
 python scripts/env_check.py --model         # GPUs, versions, H2D bandwidth, model shapes → paste into the notebook
 GPUS=0 bash scripts/launch.sh experiments/E000-env-smoke/config.gate.yaml     # detached, logged
 ```
