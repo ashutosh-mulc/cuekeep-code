@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-time environment setup on the NVIDIA GPU server.
 #   bash scripts/setup_server.sh
-# The environment is `uv sync --locked`: pyproject.toml + uv.lock pin everything, including
+# The environment is `uv sync`: pyproject.toml + uv.lock pin everything, including
 # torch 2.15.0+cu132 from the PyTorch CUDA index (see the comment in pyproject.toml).
 # Afterwards run `python scripts/env_check.py` and log the output in the day's notebook entry.
 set -euo pipefail
@@ -12,7 +12,7 @@ command -v nvidia-smi >/dev/null || { echo "nvidia-smi not found: is this the GP
 command -v uv >/dev/null || { echo "uv not found: install it (https://docs.astral.sh/uv/)" >&2; exit 1; }
 nvidia-smi --query-gpu=index,name,driver_version,memory.total --format=csv
 
-uv sync --locked
+uv sync
 # shellcheck disable=SC1091
 source .venv/bin/activate
 

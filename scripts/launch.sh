@@ -15,8 +15,7 @@ mkdir -p "runs/$EXP/_launch"
 LOG="runs/$EXP/_launch/$(date +%Y%m%d-%H%M%S).log"
 
 if [[ -n "$(git status --porcelain 2>/dev/null)" ]]; then
-  echo "WARNING: working tree is dirty. The server must run a clean checkout of a pushed commit" >&2
-  echo "         (git stash, then git pull); otherwise the run is not reproducible from its SHA." >&2
+  echo "note: local changes in the checkout; the run records git_dirty. Say what changed in the report." >&2
 fi
 
 export CUDA_VISIBLE_DEVICES="${GPUS:-0}"

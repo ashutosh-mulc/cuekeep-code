@@ -15,7 +15,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Dict, Iterator, List, Optional
 
-import torch
+from ..devices import (DeviceLike, allocated_memory_bytes, cuda_device, peak_memory_bytes, reset_peak_memory,
+                       synchronize)
 
 
 @dataclass
@@ -65,39 +66,41 @@ class PhaseTracker:
     Duck-typed. If the installed transformers insists on a BaseStreamer subclass, wrap this in one.
     """
 
-    def __init__(self, device: Optional[torch.device] = None):
-        self.cuda = torch.cuda.is_available()
-        self.device = device
+    def __init__(self, device: DeviceLike = None):
+        # Pass the model's device. Only a CUDA device is measured: a model on CPU (the tiny-model tests on
+        # the GPU server) or a machine without CUDA records times and leaves the peaks as None.
+        self.device = cuda_device(device)
+        self.cuda = self.device is not None
         self._puts = 0
         self.t0 = self.t_first = self.t_end = None
         self.start_alloc = self.prefill_peak = self.decode_peak = None
 
-    def _sync(self) -> None:
-        if self.cuda:
-            torch.cuda.synchronize(self.device)
-
+    # self.device is None when nothing is measured; never pass that None on (to the helpers it means the
+    # current GPU).
     def start(self) -> "PhaseTracker":
-        self._sync()
         if self.cuda:
-            torch.cuda.reset_peak_memory_stats(self.device)
-            self.start_alloc = int(torch.cuda.memory_allocated(self.device))
+            synchronize(self.device)
+            reset_peak_memory(self.device)
+            self.start_alloc = allocated_memory_bytes(self.device)
         self.t0 = time.perf_counter()
         return self
 
     def put(self, value) -> None:
         self._puts += 1
         if self._puts == 2:
-            self._sync()
+            if self.cuda:
+                synchronize(self.device)
             self.t_first = time.perf_counter()
             if self.cuda:
-                self.prefill_peak = int(torch.cuda.max_memory_allocated(self.device))
-                torch.cuda.reset_peak_memory_stats(self.device)
+                self.prefill_peak = peak_memory_bytes(self.device)
+                reset_peak_memory(self.device)
 
     def end(self) -> None:
-        self._sync()
+        if self.cuda:
+            synchronize(self.device)
         self.t_end = time.perf_counter()
         if self.cuda:
-            self.decode_peak = int(torch.cuda.max_memory_allocated(self.device))
+            self.decode_peak = peak_memory_bytes(self.device)
 
     @property
     def seconds(self) -> Optional[float]:
@@ -109,31 +112,27 @@ class PhaseTracker:
 
 
 @contextmanager
-def cuda_peak_memory(device: Optional[int] = None) -> Iterator[Dict[str, int]]:
-    """Whole-block peak. Prefer PhaseTracker for generation; this one includes prefill. 0 on CPU."""
+def cuda_peak_memory(device: DeviceLike = None) -> Iterator[Dict[str, int]]:
+    """Whole-block peak. Prefer PhaseTracker for generation; this one includes prefill. 0 when not on CUDA."""
     out: Dict[str, int] = {"peak_bytes": 0}
-    if torch.cuda.is_available():
-        torch.cuda.synchronize(device)
-        torch.cuda.reset_peak_memory_stats(device)
+    synchronize(device)
+    reset_peak_memory(device)
     try:
         yield out
     finally:
-        if torch.cuda.is_available():
-            torch.cuda.synchronize(device)
-            out["peak_bytes"] = int(torch.cuda.max_memory_allocated(device))
+        synchronize(device)
+        out["peak_bytes"] = peak_memory_bytes(device) or 0
 
 
 @contextmanager
-def wall_timer() -> Iterator[Dict[str, float]]:
+def wall_timer(device: DeviceLike = None) -> Iterator[Dict[str, float]]:
     out: Dict[str, float] = {}
-    if torch.cuda.is_available():
-        torch.cuda.synchronize()
+    synchronize(device)
     t0 = time.perf_counter()
     try:
         yield out
     finally:
-        if torch.cuda.is_available():
-            torch.cuda.synchronize()
+        synchronize(device)
         out["seconds"] = time.perf_counter() - t0
 
 

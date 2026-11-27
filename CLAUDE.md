@@ -5,10 +5,12 @@ ICML 2027. Start with `research/overview.md` and `research/method.md`.
 
 ## On the GPU server
 
-The server **cannot push to git**: it runs only what is prepared and pushed from the laptop. Follow
-[SERVER_CHECKLIST.md](SERVER_CHECKLIST.md): pull a clean commit, run the prepared commands, never edit
-tracked files there, and report by encoding the `runs/` folders (`encode_dir.sh`). Gate decisions,
-experiment records and the notebook are written on the laptop from the decoded runs.
+The server **cannot push to git**: it gets the code by `git pull` and may change files locally, but those
+changes never reach the repo. So nothing may refuse to run because the server's checkout differs from
+the repo (no clean-tree or `--locked` checks); runs only record `git_dirty`. Follow
+[SERVER_CHECKLIST.md](SERVER_CHECKLIST.md), and report by encoding the `runs/` folders (`encode_dir.sh`),
+including what was changed locally. Gate decisions, experiment records and the notebook are written on
+the laptop from the decoded runs.
 
 ## On the laptop (preparing work for the server)
 
@@ -17,6 +19,9 @@ experiment records and the notebook are written on the laptop from the decoded r
   (`python -m cuekeep.testing.tiny_qwen3vl <dir>`) to run model-facing code end to end.
   `pytest -q` covers the math, loaders, the tiny-model integration tests (`-m integration`) and
   accelerator tests (`-m gpu`; MPS on a Mac, CUDA on the server).
+- The server has CUDA and the laptop does not, so code that runs only when `torch.cuda.is_available()`
+  must be tested here with the fake-CUDA fixture in `tests/test_devices.py`. Calls to torch.cuda with a
+  device go through `cuekeep.devices` (a CPU device passed to them crashes; a test enforces this).
 - Test tolerances must follow from the computation's precision, not be loosened until a test passes.
   Check fragile assertions across many seeds, not just one.
 - The GPU is shared: timing gates measure their own baseline in-process and compare medians.

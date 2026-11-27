@@ -4,16 +4,17 @@ Rewritten 2026-11-26 for the go/no-go gates G11–G13. Read this before doing an
 
 ## How this works
 
-- **The server cannot push to git.** All code is written and tested on the laptop, pushed, and pulled
-  here. The server agent **runs prepared commands only**. Do not edit tracked files: the edits cannot
-  leave the server, and they make every run `git_dirty`.
-- **If something fails, do not patch the code here.** Stop that step, report the full error and log, and
+- **The server cannot push to git.** The code comes from the laptop by `git pull`. Changing files here is
+  fine (nothing checks for a clean tree; runs just record `git_dirty`), but the changes never reach the
+  repo, so **say in the report what you changed** (`git diff --stat`, and the diff for code changes).
+- **If something fails,** a local fix to get unblocked is fine: report the error, the log and the fix, and
   carry on with the steps that do not depend on it.
 - **Report back** by encoding the run folders: `encode_dir.sh <runs/...> > out.txt`. It keeps `.json`,
   `.jsonl`, `.yaml` and `.log`. Each run also writes `outputs.jsonl.gz`, `tokens.jsonl.gz` and
   `steps.jsonl.gz` (full traces and per-step logs); these stay on the server, so do not delete them.
   Paste the encoding with a short status: what ran, each gate's `analysis.md`, and anything unexpected.
-- **Gate decisions are recorded on the laptop**, not here. The ledger here stays as pulled.
+- **Gate decisions are recorded on the laptop** from the report. A G12 pass here is passed to step 3 with
+  `--override-gates`, so the ledger here does not need editing.
 - **The GPU is shared** with other jobs; that is normal. Several of our jobs share one GPU (`--jobs`), each
   holding a copy of the 4B model (about 10 GB with its KV).
 - **Background:**
@@ -28,13 +29,13 @@ Rewritten 2026-11-26 for the go/no-go gates G11–G13. Read this before doing an
 
 ```bash
 cd <repo>                                        # /group-volume/a.mulchandan/Research/ICML2027/cuekeep-code
-git status --short                               # if not empty: git stash push -u -m "server-local-$(date +%F)", and say what was stashed
+git stash push -u -m "server-local-$(date +%F)"  # only if `git pull` complains about local changes; `git stash pop` brings them back
 git pull
-git log -1 --oneline                             # must be the commit named in the laptop's message
-uv sync --locked                                 # the whole env from uv.lock: torch 2.15.0+cu132, transformers 5.23.0, matplotlib 3.10.7, ...
+git log -1 --oneline                             # the commit named in the laptop's message
+uv sync                                          # the whole env: torch 2.15.0+cu132, transformers 5.23.0, matplotlib 3.10.7, ...
 source .venv/bin/activate
 python -c "import torch; print(torch.__version__, torch.cuda.is_available())"   # expect 2.15.0+cu132 True
-pytest -q                                        # expect: 106 passed (the CUDA tests included)
+pytest -q                                        # expect: 113 passed (the CUDA tests included)
 python -c "from datasets import load_dataset; print(len(load_dataset('AI4Math/MathVerse', 'testmini', split='testmini')))"   # expect 3940
 nvidia-smi --query-gpu=index,memory.used,memory.total --format=csv   # 4 of our jobs need about 45 GB free on one GPU
 ```
@@ -131,6 +132,7 @@ Encode and paste `runs/E010-no-image-control`, `runs/E011-counterfactual-chart-p
 - **Truncation:** the hit-cap rate per condition, which is in the tables;
 - **Elapsed time:** wall-clock per step, so the laptop can recompute costs;
 - **Failures:** anything that failed, with its log.
+- **Local changes:** `git status --short` and `git diff --stat` (and the diff of any code you changed).
 
 ---
 
