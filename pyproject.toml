@@ -7,31 +7,46 @@ name = "cuekeep"
 version = "0.1.0"
 description = "Pooled-KV paging for visual tokens in thinking VLMs"
 readme = "README.md"
-requires-python = ">=3.10"          # server: Python 3.12.3, torch 2.15.0+cu132, transformers 5.23.0 (checked 2026-11-15)
+requires-python = "==3.12.*"        # server: Python 3.12.3
+# `uv sync` installs everything below plus the dev group, from uv.lock (commit it). torch and torchvision come
+# from the PyTorch CUDA 13.2 index on Linux (no cu131 build exists for torch 2.15; the wheel bundles its own
+# CUDA runtime, so the CUDA 13.1 toolkit does not matter) and from PyPI on the Mac.
 dependencies = [
   "pyyaml>=6",
   "numpy>=1.26",
-]
-
-[project.optional-dependencies]
-# torch is installed by scripts/setup_server.sh from the CUDA wheel index; for CPU-only tests: pip install torch
-gpu = [
-  "transformers>=5.4,<6",           # tested with 5.23.0
+  "torch==2.15.0",                  # server ran 2.15.0+cu132 in E000
+  "torchvision==0.29.1",            # pairs with torch 2.15.0; fast image processors
+  "transformers==5.23.0",           # the version the tests and E000 ran with
   "accelerate>=1.0",
   "safetensors",
   "pillow",
-]
-eval = [
   "datasets>=3",
-  "pillow",
   "pandas",
   "wandb",
-  "matplotlib==3.10.7",           # chart pairs (G12); pinned so pixels match the laptop build
+  "matplotlib==3.10.7",             # chart pairs (G12); pinned so pixels match the laptop build
 ]
+
+[dependency-groups]
 dev = [
   "pytest>=8",
   "ruff",
 ]
+
+[tool.uv]
+# Resolve only for the two machines we use: the Mac (tests) and the Linux GPU server.
+environments = [
+  "sys_platform == 'darwin' and platform_machine == 'arm64'",
+  "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu132", marker = "sys_platform == 'linux'" }]
+torchvision = [{ index = "pytorch-cu132", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
 
 [tool.setuptools.packages.find]
 where = ["src"]
