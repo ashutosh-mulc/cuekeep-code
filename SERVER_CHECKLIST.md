@@ -31,8 +31,9 @@ cd <repo>                                        # /group-volume/a.mulchandan/Re
 git status --short                               # if not empty: git stash push -u -m "server-local-$(date +%F)", and say what was stashed
 git pull
 git log -1 --oneline                             # must be the commit named in the laptop's message
+uv sync --locked                                 # the whole env from uv.lock: torch 2.15.0+cu132, transformers 5.23.0, matplotlib 3.10.7, ...
 source .venv/bin/activate
-uv pip install "matplotlib==3.10.7"              # new: chart pairs (or: python -m pip install "matplotlib==3.10.7")
+python -c "import torch; print(torch.__version__, torch.cuda.is_available())"   # expect 2.15.0+cu132 True
 pytest -q                                        # expect: 106 passed (the CUDA tests included)
 python -c "from datasets import load_dataset; print(len(load_dataset('AI4Math/MathVerse', 'testmini', split='testmini')))"   # expect 3940
 nvidia-smi --query-gpu=index,memory.used,memory.total --format=csv   # 4 of our jobs need about 45 GB free on one GPU
