@@ -4,6 +4,10 @@ _Last updated: 2026-11-26 · Decision: [decisions/0008](decisions/0008-pruning-f
 Ledger: [experiments/gates.yaml](../experiments/gates.yaml) · Active plan (supersedes the order in
 [experiment_design_analysis.md](experiment_design_analysis.md))_
 
+> **Status 2026-12-03.** G11 passed exactly on its threshold, with truncation flagged
+> ([results.md](results.md), E010). G12 is next, then G13.
+> Paging and inference optimisation are dropped ([decisions/0009](decisions/0009-drop-paging-focus-attention-and-dstp.md)).
+
 **Goal.** Decide cheaply whether "pruning breaks the visual evidence a reasoning step depends on, and nothing
 detects it" is real and measurable, before building any method. Model: Qwen3-VL-4B-Thinking only.
 

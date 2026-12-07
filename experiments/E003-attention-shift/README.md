@@ -52,10 +52,55 @@ coverage of visual attention mass by:
 
 | Run dir | Tier | Date | Overrides | Notes |
 |---|---|---|---|---|
-| | | | | |
+| `runs/E003-attention-shift/20261116-012421-gate` | gate | 2026-11-16 | `dump_path=runs/gate-dump` | Commit `1053902`, local server changes |
+| `runs/E003-attention-shift/20261116-022614-gate` | gate | 2026-11-16 | same | same |
+| `runs/E003-attention-shift/20261116-033342-gate` | gate | 2026-11-16 | same | same |
+| `runs/E003-attention-shift/20261116-040450-gate` | gate | 2026-11-16 | same | same |
+| `runs/E003-attention-shift/20261116-045126-gate` | gate | 2026-11-16 | same | same |
+| `runs/E003-attention-shift/20261116-051430-gate` | gate | 2026-11-16 | same | same |
+
+All six runs have the same config and the same 16 samples, which give 864 units each, yet their numbers
+differ. Each took about 20 s and they are about an hour apart, which fits the dump being re-captured before
+each run. The dump, the server's local changes and its notes did not come back, so it is unknown which run
+was meant to count. Decoded on the laptop from the server's report. Curated summaries are in [results/](results/).
 
 ## Results
 
+Gate values (at f = 10 %, g = 4; spread units for the gaps, dense windows for lag-1):
+
+| Run | Gap, MathVista | Gap, ScreenSpot-Pro | Lag-1 gap | c1 | c2 | `gate/marginal` | `gate/pass` |
+|---|---|---|---|---|---|---|---|
+| 01:24 | 0.057 | 0.047 | 0.045 | ✗ | ✓ | true | false |
+| 02:26 | 0.055 | 0.049 | 0.046 | ✗ | ✓ | true | false |
+| 03:33 | 0.054 | 0.048 | 0.043 | ✗ | ✓ | true | false |
+| 04:04 | 0.079 | 0.105 | 0.080 | ✓ | ✗ | false | false |
+| 04:51 | 0.044 | 0.084 | 0.039 | ✗ | ✓ | true | false |
+| 05:14 | 0.051 | 0.079 | 0.037 | ✗ | ✓ | true | false |
+
+`gate/kill` is false in every run.
+
+In the first run, pooled over datasets at g = 4, the spread units at a 10 % budget show:
+- coverage: static 0.39, lag-1 0.37, dynamic 0.46;
+- turnover of the top set between sampled steps: 0.41;
+- visual attention mass: 11.2 early vs 9.9 late (summed over heads).
+
 ## Gate decision
 
+**G3 not decided** (2026-12-03).
+- No run passes, and none triggers the kill rule.
+- Five runs fall in the marginal band, which the rule gives to the human.
+- One run meets c1 and fails c2.
+
+The human dropped paging on 2026-12-03 ([decisions/0009](../../research/decisions/0009-drop-paging-focus-attention-and-dstp.md)),
+so the decision is moot. G3 stays `pending` with this note in the ledger.
+
 ## Conclusion
+
+- **H2 is not supported at the pre-registered bar.**
+  - Re-picking regions at every step covers only about 5–8 points more attention mass than a set fixed
+    early, against the 10 points the bar requires.
+  - In 5 of 6 runs, a one-step-late set tracks the oracle within 0.05.
+- **Reproducibility.** Runs with identical configs disagree by up to 0.06 in the gap. A future attention
+  analysis must pin and keep the dump, or record what is regenerated.
+- **For the analysis direction:** attention shift during decoding exists but is modest for this model.
+  That is DSTP's premise.

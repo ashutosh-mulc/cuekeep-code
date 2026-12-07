@@ -1,0 +1,18 @@
+{
+  "exp_id": "E010-no-image-control",
+  "tag": "vd-dstp",
+  "git_sha": "5b7830890501b81b7b4c0c4fd9e2a1e5431f62b4",
+  "git_dirty": false,
+  "argv": [
+    "/group-volume/a.mulchandan/Research/ICML2027/cuekeep-code/scripts/run.py",
+    "experiments/E010-no-image-control/config.gate.yaml",
+    "condition=dstp",
+    "dataset.version=vision_dominant",
+    "--tag",
+    "vd-dstp"
+  ],
+  "started": "2026-11-27T13:12:31",
+  "status": "ok",
+  "ended": "2026-11-27T19:36:05",
+  "seconds": 23014.2
+}

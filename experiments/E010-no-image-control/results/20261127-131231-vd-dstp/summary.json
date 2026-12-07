@@ -1,0 +1,13 @@
+{
+  "condition": "dstp",
+  "kind": "dstp",
+  "keep_ratio": 0.333,
+  "n": 100,
+  "accuracy": 0.4,
+  "hit_cap_rate": 0.19,
+  "think_closed_rate": 0.81,
+  "mean_output_tokens": 3878.58,
+  "mean_visible_visual_frac": 0.3664459,
+  "wall_clock_hours": 5.731359409623676,
+  "arm": "vd"
+}

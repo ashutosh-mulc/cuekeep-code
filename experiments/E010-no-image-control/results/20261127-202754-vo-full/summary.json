@@ -1,0 +1,13 @@
+{
+  "condition": "full",
+  "kind": "full",
+  "keep_ratio": null,
+  "n": 100,
+  "accuracy": 0.54,
+  "hit_cap_rate": 0.15,
+  "think_closed_rate": 0.86,
+  "mean_output_tokens": 3643.29,
+  "mean_visible_visual_frac": 1.0,
+  "wall_clock_hours": 3.6707476268874273,
+  "arm": "vo"
+}

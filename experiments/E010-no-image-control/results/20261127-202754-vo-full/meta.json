@@ -1,0 +1,18 @@
+{
+  "exp_id": "E010-no-image-control",
+  "tag": "vo-full",
+  "git_sha": "5b7830890501b81b7b4c0c4fd9e2a1e5431f62b4",
+  "git_dirty": true,
+  "argv": [
+    "/group-volume/a.mulchandan/Research/ICML2027/cuekeep-code/scripts/run.py",
+    "experiments/E010-no-image-control/config.gate.yaml",
+    "condition=full",
+    "dataset.version=vision_only",
+    "--tag",
+    "vo-full"
+  ],
+  "started": "2026-11-27T20:27:54",
+  "status": "ok",
+  "ended": "2026-11-28T00:08:36",
+  "seconds": 13242.6
+}

@@ -1,0 +1,115 @@
+{
+  "condition": {
+    "kind": "dstp",
+    "keep_ratio": 0.333,
+    "k_layer": 2,
+    "tau": 0.75,
+    "window": 20,
+    "name": "dstp"
+  },
+  "experiment": "E010-no-image-control",
+  "run_dir": "/group-volume/a.mulchandan/Research/ICML2027/cuekeep-code/runs/E010-no-image-control/20261127-202754-vo-dstp",
+  "model_id": "Qwen/Qwen3-VL-4B-Thinking",
+  "model_revision": "1de27d8c51f12e819435303b9e84c4e25ba8401e",
+  "decoding": "greedy",
+  "max_new_tokens": 8192,
+  "dtype": "bfloat16",
+  "attn_implementation": "sdpa",
+  "processor_image": {
+    "size": "SizeDict(height=None, width=None, longest_edge=16777216, shortest_edge=65536, max_height=None, max_width=None, min_pixels=None, max_pixels=None)",
+    "patch_size": 16,
+    "merge_size": 2,
+    "temporal_patch_size": 2
+  },
+  "seed": 0,
+  "git_commit": "5b7830890501b81b7b4c0c4fd9e2a1e5431f62b4",
+  "git_dirty": true,
+  "n_items": 100,
+  "probe_layers": [],
+  "torch": "2.15.0+cu132",
+  "config": {
+    "seed": 0,
+    "seeds": [
+      0
+    ],
+    "device": "cuda",
+    "allow_cpu": false,
+    "tracking": {
+      "wandb": false,
+      "wandb_project": "cuekeep"
+    },
+    "model": {
+      "family": "qwen3_vl",
+      "id": "Qwen/Qwen3-VL-4B-Thinking",
+      "dtype": "bfloat16",
+      "attn_implementation": "sdpa",
+      "device_map": "cuda:0",
+      "decoding": "greedy",
+      "max_new_tokens": 8192
+    },
+    "tier": "gate",
+    "requires_gates": [
+      "G0"
+    ],
+    "dataset": {
+      "name": "mathverse",
+      "hf_id": "AI4Math/MathVerse",
+      "hf_config": "testmini",
+      "split": "testmini",
+      "version": "vision_only",
+      "prompt_field": "query_cot",
+      "role": "dev",
+      "dev_size": 150,
+      "limit": 100,
+      "ids_file": null
+    },
+    "condition": "dstp",
+    "conditions": {
+      "full": {
+        "kind": "full"
+      },
+      "fastv33": {
+        "kind": "fastv",
+        "keep_ratio": 0.333,
+        "k_layer": 2
+      },
+      "dstp": {
+        "kind": "dstp",
+        "keep_ratio": 0.333,
+        "k_layer": 2,
+        "tau": 0.75,
+        "window": 20
+      },
+      "blank": {
+        "kind": "blank_image"
+      },
+      "blank-mean": {
+        "kind": "blank_image_mean"
+      }
+    },
+    "run_conditions": [
+      "full",
+      "fastv33",
+      "dstp",
+      "blank"
+    ],
+    "gate": {
+      "id": "G11",
+      "deciding_arm": "vd",
+      "arms": [
+        "vd",
+        "vo"
+      ],
+      "conditions": {
+        "full": "full",
+        "fastv": "fastv33",
+        "dstp": "dstp",
+        "blank": "blank"
+      },
+      "priors_margin_points": 5,
+      "image_matters_points": 15,
+      "max_hit_cap_rate": 0.15
+    }
+  },
+  "transformers": "5.23.0"
+}
