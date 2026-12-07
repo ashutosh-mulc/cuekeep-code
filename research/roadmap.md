@@ -1,47 +1,104 @@
 # Roadmap
 
-> **2026-11-26:** the paging milestones below are paused ([decisions/0007](decisions/0007-pivot-to-analysis-paper.md)).
-> Active plan, later the same day: the go/no-go gates G11–G13 in
-> [experiment_design_gates_v3.md](experiment_design_gates_v3.md) ([decisions/0008](decisions/0008-pruning-faithfulness-gates.md)).
-> G8–G9 ([experiment_design_analysis.md](experiment_design_analysis.md)) are deferred; G10 is superseded by G13.
+_Last updated: 2026-12-07 · Target: ICML 2027 submission (late Jan 2027; confirm the exact date when the call is out)_
 
-_Last updated: 2026-11-12 · Target: ICML 2027 submission (late Jan 2027; confirm the exact date when the call is out)_
+**Direction (2026-12-03, [decisions/0009](decisions/0009-drop-paging-focus-attention-and-dstp.md)):**
+paging and inference optimisation are dropped. The paper asks two questions:
+1. Does a thinking VLM's reasoning actually need the visual tokens, and when?
+2. Is DSTP's decode-time detection robust?
 
-The order of work follows the gates in [experiment_design.md](experiment_design.md). A milestone is
-done when its gates are passed in [experiments/gates.yaml](../experiments/gates.yaml), not when its
-code exists. Week numbers are a plan, not a commitment; a failed gate changes them.
+All results so far are in [results.md](results.md); gate status is in
+[experiments/gates.yaml](../experiments/gates.yaml).
 
-Status legend: ☐ not started · ◐ in progress · ☑ done · ✗ dropped
+A milestone is done when its gates are recorded in the ledger, not when its code exists. A failed gate is
+a result and changes the plan.
 
-## M0: Scaffolding (week of 2026-11-11)
-- ☑ Fresh repo with the research-log and experiment structure
-- ☑ Code review fixes ([decisions/0004](decisions/0004-review-fixes-scoring-memory-fetch.md)); staged-gate design ([decisions/0005](decisions/0005-staged-gates.md))
-- ☐ Check Reroute's license; pin commits for Reroute, ShadowKV and kvpress in [third_party/](../third_party/README.md)
+Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not decided · ✗ dropped
 
-## M1: Is the premise true? (week 1) — gates G0, G1, G2, G3
-- ☐ **G0** server environment; GPU-only code paths tested
-- ☐ **G1** premise census (E000): trace lengths, visual share, token order
-- ☐ Gate dump (one capture, 8 + 8 dev samples)
-- ☐ **G3** attention shift (E003). If this fails, stop and redirect before any paging code
-- ☐ **G2** stand-in fidelity (E001)
-- ☐ In parallel: **G5** overhead microbenchmark (E005); VLMEvalKit wrapper and **G6** reference sanity (E002)
+## Done
 
-## M2: Does paging work in simulation? (weeks 2–3) — gates G4, G7
-- ☐ Masked-simulation attention hook (held by G2 + G3)
-- ☐ **G4** paging fidelity under teacher forcing (E004), with a prune-once baseline
-- ☐ **G7** free-running accuracy pilot on dev (E006 pilot)
-- ☐ Main dump; E001 main and E003 main (fidelity numbers and the attention-shift figure)
+- ☑ **Repo, harness and environment.** One `uv sync` gives the server's environment; 113 tests pass,
+  including fake-CUDA tests for the GPU-only code paths.
+- ☑ **G0, G1 (E000), 2026-11-15:** the premise holds. Image KV is 86 % of all KV at the end of a ScreenSpot-Pro trace.
+- ~ **G3 (E003), 2026-11-16:** attention shifts during decoding, but only by 5–8 points of attention mass
+  (the bar is 10). The six runs disagree. Not decided.
+- ✗ **G5 (E005), round 0:** paging overhead was 0.60× of a decode step, against a limit of 0.15.
+- ☑ **G11 (E010), 2026-11-27/28; recorded 2026-12-03:** MathVerse Vision Dominant needs the image.
+  - FastV − blank = +15 points, exactly on the threshold.
+  - FastV costs 15 points and DSTP 10.
+  - Truncation is flagged: 12 of FastV's 18 lost items hit the token cap.
 
-## M3: Main results (weeks 4–8) — held by G6, G7
-- ☐ E002 main: full-KV reference, 3 seeds (cost approved by the human)
-- ☐ Remaining baselines in the same hook: FastV, PDrop, Quest-over-regions, ShadowKV-style, VisionPulse-style, DSTP-style, SnapKV
-- ☐ E006 main: accuracy vs visual-KV bytes, full suite, 3 seeds
+## Next plan, in order
 
-## M4: Systems numbers and ablations (weeks 6–10) — held by G4, G5
-- ☐ Real offload: pinned host store, async fetch, physical deletion from the HF cache; equivalence test against full KV
-- ☐ Decode ms/token, total response time, PCIe bytes per token, visual-KV GPU bytes, batch capacity
-- ☐ Ablations: log m bias, covariance rank and mode, g, refresh interval, fetch budget, hysteresis
-- ☐ Optional: Vortex or SGLang serving port (after a 1-day smoke test)
+### A. Server: G12, then G13 ☐ (about 7 h; [SERVER_CHECKLIST.md](../SERVER_CHECKLIST.md))
+- **G12 (E011), chart pairs.** When accuracy looks fine, does pruning still miss an edit that flips the
+  answer? Conditions: full, FastV 33 %, DSTP, and FastV at DSTP's budget.
+- **G13 (E012), only if G12 passes.** If the key evidence is hidden from 0, 25, 50 or 75 % of the trace
+  on, does the answer change? It also logs DSTP's detection score, the attention on the key region and
+  the entropy at every step.
 
-## M5: Paper (weeks 10–11)
-- ☐ Draft through the ARS pipeline (`paper/`), figures, appendix with the bound; internal review
+### B. Laptop: record G12 and G13 ☐ (as soon as the report arrives)
+- Decode the report, then record the gates in the ledger, `results.md`, the READMEs, provenance and the notebook.
+- **Decision points (human):**
+  - G12 `no_gap`: pruning does not hide failures on chart pairs. Revisit the framing before spending more GPU time.
+  - G13 `mapping_or_task_wrong`: draw the key-region mapping on 3 items, fix it, and rerun G13.
+  - G13 `front_loaded`: the model takes in the evidence early and carries it in the text. Detection at
+    decoding time then has less to do, and the paper leans on question 1.
+  - G13 `spread`: the evidence is needed throughout the trace. That supports decode-time detection, and
+    with it question 2.
+
+### C. DSTP's detector (proposed E013) ☐ (pre-register after B; mostly analysis of logs that already exist)
+- **C1, budget.** Does DSTP beat FastV at the same budget? This is G12's `fastv-matched`; it needs no new
+  runs.
+- **C2, reaction to evidence removal.** In G13's step logs, does DSTP's score cross its threshold soon
+  after the key region is hidden, more often than after a random region is hidden? This compares hits with
+  false alarms.
+  - It needs a small script that summarises the `.gz` step logs on the server, because the logs are too big
+    to send back.
+- **C3, selectivity.** How often does the trigger fire on traces where nothing was removed?
+  - G11 suggests it fires almost all the time: in 94–100 % of traces, with about 31 % (vd) and 73 % (vo)
+    of steps inside a re-admission window.
+  - Its per-item rate separates the items FastV damages (AUROC 0.65–0.77), but not its own errors.
+- **Before reading any DSTP rows:** check our signal layer and head averaging against the earlier harness (Q17).
+
+### D. Attention vs causal reliance per decoding step (G8/G9, E007) ☐ (after B; needs building)
+- At sampled decoding steps, hide image areas from that step's query alone, then compare the effect on the
+  next token (KL divergence) with the attention on those areas.
+  - Does attention show what the step actually relies on?
+  - Does the reliance persist late in the trace?
+- **Building:** the per-step intervention probe, on the tiny model first. The probe and the gates are in
+  [experiment_design_analysis.md](experiment_design_analysis.md).
+- **Sample.** The original plan used ScreenSpot-Pro and MathVista. The chart pairs and MathVerse Vision
+  Dominant are now in use, so choose when pre-registering.
+- **Gate cost:** about 0.75 GPU-hours.
+
+### E. Optional: how much of the pruning cost is truncation? ☐ (human decision)
+- Rerun the G11 Vision Dominant items that hit the 8,192 cap, for full and FastV, at a higher cap
+  (for example 16,384).
+- This separates "pruning makes the trace run out" from "pruning makes the answer wrong" (Q20).
+
+### F. Main tiers and paper ☐
+- Main tiers only for the gates that pass in C and D, on the test split.
+- Then the ARS pipeline (`paper/`), with provenance from `scripts/export_provenance.py`.
+
+**What can happen now, while the server runs A:** draft the pre-registrations for C and D on the laptop.
+Hold the building of D's probe until B has set the direction.
+
+---
+
+## Archive: paging milestones (dropped 2026-12-03)
+
+Kept for the record. The code stays in the repo.
+
+- **M0, scaffolding:** ☑ repo and research-log structure; ☑ review fixes and staged-gate design;
+  ✗ third-party pins for Reroute, ShadowKV and kvpress.
+- **M1, is the premise true?**
+  - ☑ G0 and G1;
+  - ☑ the gate dump;
+  - ~ G3;
+  - ✗ G2 (E001);
+  - ✗ G5 (failed round 0; round 1 dropped);
+  - ✗ G6 (E002).
+- **M2, does paging work in simulation?** ✗ G4 (E004), ✗ G7 (E006 pilot), ✗ the main dump.
+- **M3, main results:** ✗ E002 main, ✗ the paging baselines, ✗ E006 main.
+- **M4, systems numbers and ablations:** ✗ real offload, ✗ serving port, ✗ ablations.
