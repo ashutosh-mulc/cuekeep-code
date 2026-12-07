@@ -14,6 +14,7 @@ down here. The repository history is the audit trail.
 | [literature/](literature/) | Survey notes and reading notes, one file per source or survey, date-prefixed | After reading |
 | [decisions/](decisions/) | Decision records (`NNNN-slug.md`): context, options, decision, consequences | When a choice would be costly to reverse |
 | [notebook/](notebook/) | Lab notebook, one file per working day (`YYYY-MM-DD.md`) | Every working session |
+| [results.md](results.md) | All results so far in one place: per experiment, what it tested, the hypothesis, the numbers, the verdict and the caveats | When runs land |
 
 ## Logging rules
 

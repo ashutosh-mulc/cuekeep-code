@@ -37,6 +37,11 @@ gates:
     - E001 main
     - G4
     status: pending
+    evidence: null
+    note: 'Dropped 2026-12-03 (human, decisions/0009): paging and inference optimisation are not pursued;
+      not to be run. Code kept.'
+    decided_by: human
+    decided: '2026-12-03'
   G3:
     title: Attention shift during decoding
     experiment: E003-attention-shift
@@ -44,6 +49,14 @@ gates:
     - E003 main
     - G7
     status: pending
+    evidence: null
+    note: 'Not decided. Six server gate runs (2026-11-16, commit 1053902, dirty; same config and samples,
+      different numbers): gap MathVista 0.044-0.079, ScreenSpot-Pro 0.047-0.105 (need >= 0.10), lag-1
+      gap 0.037-0.080 (need <= 0.05). Five runs marginal, one (04:04) c1 true / c2 false; no run passes
+      or kills. Marginal goes to the human; moot because Dropped 2026-12-03 (human, decisions/0009): paging
+      and inference optimisation are not pursued; not to be run. Code kept.'
+    decided_by: human
+    decided: '2026-12-03'
   G4:
     title: Paging fidelity under teacher forcing (masked simulation)
     experiment: E004-teacher-forced-paging-fidelity
@@ -51,6 +64,11 @@ gates:
     - G7
     - real offload build
     status: pending
+    evidence: null
+    note: 'Dropped 2026-12-03 (human, decisions/0009): paging and inference optimisation are not pursued;
+      not to be run. Code kept.'
+    decided_by: human
+    decided: '2026-12-03'
   G5:
     title: Paging overhead microbenchmark
     experiment: E005-paging-overhead-microbench
@@ -71,6 +89,11 @@ gates:
     - E002 main
     - G7
     status: pending
+    evidence: null
+    note: 'Dropped 2026-12-03 (human, decisions/0009): paging and inference optimisation are not pursued;
+      not to be run. Code kept.'
+    decided_by: human
+    decided: '2026-12-03'
   G7:
     title: Free-running accuracy pilot on the dev split
     experiment: E006-accuracy-memory-tradeoff
@@ -78,36 +101,56 @@ gates:
     - E006 main
     - baseline implementations
     status: pending
+    evidence: null
+    note: 'Dropped 2026-12-03 (human, decisions/0009): paging and inference optimisation are not pursued;
+      not to be run. Code kept.'
+    decided_by: human
+    decided: '2026-12-03'
   G8:
     title: Decode-time visual reliance exists (analysis paper)
     experiment: E007-attention-vs-reliance
-    unlocks: [G9, G10, E007 main]
+    unlocks:
+    - G9
+    - G10
+    - E007 main
     status: pending
-    note: 'Deferred 2026-11-26 by decisions/0008 (the go/no-go plan G11-G13 runs first); not run.'
+    note: Deferred 2026-11-26 by decisions/0008 (the go/no-go plan G11-G13 runs first); not run.
   G9:
     title: Attention vs causal reliance per decode step (analysis paper)
     experiment: E007-attention-vs-reliance
-    unlocks: [E007 main]
+    unlocks:
+    - E007 main
     status: pending
-    note: 'Deferred 2026-11-26 by decisions/0008; not run.'
+    note: Deferred 2026-11-26 by decisions/0008; not run.
   G10:
     title: Evidence-removal timing on ScreenSpot-Pro (analysis paper)
     experiment: E008-evidence-timing
-    unlocks: [E008 main]
+    unlocks:
+    - E008 main
     status: pending
-    note: 'Superseded 2026-11-26 by G13 (same evidence-masking design, on chart pairs); not run.'
+    note: Superseded 2026-11-26 by G13 (same evidence-masking design, on chart pairs); not run.
   G11:
     title: No-image control on MathVerse (plan gate 1)
     experiment: E010-no-image-control
-    unlocks: [further MathVerse experiments]
-    status: pending
+    unlocks:
+    - further MathVerse experiments
+    status: passed
+    evidence: runs/E010-no-image-control/20261128-012946-analysis
+    note: 'Computed gate/pass true, verdict image_matters: vd FastV - blank = +15.0 points [5.0, 25.0]
+      (rule: >= 15). Exactly on the threshold; the CI reaches the inconclusive band. gate/flag_truncation
+      true: FastV hit the 8,192 cap on 26 % (full 17 %, DSTP 19 %, blank 14 %). vd accuracy full 50, fastv33
+      35, dstp 40, blank 20. Curated copies in experiments/E010-no-image-control/results/.'
+    decided_by: agent
+    decided: '2026-12-03'
   G12:
     title: Counterfactual chart pairs under pruning (plan gate 2)
     experiment: E011-counterfactual-chart-pairs
-    unlocks: [G13]
+    unlocks:
+    - G13
     status: pending
   G13:
     title: When the trace depends on the key region (plan gate 3)
     experiment: E012-evidence-mask-timing
-    unlocks: [direction decision (human)]
+    unlocks:
+    - direction decision (human)
     status: pending

@@ -7,13 +7,22 @@ repro_lock: null
 repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment (torch/transformers/CUDA/GPU) are recorded per run in runs/E010-no-image-control/<timestamp>/ (config.yaml, meta.json, env.json, run_config.json)."
 planned_vs_executed:
   - planned: "Vision Dominant arm: full, fastv33, dstp, blank on 100 dev problems (gate G11 decision)"
-    executed: false
-    skip_reason: "not yet run"
+    executed: true
+    result_file: experiments/E010-no-image-control/results/analysis_20261128-012946.summary.json
+    metric: gate/pass
   - planned: "Vision Only arm: the same four conditions (continuity with the earlier 4,096-cap run; not deciding)"
-    executed: false
-    skip_reason: "not yet run"
-negative_results: []
+    executed: true
+    result_file: experiments/E010-no-image-control/results/analysis_20261128-012946.md
+negative_results:
+  - description: "G11 passed only at the threshold: FastV - blank on Vision Dominant = +15.0 points, 95% CI [5, 25] (rule: >= 15 passes, 5-15 inconclusive)."
+    result_file: experiments/E010-no-image-control/results/analysis_20261128-012946.summary.json
+  - description: "Truncation flag raised: FastV hit the 8,192-token cap on 26% of Vision Dominant items (limit 15%); 12 of the 18 items that full answers right and FastV wrong are cap hits (exploratory)."
+    result_file: experiments/E010-no-image-control/results/exploratory_2026-12-03.md
+  - description: "DSTP vs FastV on Vision Only: -5 vs -12 points relative to full, but DSTP's own loss is not significant (p 0.36) and its gain over FastV is not separated from its larger budget (0.392 vs 0.333 visible)."
+    result_file: experiments/E010-no-image-control/results/analysis_20261128-012946.md
 known_limitations:
+  - "The Vision Only arm ran with uncommitted server-side changes (git_dirty true) that were not reported."
+  - "About two thirds of FastV's loss are traces that hit the 8,192 cap, so the pruning cost mixes evidence loss with truncation."
   - "Rule-based scoring; free-form MathVerse answers are a lower bound compared with the official GPT-judge protocol."
   - "Pruning is simulated by KV masking (no memory or latency saving)."
   - "DSTP's signal layer and head aggregation are not specified by the paper; chosen as layer K-1 (1) and mean over heads after the softmax (decisions/0008)."

@@ -7,10 +7,15 @@ repro_lock: null
 repro_lock_reason: "GPU experiment run outside ARS with model Qwen/Qwen3-VL-4B-Thinking; no ARS prompts to hash. Config, git SHA and environment are recorded per run in runs/E003-attention-shift/<timestamp>/."
 planned_vs_executed:
   - planned: "Gate tier (G3): static vs lagged vs dynamic coverage at 5/10/25% region budgets on the gate dump (8 + 8 dev samples x 6 layers; dense windows for 2 + 2 samples)"
-    executed: false
-    skip_reason: "not yet run"
+    executed: true
+    result_file: experiments/E003-attention-shift/results/summary_20261116-051430-gate.json
+    metric: gate/pass
   - planned: "Main tier: the same on the main dump (30 + 30 test samples x 13 layers), by layer and trace position"
     executed: false
-    skip_reason: "not yet run; held by gate G3"
-negative_results: []
-known_limitations: []
+    skip_reason: "dropped 2026-12-03 (human, research/decisions/0009): paging is not pursued; G3 not decided"
+negative_results:
+  - description: "H2 not supported at the pre-registered bar: in six gate runs the dynamic - static coverage gap at a 10% budget was 0.044-0.079 (MathVista) and 0.047-0.105 (ScreenSpot-Pro), against >= 0.10; five runs marginal, one met c1 but failed c2 (lag-1 gap 0.080 > 0.05). No run passed or triggered the kill rule."
+    result_file: experiments/E003-attention-shift/results/
+known_limitations:
+  - description: "The six runs used the same config and samples but give different numbers; the gate dump was apparently re-captured between runs on the server and did not come back, so which run counts and what changed are unknown."
+  - description: "All runs used uncommitted server-side changes (commit 1053902, git_dirty true)."

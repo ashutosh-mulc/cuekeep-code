@@ -1,0 +1,10 @@
+{
+  "vd/blank": "runs/E010-no-image-control/20261127-131231-vd-blank",
+  "vd/dstp": "runs/E010-no-image-control/20261127-131231-vd-dstp",
+  "vd/fastv33": "runs/E010-no-image-control/20261127-131231-vd-fastv33",
+  "vd/full": "runs/E010-no-image-control/20261127-131231-vd-full",
+  "vo/blank": "runs/E010-no-image-control/20261127-202754-vo-blank",
+  "vo/dstp": "runs/E010-no-image-control/20261127-202754-vo-dstp",
+  "vo/fastv33": "runs/E010-no-image-control/20261127-202754-vo-fastv33",
+  "vo/full": "runs/E010-no-image-control/20261127-202754-vo-full"
+}

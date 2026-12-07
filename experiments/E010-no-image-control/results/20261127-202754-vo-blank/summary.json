@@ -1,0 +1,13 @@
+{
+  "condition": "blank",
+  "kind": "blank_image",
+  "keep_ratio": null,
+  "n": 100,
+  "accuracy": 0.12,
+  "hit_cap_rate": 0.02,
+  "think_closed_rate": 0.98,
+  "mean_output_tokens": 1644.85,
+  "mean_visible_visual_frac": 1.0,
+  "wall_clock_hours": 1.8012852925724454,
+  "arm": "vo"
+}

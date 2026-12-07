@@ -75,10 +75,85 @@ about 4,500 tokens per item and about 50 ms per token per job with 4 jobs sharin
 
 | Run dir | Arm | Condition | Date | Notes |
 |---|---|---|---|---|
-| | | | | |
+| `runs/E010-no-image-control/20261127-131231-vd-full` | vd | full | 2026-11-27 | Commit `5b78308`, clean checkout. 4.9 h |
+| `runs/E010-no-image-control/20261127-131231-vd-fastv33` | vd | fastv33 | 2026-11-27 | Same commit, clean. 6.5 h |
+| `runs/E010-no-image-control/20261127-131231-vd-dstp` | vd | dstp | 2026-11-27 | Same commit, clean. 6.4 h |
+| `runs/E010-no-image-control/20261127-131231-vd-blank` | vd | blank | 2026-11-27 | Same commit, clean. 5.4 h |
+| `runs/E010-no-image-control/20261127-202754-vo-{full,fastv33,dstp,blank}` | vo | all four | 2026-11-27 | Commit `5b78308` with local server changes (`git_dirty: true`), not reported. 5.0 h wall-clock with 4 jobs |
+| `runs/E010-no-image-control/20261127-{214410,214500,215120}-*` | — | all four | 2026-11-27 | Stopped while fetching the model; no results. Ignored |
+| `runs/E010-no-image-control/20261128-012946-analysis` | both | analysis | 2026-11-28 | **The gate analysis.** `analyze_gates.py`; it matches a local rerun |
+
+Shared H100, 4 jobs. Curated copies, with the per-item `results.jsonl` of all eight condition runs, are in
+[results/](results/).
 
 ## Results
 
+From [results/analysis_20261128-012946.md](results/analysis_20261128-012946.md). Accuracy in %, with
+Wilson 95 % CIs; Δ with paired bootstrap CIs; exact McNemar p.
+
+**Arm vd (deciding)**
+
+| Condition | Accuracy | Δ vs full | Only full / only cond | McNemar p | Hit cap | `</think>` | Mean / median tokens | Visible image tokens |
+|---|---|---|---|---|---|---|---|---|
+| full | 50.0 [40.4, 59.6] | | | | 17 % | 84 % | 3,780 / 2,997 | 1.000 |
+| fastv33 | 35.0 [26.4, 44.7] | −15.0 [−24, −7] | 18 / 3 | 0.0015 | 26 % | 77 % | 4,389 / 3,582 | 0.333 |
+| dstp | 40.0 [30.9, 49.8] | −10.0 [−18, −2] | 14 / 4 | 0.031 | 19 % | 81 % | 3,879 / 3,072 | 0.366 |
+| blank | 20.0 [13.3, 28.9] | −30.0 [−41, −20] | 34 / 4 | 6.0e-7 | 14 % | 88 % | 4,403 / 4,221 | 1.000 |
+
+**Arm vo (reported)**
+
+| Condition | Accuracy | Δ vs full | Only full / only cond | McNemar p | Hit cap | `</think>` | Mean / median tokens | Visible image tokens |
+|---|---|---|---|---|---|---|---|---|
+| full | 54.0 [44.3, 63.4] | | | | 15 % | 86 % | 3,643 / 2,874 | 1.000 |
+| fastv33 | 42.0 [32.8, 51.8] | −12.0 [−22, −3] | 18 / 6 | 0.023 | 22 % | 79 % | 3,983 / 2,928 | 0.333 |
+| dstp | 49.0 [39.4, 58.7] | −5.0 [−14, 4] | 12 / 7 | 0.36 | 19 % | 81 % | 3,896 / 2,816 | 0.392 |
+| blank | 12.0 [7.0, 19.8] | −42.0 [−52, −32] | 43 / 1 | 5.1e-12 | 2 % | 98 % | 1,645 / 1,386 | 1.000 |
+
+**Gate values:**
+- `gate/fastv_minus_blank_points` 15.0, with CI [5.0, 25.0];
+- `gate/verdict` image_matters, `gate/pass` true;
+- `gate/max_hit_cap_rate` 0.26, so `gate/flag_truncation` is true;
+- no unpaired items.
+
+**Exploratory, not pre-registered** ([explore.py](explore.py), output in
+[results/exploratory_2026-12-03.md](results/exploratory_2026-12-03.md)):
+- **Most of FastV's loss is truncation.** Full gets 18 items right that FastV gets wrong, in each arm; on
+  12 of them (vd) and 11 (vo), FastV hit the cap. Where neither hit the cap, median lengths are equal
+  (vd 2,147 vs 2,140).
+- **On items where no condition hit the cap:** on vd (n = 56), full 53.6, FastV 48.2, DSTP 48.2, blank 25.0.
+  On vo (n = 62), 62.9, 53.2, 59.7 and 14.5. The subset is selected on an outcome.
+- **By question type:** on vd, multiple choice (n = 57) scores full 71.9, FastV 49.1, DSTP 59.6, blank
+  33.3. Free-form (n = 43, rule-scored lower bound) scores 20.9, 16.3, 14.0 and 2.3.
+- **DSTP's trigger fires in almost every trace:**
+  - 94 of 100 items on vd and 100 of 100 on vo;
+  - a median of 15 (vd) and 34.6 (vo) triggers per 1,000 tokens, which is about 31 % and 73 % of steps
+    inside a re-admission window;
+  - mean visible fraction 0.366 and 0.392.
+- **The trigger rate separates the items FastV damages:** AUROC 0.65 (vd, p 0.04–0.05) and 0.72–0.77
+  (vo, p ≤ 0.002). It does not separate DSTP's own errors: AUROC 0.44 and 0.46.
+
 ## Gate decision
 
+**G11 passed** (`gate/pass: true`, verdict `image_matters`). Recorded 2026-12-03 with evidence
+`runs/E010-no-image-control/20261128-012946-analysis`.
+- **Rule:** FastV − blank on vd = +15.0 points, against a pass threshold of ≥ 15 ✓.
+- **Caveat 1:** the point estimate is exactly on the threshold, and the 95 % CI [5, 25] reaches the
+  inconclusive band. The pre-registered rule uses the point estimate, so the pass stands.
+- **Caveat 2, truncation flag:** FastV hits the 8,192 cap on 26 % of items, against the 15 % limit.
+  Flagged to the human on 2026-12-03, before G12.
+
 ## Conclusion
+
+- **Supported.** MathVerse Vision Dominant needs the image for this model: a gray image costs 30 points
+  and leaves 20 %. MathVerse stays usable.
+- **Pruning costs accuracy at the 8,192 cap:**
+  - FastV at 33 % costs 15 points (vd) and 12 (vo). The earlier 4,096-cap run outside the repo found
+    about 8.
+  - DSTP costs 10 (vd) and 5 (vo, not significant).
+- **Truncation.** About two thirds of FastV's loss are traces that hit the cap: pruning makes more traces
+  run out, rather than making finished traces wrong. How much of the pruning cost is truncation is open
+  (Q20); a higher-cap rerun of the capped items would answer it (human).
+- **DSTP vs FastV.** DSTP's gain over FastV is not yet separated from its 3–6 % larger budget. G12's
+  `fastv-matched` condition tests this.
+- **Vision Only blank.** As expected, it removes the question: traces are short (1,645 tokens) and
+  accuracy is 12 %.
