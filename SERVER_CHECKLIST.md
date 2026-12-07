@@ -1,19 +1,47 @@
 # Server checklist (GPU agent)
 
-Rewritten 2026-12-03. This round runs **G12 (E011), then G13 (E012)**. Read this file before doing anything
-on the server. All results so far are in [research/results.md](research/results.md).
+Rewritten 2026-12-03; progress updated 2026-12-07. This round runs **G12 (E011), then G13 (E012)**. Read
+this file before doing anything on the server.
+- **All results so far:** [research/results.md](research/results.md).
+- **The plan after this round:** [research/roadmap.md](research/roadmap.md).
 
-## What to run, and what not to
+## Progress
 
-| Gate | Experiment | This round |
+The laptop ticks these from the decoded reports; the server cannot push, so it does not tick them.
+Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
+
+### This round (about 7 h wall-clock on one shared H100, plus about 20 minutes of setup)
+
+| | Step | Status |
 |---|---|---|
-| G11 | E010, no-image control on MathVerse | **Done** (passed 2026-12-03). Do not rerun |
-| **G12** | **E011, counterfactual chart pairs** | **Run: step 1** |
-| **G13** | **E012, evidence-mask timing** | **Run: step 2**, only if G12 prints `gate/pass: true` |
-| G2–G7 | E001–E006 (paging, full-model reference) | **Dropped** ([decisions/0009](research/decisions/0009-drop-paging-focus-attention-and-dstp.md)). Do not run |
-| G8–G10 | E007, E008 | Not built. Nothing to run |
+| ☐ | Step 0: `git pull`, `uv sync`, `pytest -q`, CUDA dry run | **Next** |
+| ☐ | Step 1a: build the chart pairs | |
+| ☐ | Step 1b: G12, `full` + `fastv33` + `dstp` (about 3 h) | |
+| ☐ | Step 1c: G12, `fastv-matched` (about 3 h) | |
+| ☐ | Step 1d: G12 analysis | |
+| ☐ | Step 2: G13 (about 1 h), only if G12 prints `gate/pass: true` | |
+| ☐ | Step 3: report (encode E011 and E012) | |
 
-**Estimated time:** about 7 h wall-clock on one shared H100, plus about 20 minutes of setup.
+### Done in earlier rounds (do not rerun)
+
+| | Gate | What ran | When | Run directory | Outcome |
+|---|---|---|---|---|---|
+| ☑ | G0 | Server environment | 2026-11-15 | `runs/E000-env-smoke/20261115-234047-gate/env.json` | passed |
+| ☑ | G1 | E000, premise census | 2026-11-15 | `runs/E000-env-smoke/20261115-234047-gate` | passed |
+| ☑ | G5 | E005, paging overhead, round 0 | 2026-11-15 | `runs/E005-paging-overhead-microbench/20261116-000009-gate` | failed (0.60× of a decode step; limit 0.15) |
+| ~ | G3 | E003, attention shift, 6 runs | 2026-11-16 | `runs/E003-attention-shift/20261116-*-gate` | marginal in 5 of 6 runs; not decided |
+| ☑ | — | uv environment, tests with CUDA | 2026-11-27 | `runs/E005-paging-overhead-microbench/20261127-113128-pytest` (torch 2.15.0+cu132) | passed |
+| ☑ | G11 | E010, Vision Dominant arm (4 conditions) | 2026-11-27, 6.5 h | `runs/E010-no-image-control/20261127-131231-vd-*` | done |
+| ☑ | G11 | E010, Vision Only arm (4 conditions) | 2026-11-27/28, 5.0 h | `runs/E010-no-image-control/20261127-202754-vo-*` | done |
+| ☑ | G11 | E010 analysis | 2026-11-28 | `runs/E010-no-image-control/20261128-012946-analysis` | **passed**, exactly on the threshold, with truncation flagged (recorded 2026-12-03) |
+
+### Not run
+
+| | Gate | Experiment | Why |
+|---|---|---|---|
+| ✗ | G2, G4, G6, G7 | E001, E004, E002, E006 (paging, full-model reference) | Dropped ([decisions/0009](research/decisions/0009-drop-paging-focus-attention-and-dstp.md)). Do not run |
+| ✗ | G5, round 1 | E005 | Dropped with the paging work |
+| — | G8–G10 | E007, E008 | Not built; nothing to run
 
 ## How this works
 
@@ -177,8 +205,8 @@ With the encodings, include a short status:
 
 ## After this round (on the laptop, not here)
 
-The laptop records G12 and G13 and updates `research/results.md`. It then designs and pre-registers the
-next experiments before sending them:
-- **DSTP's detector.** Does its score react when known evidence is removed (key vs random mask, from
-  E012's step logs), and does its gain survive budget matching (E011)?
+The laptop records G12 and G13, ticks the progress table above and updates `research/results.md`. The
+next experiments are listed in [research/roadmap.md](research/roadmap.md), and none of them is ready for
+the server yet:
+- **DSTP's detector.** It will run an analysis over the `.gz` step logs kept here.
 - **Attention vs causal reliance per decoding step** (G8/G9, E007).
