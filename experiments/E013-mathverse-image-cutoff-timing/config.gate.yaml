@@ -1,6 +1,7 @@
 # E013 / gate G14: when does the reasoning need the image? MathVerse Vision Dominant, whole image hidden from
 # a fraction of G11's full trace on. Pre-registered in README.md (2026-12-08).
 #
+#   ./ck smoke E013 --gpus 0    # first: the forced close on the real model (3 problems, about 10 min)
 #   ./ck run E013 --gpus 0      # all seven conditions (4 at a time), then the analysis
 #   ./ck report E013
 extends:
@@ -20,6 +21,11 @@ source_runs:
   vd: runs/E010-no-image-control/20261127-131231-vd-full
   vo: runs/E010-no-image-control/20261127-202754-vo-full
 only_finished: true           # only the problems whose G11 full trace did not hit the cap (vd: 83, vo: 85)
+
+forced_close:                 # amendment 2026-12-08 (secondary readout; the primary metric is unchanged):
+  budget: 1024                # a trace that hits the cap is closed with Qwen's thinking-budget phrase and
+  phrase: "Considering the limited time by the user, I have to give the solution based on the thinking directly now."
+                              # answered with up to 1,024 more tokens, the condition still active
 
 probe:                        # per-step logs in steps.jsonl.gz, every condition (for the DSTP-detector and
   layers: [1, 18, 35]         # per-step reliance analyses; not used by the gate)
@@ -45,9 +51,21 @@ dryrun:                       # ./ck dryrun E013: E010's dry run first (fake Mat
   set:
     - "source_runs.vd=runs/E010-no-image-control/full"
     - "only_finished=false"                                    # every tiny-model trace hits the 16-token cap
+    - "forced_close.budget=8"
     - "conditions.vo-img-f0.arm=vd"                            # the dry run has no Vision Only source run
     - "gate.loop_check_runs=[runs/E010-no-image-control/full, runs/E010-no-image-control/fastv33]"
   jobs: 4
+
+smoke:                        # ./ck smoke E013 (amendment item 6): the real model, before the long run. A 768-token
+  only: [img-f0, fastv33]     # cap cuts the first 3 problems while thinking (G11: full, fastv33 and blank all ran
+  set:                        # longer on them), so the forced close runs as in the real run. Into runs/E013/_smoke/.
+    - "model.max_new_tokens=768"
+    - "item_limit=3"
+  jobs: 2
+  show: [id, question_type, gold, output_tokens, forced_mode, forced_tokens, forced_hit_budget, forced_answer,
+         forced_parsed, forced_correct]
+  where: {forced: true}       # every forced row must give an answer the scorer can parse, within the budget
+  expect: {forced_parsed: true, forced_hit_budget: false}
 
 gate:
   id: G14

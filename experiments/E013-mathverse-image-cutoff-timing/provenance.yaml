@@ -18,9 +18,16 @@ planned_vs_executed:
   - planned: "loop check (repeated 8-grams in the last 1,000 tokens) on every capped trace, here and in G11's Vision Dominant runs"
     executed: false
     skip_reason: "not yet run"
+  - planned: "amendment 1 (2026-12-08, before any run): forced close of every capped trace (Qwen's stop phrase and </think>, then up to 1,024 answer tokens, the condition still active); 2x2 vs G11 full and the decision rule on forced answers, secondary and not deciding"
+    executed: false
+    skip_reason: "not yet run"
+  - planned: "amendment 1: ./ck smoke E013 on the real model before the run (img-f0 and fastv33, 3 problems, 768-token cap): every forced answer parsed and within budget"
+    executed: false
+    skip_reason: "not yet run"
 negative_results: []
 known_limitations:
   - "Masking is simulated in attention (KV entries hidden from queries); prefill is untouched, so the prompt's text tokens still carry what they read from the image."
   - "Only the 83 problems on which G11's full trace finished are used; the 17 that hit the cap are excluded by design."
   - "Free-form MathVerse answers are scored by rule (a lower bound on accuracy); the change metric compares extracted answers, numeric within 1 %."
   - "bf16 decoding on a shared GPU is not bit-reproducible across runs; the full rerun measures how many answers change between identical runs."
+  - "Forced answers (amendment 1) come from traces that had not chosen to stop, so their accuracy is a lower bound; the forced close re-prefills prompt and trace, which in bf16 can differ in the last bits from continuing the decode."

@@ -49,6 +49,8 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
   - Vision Only from 0.
 - **Verdict:** front-loaded, spread or intermediate.
 - **Loop check** on every capped trace here and in G11 (Q20).
+- **Forced close** (amendment 1, 2026-12-08): every capped trace is closed with Qwen's stop phrase and
+  answered within 1,024 tokens. This is a secondary readout. `./ck smoke E013` checks it on the real model first.
 - Pre-registered in [E013's README](../experiments/E013-mathverse-image-cutoff-timing/README.md); the dry run
   passes on the tiny model.
 

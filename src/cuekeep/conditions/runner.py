@@ -13,6 +13,10 @@ Every condition writes the same files into its run directory:
 The .gz files stay on the server; `./ck report` leaves them out unless the experiment's config lists them
 under `report.include_gz` (E013 brings back outputs.jsonl.gz, the full texts).
 
+Forced close (config `forced_close: {budget, phrase}`, E013's amendment): a trace that hit the cap is continued
+until it answers (`force_close`); the row gains forced, forced_mode, forced_answer, forced_correct, forced_parsed,
+forced_tokens, forced_hit_budget; outputs/tokens gain forced_text / forced_ids. Nothing else changes.
+
 results.jsonl schema (all conditions):
   id, condition (preset name), kind, keep_ratio, prediction (answer text after </think>, ≤ 300 chars),
   extracted_answer, correct, output_tokens, think_closed, hit_cap, wall_clock_s, peak_gpu_mem,
@@ -179,6 +183,47 @@ def processor_image_settings(adapter) -> Dict[str, Any]:
     return out
 
 
+# Qwen's documented thinking-budget close (Qwen3 model card): end the thinking with this sentence, then </think>.
+FORCE_PHRASE = ("Considering the limited time by the user, I have to give the solution based on the thinking "
+                "directly now.")
+
+
+def force_close(adapter, spec: Dict[str, Any], item: Dict[str, Any], span, prompt_len: int,
+                region: Optional[Dict[str, Any]], inputs: Dict[str, Any], ids: List[int],
+                close_id: Optional[int], fc: Dict[str, Any]) -> Dict[str, Any]:
+    """Continue a trace that hit the cap until it gives an answer (E013's amendment; a secondary readout).
+
+    Still thinking: append FORCE_PHRASE and "\\n</think>\\n\\n", then generate the answer with a separate budget.
+    Thinking closed but the answer cut: continue the answer with that budget. The condition stays active: the
+    prompt, the capped trace and the appended text are prefilled again under a fresh copy of the condition's
+    policy (FastV ranks the same way under teacher forcing; a region mask hides the same rows), so the image
+    stays hidden or pruned exactly as during the trace. Greedy. Step logs are not recorded for this part."""
+    if spec["kind"] == "dstp":
+        raise ValueError("forced_close does not support DSTP: its trigger state does not replay under teacher forcing")
+    tok = adapter.processor.tokenizer
+    budget = int(fc.get("budget", 1024))
+    in_thinking = (close_id not in ids) if close_id is not None else True
+    appended = tok.encode(fc.get("phrase", FORCE_PHRASE) + "\n</think>\n\n", add_special_tokens=False) \
+        if in_thinking else []
+    from ..analysis.capture import pad_like_input_ids
+
+    base = inputs["input_ids"]
+    extra = torch.tensor([list(ids) + appended], dtype=base.dtype, device=base.device)
+    new_inputs = pad_like_input_ids(dict(inputs), torch.cat([base, extra], dim=1))
+    policy, _ = build_policy(spec, item, span, prompt_len, region)
+    t0 = time.perf_counter()
+    with VisualKeyMasking(adapter.model, policy), torch.inference_mode():
+        out = adapter.model.generate(**new_inputs, max_new_tokens=budget, do_sample=False, temperature=None,
+                                     top_p=None, top_k=None)
+    new = out[0, new_inputs["input_ids"].shape[1]:].tolist()
+    eos = set(getattr(adapter, "eos_ids", ()) or ())
+    return {"mode": "thinking" if in_thinking else "answer", "appended": appended, "new": new,
+            "full_text": adapter.processor.decode(list(ids) + appended + new, skip_special_tokens=True),
+            "text": adapter.processor.decode(appended + new, skip_special_tokens=True),
+            "hit_budget": len(new) >= budget and (not new or new[-1] not in eos),
+            "seconds": time.perf_counter() - t0}
+
+
 def answer_part(text: str) -> str:
     return text.split("</think>")[-1].strip() if "</think>" in text else ""
 
@@ -310,6 +355,20 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
         sc = score_fn(item, text)
         peaks = [p for p in (g.get("prefill_peak_bytes"), g.get("decode_peak_bytes")) if p is not None]
         pol_sum = policy.summary() if policy is not None else {"visible_visual_frac": 1.0}
+        forced_row: Dict[str, Any] = {}
+        fcr = None
+        if cfg.get("forced_close"):                  # secondary readout; the fields above are unchanged
+            forced_row = {"forced": False, "forced_mode": None, "forced_answer": None, "forced_correct": None,
+                          "forced_parsed": None, "forced_tokens": None, "forced_hit_budget": None}
+            if g["truncated"]:
+                fcr = force_close(adapter, spec, item, span, P, region, inputs, ids, close_id, cfg["forced_close"])
+                fsc = score_fn(item, fcr["full_text"])
+                forced_row = {"forced": True, "forced_mode": fcr["mode"], "forced_answer": fsc.get("pred"),
+                              "forced_correct": bool(fsc.get("correct")),
+                              "forced_parsed": bool(fsc.get("parsed", fsc.get("pred") is not None)),
+                              "forced_tokens": len(fcr["new"]), "forced_appended_tokens": len(fcr["appended"]),
+                              "forced_hit_budget": bool(fcr["hit_budget"]),
+                              "forced_wall_clock_s": round(fcr["seconds"], 3)}
         row = {
             "id": item["id"], "condition": spec["name"], "kind": spec["kind"],
             "keep_ratio": spec.get("keep_ratio"),
@@ -321,7 +380,7 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
             "visible_visual_frac": round(float(pol_sum["visible_visual_frac"]), 5),
             "visual_tokens": span.num_tokens, "prompt_tokens": P, "grid": [span.grid_h, span.grid_w],
             "gold": item.get("answer"), "masked_calls": hook.masked_calls, "attempt": attempt,
-            **(item.get("row_extra") or {}), **cond_info,
+            **(item.get("row_extra") or {}), **cond_info, **forced_row,
             **{k_: v for k_, v in pol_sum.items() if k_.startswith("dstp_") and k_ != "dstp_trigger_steps"},
             **{k_: v for k_, v in sc.items() if k_ not in ("pred", "correct")},
         }
@@ -352,16 +411,20 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
             steps.update(probe.result())
             steps["entropy"] = entropy.result()
         # The .gz records first, the results row last: the row marks the item as done.
-        append_jsonl_gz(out_dir / "outputs.jsonl.gz", {"id": item["id"], "text": text})
-        append_jsonl_gz(out_dir / "tokens.jsonl.gz", {"id": item["id"], "tokens": ids})
+        append_jsonl_gz(out_dir / "outputs.jsonl.gz", {"id": item["id"], "text": text,
+                                                       **({"forced_text": fcr["text"]} if fcr else {})})
+        append_jsonl_gz(out_dir / "tokens.jsonl.gz", {"id": item["id"], "tokens": ids,
+                                                      **({"forced_ids": fcr["appended"] + fcr["new"]} if fcr else {})})
         if steps:
             append_jsonl_gz(out_dir / "steps.jsonl.gz", {"id": item["id"], **steps})
         append_jsonl(out_dir / "results.jsonl", row)
         run.log(id=row["id"], correct=row["correct"], output_tokens=row["output_tokens"], hit_cap=row["hit_cap"],
                 visible_visual_frac=row["visible_visual_frac"], wall_clock_s=row["wall_clock_s"])   # compact; rows are in results.jsonl
         per = (time.time() - t_start) / k
+        forced_note = (f"; forced close: {'right' if row['forced_correct'] else 'wrong'}, {row['forced_tokens']} tokens"
+                       if row.get("forced") else "")
         print(f"{tag} {len(done) + k}/{len(items)} {item['id']}: {'right' if row['correct'] else 'wrong'}, "
-              f"{len(ids)} tokens{' (hit cap)' if row['hit_cap'] else ''}, {wall:.0f} s; "
+              f"{len(ids)} tokens{' (hit cap)' if row['hit_cap'] else ''}{forced_note}, {wall:.0f} s; "
               f"about {_hours(per * (len(todo) - k))} left", flush=True)
 
     rows, _ = read_jsonl(out_dir / "results.jsonl")

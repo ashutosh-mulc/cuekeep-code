@@ -58,6 +58,9 @@ def main(cfg: dict, run) -> dict:
     spec = resolve_condition(cfg)
     arm = spec.get("arm", "vd")
     items, info = select_items(cfg, arm)
+    if cfg.get("item_limit"):                                # `./ck smoke E013` only: the first few problems
+        items = items[:int(cfg["item_limit"])]
+        info["item_limit"] = int(cfg["item_limit"])
     if spec["kind"] == "region_mask":
         frac = float(spec["from_frac"])
         for it in items:

@@ -265,8 +265,9 @@ def test_e011_e012_dry_run_end_to_end(tiny_dir, tmp_path):
 
 def test_e013_dry_run_end_to_end(tiny_dir, tmp_path):
     """`./ck dryrun E013`: E010's four conditions on a fake MathVerse saved to disk, then E013's whole-image masks
-    from E010's full run (items, prompts, reference answers, lengths and token ids), the G14 analysis with the
-    loop check over both experiments' token ids, and a report that brings back the full texts only."""
+    from E010's full run (items, prompts, reference answers, lengths and token ids), the forced close of every
+    capped trace, the G14 analysis with the loop check over both experiments' token ids; `./ck smoke E013` on
+    the tiny model; and a report that brings back the full texts and the smoke check only."""
     pytest.importorskip("datasets")
     import base64
     import gzip
@@ -296,8 +297,42 @@ def test_e013_dry_run_end_to_end(tiny_dir, tmp_path):
     s = json.loads((e13 / "analysis" / "summary.json").read_text())
     assert s["gate/verdict"] in ("front_loaded", "spread", "intermediate") and "gate/needs_vo_f0" in s
     assert s["loops/missing_token_ids"] == []
-    loops = (e13 / "analysis" / "loops.jsonl").read_text().splitlines()
+    loops = [json.loads(x) for x in (e13 / "analysis" / "loops.jsonl").read_text().splitlines()]
     assert len(loops) == 3 * (7 + 2)                                              # every trace hits the 16-token cap
+
+    # forced close (amendment): every capped trace is closed with the phrase and answered within the budget (8)
+    from cuekeep.conditions.runner import FORCE_PHRASE
+    for c in ("full", "img-f0", "img-f50", "vo-img-f0", "fastv33"):
+        rows = read_jsonl(e13 / c / "results.jsonl")[0]
+        assert all(r["hit_cap"] and r["forced"] and r["forced_mode"] == "thinking" and 0 < r["forced_tokens"] <= 8
+                   and r["forced_appended_tokens"] > 0 and isinstance(r["forced_correct"], bool) for r in rows)
+        with gzip.open(e13 / c / "outputs.jsonl.gz", "rt") as fh:
+            outs = [json.loads(line) for line in fh]
+        assert all(o["forced_text"].startswith(FORCE_PHRASE) and "</think>" not in o["text"] for o in outs)
+        with gzip.open(e13 / c / "tokens.jsonl.gz", "rt") as fh:
+            toks = [json.loads(line) for line in fh]
+        assert all(len(t["forced_ids"]) == r["forced_appended_tokens"] + r["forced_tokens"] for t, r in zip(toks, rows))
+    assert s["forced/verdict"] in ("front_loaded", "spread", "intermediate")
+    assert s["forced/full/forced_same"] + s["forced/full/forced_changed"] == 3
+    assert all("forced_correct" in x for x in loops if x["run"].startswith("E013"))
+
+    # ./ck smoke E013 on the tiny model: its runs go to runs/E013/_smoke/, never to the condition folders
+    e10_full = root / "runs" / "E010-no-image-control" / "full"
+    device = [] if torch.cuda.is_available() else \
+        ["device=cpu", "allow_cpu=true", "model.device_map=cpu", "model.dtype=float32"]
+    sets = [f"model.id={root / 'tiny'}", *device, f"source_runs.vd={e10_full}", "only_finished=false",
+            "forced_close.budget=8", "model.max_new_tokens=12", "item_limit=2", "smoke.expect={forced: true}"]
+    before = sorted(p.name for p in e13.iterdir())
+    r = subprocess.run([sys.executable, "-m", "cuekeep.cli", "smoke", "E013", *[x for v in sets for x in ("--set", v)]],
+                       cwd=REPO_ROOT, capture_output=True, text=True, timeout=600,
+                       env={**env, "CUEKEEP_RUNS": str(root / "runs")})
+    assert r.returncode == 0 and "SMOKE OK: E013" in r.stdout, r.stdout[-4000:] + r.stderr[-4000:]
+    smoke = e13 / "_smoke"
+    for c in ("img-f0", "fastv33"):
+        rows = read_jsonl(smoke / "runs" / e13.name / c / "results.jsonl")[0]
+        assert len(rows) == 2 and all(x["output_tokens"] == 12 and x["forced"] for x in rows)
+    assert sorted(p.name for p in e13.iterdir()) == sorted(set(before) | {"_smoke"})
+    assert "| img-f0 |" in (smoke / "SMOKE.md").read_text()
 
     out = tmp_path / "report.txt"
     r = subprocess.run([sys.executable, "-m", "cuekeep.cli", "report", "E013", "--out", str(out)], cwd=REPO_ROOT,
@@ -307,4 +342,59 @@ def test_e013_dry_run_end_to_end(tiny_dir, tmp_path):
     names = tarfile.open(fileobj=io.BytesIO(lzma.decompress(base64.b64decode(payload)))).getnames()
     base = "runs/E013-mathverse-image-cutoff-timing"
     assert f"{base}/img-f0/outputs.jsonl.gz" in names and f"{base}/analysis/loops.jsonl" in names
+    assert f"{base}/_smoke/SMOKE.md" in names and f"{base}/_smoke/runs/{base[5:]}/fastv33/outputs.jsonl.gz" in names
     assert not any(n.endswith(("tokens.jsonl.gz", "steps.jsonl.gz")) for n in names)
+    assert "Smoke check" in out.read_text()
+
+
+def _gen_n(adapter, inp, n, policy=None):
+    from cuekeep.conditions import VisualKeyMasking
+    with torch.inference_mode(), VisualKeyMasking(adapter.model, policy):
+        out = adapter.model.generate(**inp, max_new_tokens=n, min_new_tokens=n, do_sample=False, temperature=None,
+                                     top_p=None, top_k=None)
+    return out[0, inp["input_ids"].shape[1]:].tolist()
+
+
+@pytest.mark.parametrize("kind", ["full", "fastv", "image_from_3"])
+def test_forced_close_continues_under_the_same_condition(adapter, prompt, kind, monkeypatch):
+    """Answer mode (thinking already closed): the forced continuation re-prefills prompt + trace under a fresh
+    copy of the condition's policy, so it must give exactly the tokens an uninterrupted run would have given,
+    and the policy must hide keys during the continuation."""
+    from cuekeep.conditions import FastV, RegionMask
+    from cuekeep.conditions.runner import build_policy, force_close
+    hid = []
+    for cls in (FastV, RegionMask):
+        def spy(self, *a, _orig=cls.hidden, **k):
+            r = _orig(self, *a, **k)
+            hid.append(r is not None)
+            return r
+        monkeypatch.setattr(cls, "hidden", spy)
+    inp, sp, P = prompt
+    spec = {"full": {"name": "full", "kind": "full"},
+            "fastv": {"name": "fastv33", "kind": "fastv", "keep_ratio": 0.3, "k_layer": 2},
+            "image_from_3": {"name": "img", "kind": "region_mask", "region": "image", "from_frac": 0.0}}[kind]
+    item = {"id": "x", "mask_from_step": 3}
+    pol, _ = build_policy(spec, item, sp, P, None)
+    whole = _gen_n(adapter, inp, 16, pol)
+    pol, _ = build_policy(spec, item, sp, P, None)
+    first = _gen_n(adapter, inp, 8, pol)
+    assert first == whole[:8]
+    hid.clear()
+    r = force_close(adapter, spec, item, sp, P, None, inp, first, close_id=first[0], fc={"budget": 8})
+    assert r["mode"] == "answer" and r["appended"] == [] and first + r["new"][:8] == whole
+    assert any(hid) is (kind != "full")                # the condition is active during the continuation
+
+
+def test_forced_close_appends_qwens_phrase_when_still_thinking(adapter, prompt):
+    from cuekeep.conditions.runner import FORCE_PHRASE, force_close
+    inp, sp, P = prompt
+    trace = _gen_n(adapter, inp, 8)
+    tok = adapter.processor.tokenizer
+    think_close = tok.convert_tokens_to_ids("</think>")
+    r = force_close(adapter, {"name": "full", "kind": "full"}, {"id": "x"}, sp, P, None, inp, [t for t in trace
+                    if t != think_close], close_id=think_close, fc={"budget": 5})
+    assert r["mode"] == "thinking" and r["appended"][-2:] == [think_close, tok.encode("\n\n")[0]]
+    assert tok.decode(r["appended"]).startswith(FORCE_PHRASE) and "</think>" in r["full_text"]
+    assert len(r["new"]) <= 5 and r["text"].startswith(FORCE_PHRASE)
+    with pytest.raises(ValueError):
+        force_close(adapter, {"name": "dstp", "kind": "dstp"}, {"id": "x"}, sp, P, None, inp, trace, think_close, {})

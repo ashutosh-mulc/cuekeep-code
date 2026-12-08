@@ -196,3 +196,19 @@ def test_readers_stop_at_a_half_written_record_and_repair_trims(tmp_path):
     repair(g, {"a", "b"})                                                    # c finished its .gz but not its row
     assert read_jsonl_gz(g) == ([{"id": "a", "tokens": [1, 2]}, {"id": "b", "tokens": [1, 2]}], True)
     assert repair(g, {"a", "b"}) == 0                                        # already clean: untouched
+
+
+def test_smoke_problems_where_and_expect():
+    """`./ck smoke` passes only when each condition has a row matching `where` and every such row has the
+    `expect` values; rows outside `where` (here: traces that finished, so no forced close) are not judged."""
+    from cuekeep.cli import smoke_problems
+    exp = {"forced_parsed": True, "forced_hit_budget": False}
+    ok = {"condition": "img-f0", "id": "a", "forced": True, "forced_parsed": True, "forced_hit_budget": False}
+    fin = {"condition": "img-f0", "id": "b", "forced": False, "forced_parsed": None, "forced_hit_budget": None}
+    fv = {**ok, "condition": "fastv33"}
+    assert smoke_problems([ok, fin, fv], exp, ["img-f0", "fastv33"], {"forced": True}) == []
+    bad = smoke_problems([ok, fin, {**fv, "forced_hit_budget": True}], exp, ["img-f0", "fastv33"], {"forced": True})
+    assert len(bad) == 1 and bad[0].startswith("fastv33 a: forced_hit_budget=True")
+    none = smoke_problems([ok, {**fv, "forced": False}], exp, ["img-f0", "fastv33"], {"forced": True})
+    assert none == ["fastv33: no finished items with forced=True"]
+    assert smoke_problems([], {}, ["full"]) == ["full: no finished items"]

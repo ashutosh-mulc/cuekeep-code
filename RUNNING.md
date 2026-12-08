@@ -10,6 +10,7 @@ Everything on the server goes through one command, `./ck`, run from the repo roo
 ./ck log E011 dstp          # follow one condition's log (Ctrl-C stops following, not the run)
 ./ck stop E011              # stop it; finished items are kept
 ./ck report E011 E012       # one text file to paste back to the laptop
+./ck smoke E013 --gpus 0    # before a long run: a few items on the real model (if the config has a smoke block)
 ```
 
 `./ck -h` and `./ck run -h` list every option.
@@ -30,7 +31,13 @@ runs/E011-counterfactual-chart-pairs/
         *.jsonl.gz        full texts, token ids, per-step logs (stay on the server, unless the config lists them under report.include_gz)
     analysis/             the gate verdict: analysis.md, summary.json (gate/*), runs_used.json
     _scheduler.log        what ./ck run did: starts, finishes, failures
+    _smoke/               ./ck smoke: SMOKE.md and its own runs (wiped on each smoke; never used by the analysis)
 ```
+
+`./ck smoke` checks on the real model what the tiny model cannot. For E013, it checks that the forced close of
+a capped trace gives a parseable answer. The config's `smoke` block sets the conditions, a few items, the
+overrides, and the values every row must have. It ends with `SMOKE OK` (start the run) or `SMOKE FAILED`
+(do not; send `./ck report`, which includes `_smoke/`).
 
 ## When something fails
 
