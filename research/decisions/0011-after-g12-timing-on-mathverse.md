@@ -57,3 +57,10 @@ Choices made by the agent, recorded in the pre-registration:
   - `./ck report` can bring back chosen `.gz` files (`report.include_gz`; E013 sends the full texts).
   - E010 has a dry run on a fake MathVerse saved to disk, which E013's dry run builds on.
 - **Revisit** if the full rerun's noise is too high to read the 5 % threshold (`gate/flag_noise`).
+- **Amendment 1 (the human, 2026-12-08, before any run): forced close.**
+  - Every trace that hits the 8,192 cap is closed with Qwen's stop phrase and answered within 1,024 more
+    tokens, with the condition still active. This is a secondary readout; the primary metric and the rule
+    are unchanged.
+  - The new code: `force_close` in the runner, the `forced/*` analysis, and `./ck smoke E013`, which checks
+    the forced close on the real model before the long run.
+  - The details are in E013's README, "Amendment 1".

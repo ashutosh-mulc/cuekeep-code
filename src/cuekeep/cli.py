@@ -8,6 +8,7 @@
     ./ck analyze E011          gate verdict from the finished conditions (`./ck run` does it at the end too)
     ./ck report E011 E012      one text file to paste back to the laptop
     ./ck dryrun E011           the whole pipeline on a tiny random model, in a temp folder (part of check)
+    ./ck smoke E013            a few items on the real model before a long run (experiments with a `smoke` block)
 
 Run folders have fixed names: runs/<experiment>/<condition>/. Running the same command again resumes: items
 already in results.jsonl are kept and the rest run. If the config changed since the first attempt, the run
@@ -711,6 +712,77 @@ def status_lines_env(exp: str, env: Dict[str, str]) -> List[str]:
             os.environ["CUEKEEP_RUNS"] = old
 
 
+# ----------------------------------------------------------------------------- smoke (the real model, a few items)
+
+def smoke_problems(rows: List[Dict[str, Any]], expect: Dict[str, Any], conds: List[str],
+                   where: Optional[Dict[str, Any]] = None) -> List[str]:
+    """What a smoke run got wrong: a condition with no row matching `smoke.where` (default: no finished row),
+    or a matching row without a value `smoke.expect` requires."""
+    where = where or {}
+    match = [r for r in rows if all(r.get(k) == v for k, v in where.items())]
+    cond_txt = f" with {', '.join(f'{k}={v!r}' for k, v in where.items())}" if where else ""
+    out = [f"{c}: no finished items{cond_txt}" for c in conds if not any(r.get("condition") == c for r in match)]
+    want = ", ".join(f"{k}={v!r}" for k, v in expect.items())
+    for r in match:
+        bad = [f"{k}={r.get(k)!r}" for k, v in expect.items() if r.get(k) != v]
+        if bad:
+            out.append(f"{r.get('condition')} {r.get('id')}: {', '.join(bad)} (expected {want})")
+    return out
+
+
+def cmd_smoke(a) -> None:
+    """A few items of chosen conditions on the real model, before a long run, to check what the tiny model
+    cannot (E013: that the forced close gives a parseable answer). The config's `smoke` block gives the
+    conditions (`only`), the overrides (`set`), the fields to print (`show`), and the values (`expect`) that
+    every row matching `where` must have; each condition needs at least one such row. The runs go to runs/<experiment>/_smoke/ (wiped first; `./ck report` brings it back),
+    never to the condition folders, and runs from other experiments (`source_runs`) are read where they are."""
+    from .tracking.config import resolve_path
+    from .tracking.records import read_jsonl
+
+    cfg_path = find_config(a.experiment, a.tier)
+    cfg = load_config(cfg_path, a.set)
+    exp = cfg_path.parent.name
+    sm = cfg.get("smoke") or {}
+    if not sm:
+        die(f"{exp} has no `smoke` block in its config; nothing to check")
+    short = exp.split("-")[0]
+    if schedulers(exp):
+        die(f"{exp} is being run by ./ck; the smoke check would share the GPU with it. ./ck stop {short} first.")
+    out = runs_root() / exp / "_smoke"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    conds = list(sm.get("only") or cfg.get("run_conditions") or [])
+    sets = [f"source_runs.{k}={resolve_path(v)}" for k, v in (cfg.get("source_runs") or {}).items()]
+    sets += ["gate=null", *(sm.get("set") or []), *a.set]          # gate=null: no gate analysis of a smoke run
+    cmd = [sys.executable, "-m", "cuekeep.cli", "run", str(cfg_path), "--foreground", "--only", *conds,
+           "--jobs", str(sm.get("jobs", 1)), *[x for s in sets for x in ("--set", s)]]
+    env = {**child_env(a.gpus), "CUEKEEP_RUNS": str(out / "runs")}
+    print(f"[smoke] {exp}: {', '.join(conds)} on the real model ({'; '.join(sm.get('set') or [])}), into {show(out)}",
+          flush=True)
+    t0 = time.time()
+    rc = subprocess.call(cmd, cwd=REPO_ROOT, env=env)
+    rows: List[Dict[str, Any]] = []
+    for c in conds:
+        f = out / "runs" / exp / c / "results.jsonl"
+        if f.exists():
+            rows += read_jsonl(f)[0]
+    cols = ["condition", *(sm.get("show") or ["id"])]
+    problems = ([f"ck run exited with {rc}; logs: {show(out / 'runs' / exp)}/<condition>/run.log"] if rc else []) \
+        + smoke_problems(rows, sm.get("expect") or {}, conds, sm.get("where"))
+    md = [f"Smoke check of {exp} on the real model, {datetime.now():%Y-%m-%d %H:%M}, {(time.time() - t0) / 60:.0f} min",
+          f"(conditions {', '.join(conds)}; overrides {'; '.join(sm.get('set') or []) or 'none'}).", "",
+          "| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
+    md += ["| " + " | ".join(str(r.get(k, "")).replace("|", "/")[:60] for k in cols) + " |" for r in rows]
+    md += ["", "Result: " + ("FAILED\n- " + "\n- ".join(problems) if problems else "ok")]
+    (out / "SMOKE.md").write_text("\n".join(md) + "\n")
+    print("\n" + "\n".join(md), flush=True)
+    if problems:
+        die(f"SMOKE FAILED: {exp}. Do not start the run. Send the report: ./ck report {short} "
+            f"(it includes {show(out)}).", 1)
+    print(f"SMOKE OK: {exp}. Next: ./ck run {short}")
+
+
 def cmd_check(a) -> None:
     import torch
 
@@ -756,7 +828,7 @@ def report_files(exps: List[str], include_all: bool) -> List[Path]:
                     or p.name.endswith(".tmp"):
                 continue
             top = p.relative_to(base).parts[0]
-            if not include_all and (base / top).is_dir() and top not in ("analysis", "_scheduler") \
+            if not include_all and (base / top).is_dir() and top not in ("analysis", "_scheduler", "_smoke") \
                     and not is_named_run(base / top):
                 continue                                 # older timestamped folders and --fresh leftovers
             files.append(p)
@@ -787,6 +859,9 @@ def report_markdown(exps: List[str]) -> str:
           sh("git", "diff", "--stat") or "(none)", "```"]
     for exp in exps:
         md += ["", f"## {exp}", ""] + status_lines(exp)
+        sm = runs_root() / exp / "_smoke" / "SMOKE.md"
+        if sm.exists():
+            md += ["", "### Smoke check (`./ck smoke`)", "", sm.read_text().strip()]
         an = runs_root() / exp / "analysis" / "analysis.md"
         if an.exists():
             md += ["", "### Analysis", "", an.read_text().strip()]
@@ -895,6 +970,13 @@ def main(argv: Optional[List[str]] = None) -> None:
     p.add_argument("--root", default=None, help="temp folder (default: <tmp>/cuekeep-dryrun, wiped first)")
     tier(p)
     p.set_defaults(func=cmd_dryrun)
+
+    p = sub.add_parser("smoke", help="a few items on the real model before a long run (the config's smoke block)")
+    p.add_argument("experiment")
+    p.add_argument("--gpus", default=None, help="CUDA_VISIBLE_DEVICES, e.g. 0 (default: as set)")
+    p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="config override (repeatable)")
+    tier(p)
+    p.set_defaults(func=cmd_smoke)
 
     p = sub.add_parser("check", help="tests + dry run; do this after every git pull")
     p.add_argument("--no-tests", action="store_true")

@@ -413,6 +413,8 @@ def loop_check(sources: Dict[str, Path], g: Dict[str, Any]) -> Tuple[List[str], 
                 capped.append(share)
                 details.append({"run": label, "id": i, "share": round(share, 4), "loop": share >= cut,
                                 "output_tokens": r["output_tokens"], "correct": r.get("correct"),
+                                **({"forced_answer": r.get("forced_answer"), "forced_correct": r.get("forced_correct")}
+                                   if r.get("forced") else {}),
                                 "tail": texts.get(i, "")[-300:]})
             elif len(toks[i]) >= win:
                 finished.append(share)
@@ -524,6 +526,11 @@ def analyze_g14(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
             md.append(f"Vision Only, image hidden from 0: {fmt_pct(kv)} % changed (n = {len(vo)}).")
     md.append("")
 
+    if any("forced" in r for rows in by_name.values() for r in rows):
+        fmd, fout = forced_readout(by_name, order, g, out.get("gate/verdict"), tol)
+        md += fmd
+        out.update(fout)
+
     sources: Dict[str, Path] = {}
     for k, d in sorted((dirs or {}).items()):
         sources[f"E013 {k}"] = Path(d)
@@ -537,7 +544,85 @@ def analyze_g14(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
         md += lmd
         out.update(lout)
         out["_files"] = {"loops.jsonl": "".join(json.dumps(x) + "\n" for x in details)}
+        md += forced_by_loop(details, out)
     return "\n".join(md), out
+
+
+def forced_readout(by_name: Dict[str, Rows], order: Sequence[str], g: Dict[str, Any], primary: Optional[str],
+                   tol: float) -> Tuple[List[str], Dict[str, Any]]:
+    """E013's amendment (secondary, not deciding): traces that hit the cap were closed with Qwen's stop phrase
+    and answered. Per condition, the 2×2 against G11's full answer, and the rule recomputed on that readout."""
+    md = ["### Secondary readout: forced close of capped traces (amendment 2026-12-08; not deciding)", "",
+          "Capped traces were closed with Qwen's thinking-budget phrase and answered (1,024-token budget, the "
+          "condition still active). Changed (forced) = a finished trace changed, or a forced answer differs.", "",
+          "| condition | finished, same | finished, changed | forced, same | forced, changed | forced parsed % "
+          "| forced hit budget | forced correct | changed % (forced readout) [95% CI] |",
+          "|---|---|---|---|---|---|---|---|---|"]
+    out: Dict[str, Any] = {}
+
+    def changed_forced(r: Dict[str, Any]) -> bool:
+        if not r["hit_cap"]:
+            return not same_answer(r["extracted_answer"], r.get("ref_answer"), tol)
+        return not (r.get("forced") and same_answer(r.get("forced_answer"), r.get("ref_answer"), tol))
+
+    rates: Dict[str, float] = {}
+    for c in order:
+        rows = by_name.get(c)
+        if not rows:
+            continue
+        fin = [r for r in rows if not r["hit_cap"]]
+        frc = [r for r in rows if r["hit_cap"]]
+        fs = sum(same_answer(r["extracted_answer"], r.get("ref_answer"), tol) for r in fin)
+        cs = sum(bool(r.get("forced")) and same_answer(r.get("forced_answer"), r.get("ref_answer"), tol) for r in frc)
+        parsed = sum(bool(r.get("forced_parsed")) for r in frc)
+        hit = sum(bool(r.get("forced_hit_budget")) for r in frc)
+        right = sum(bool(r.get("forced_correct")) for r in frc)
+        k = sum(changed_forced(r) for r in rows)
+        n = len(rows)
+        rates[c] = k / n
+        out.update({f"forced/{c}/finished_same": fs, f"forced/{c}/finished_changed": len(fin) - fs,
+                    f"forced/{c}/forced_same": cs, f"forced/{c}/forced_changed": len(frc) - cs,
+                    f"forced/{c}/parsed_rate": parsed / len(frc) if frc else None,
+                    f"forced/{c}/forced_correct": right, f"forced/{c}/changed_rate": k / n})
+        md.append(f"| {c} | {fs} | {len(fin) - fs} | {cs} | {len(frc) - cs} "
+                  f"| {fmt_pct(parsed / len(frc)) if frc else '—'} | {hit} / {len(frc)} | {right} / {len(frc)} "
+                  f"| {fmt_pct(k / n)} {fmt_ci(*wilson(k, n))} |")
+    by_frac = {float(f): c for f, c in (g.get("by_frac") or {}).items()}
+    late = float(g["late_frac"])
+    md.append("")
+    if by_frac.get(0.0) in rates and by_frac.get(late) in rates:
+        f0, fl = _r(rates[by_frac[0.0]]), _r(rates[by_frac[late]])
+        front = f0 > g["front_early_min"] and fl < g["front_late_max"]
+        spread = fl > g["spread_late_min"]
+        verdict = "front_loaded" if front else "spread" if spread else "intermediate"
+        out.update({"forced/changed_at_0": f0, f"forced/changed_at_{late:g}": fl, "forced/verdict": verdict})
+        md.append(f"Same rule on the forced readout: from 0 {fmt_pct(f0)} %, from {late:g} {fmt_pct(fl)} % → "
+                  f"**{verdict}** (primary: {primary}).")
+        if primary == "spread" and verdict == "front_loaded":
+            out["forced/reading"] = "late_dependence_is_failure_to_conclude"
+            md.append("Pre-registered reading: late dependence shows as failure to conclude, not as a changed answer.")
+    md += ["Forced answers come from traces that did not choose to stop, so their accuracy is a lower bound; they "
+           "are compared with full's answer.", ""]
+    return md, out
+
+
+def forced_by_loop(details: List[Dict[str, Any]], out: Dict[str, Any]) -> List[str]:
+    """Capped traces of this experiment by loop label, with how often the forced answer is right (Q20)."""
+    groups: Dict[Tuple[str, bool], List[Dict[str, Any]]] = {}
+    for x in details:
+        if "forced_correct" in x:
+            groups.setdefault((x["run"], x["loop"]), []).append(x)
+    if not groups:
+        return []
+    md = ["### Capped traces: forced answers by loop label", "",
+          "| run | loop label | capped | forced answer correct |", "|---|---|---|---|"]
+    for (run, loop), xs in sorted(groups.items()):
+        k = sum(bool(x["forced_correct"]) for x in xs)
+        lab = "loop" if loop else "ongoing"
+        out[f"loops/{run}/{lab}/forced_correct"] = k
+        out[f"loops/{run}/{lab}/n"] = len(xs)
+        md.append(f"| {run} | {lab} | {len(xs)} | {k} ({fmt_pct(k / len(xs))} %) |")
+    return md + [""]
 
 
 ANALYZERS = {"G11": analyze_g11, "G12": analyze_g12, "G13": analyze_g13, "G14": analyze_g14}

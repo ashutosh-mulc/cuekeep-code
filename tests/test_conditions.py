@@ -430,3 +430,39 @@ def test_whole_image_region_policy():
         build_policy(spec, {"id": "x"}, span, 40, None)                             # no mask step
     with pytest.raises(ValueError):
         resolve_condition({"condition": "c", "conditions": {"c": {"kind": "region_mask", "region": "everything"}}})
+
+
+def test_g14_forced_readout_2x2_rule_and_reading():
+    from cuekeep.eval.gate_analysis import analyze_g14
+
+    def rm(name, frac, finished_changed, forced_same, forced_changed, n=100):
+        rows = []
+        for i in range(n):
+            r = _row(f"i{i}", name, True, "A", kind="region_mask", arm="vd", mask_from_frac=frac, mask_from_step=4,
+                     ref_answer="A", prefix_match=True, forced=False)
+            if i < finished_changed:
+                r["extracted_answer"] = "X"
+            elif i < finished_changed + forced_same + forced_changed:
+                same = i < finished_changed + forced_same
+                r.update(hit_cap=True, extracted_answer=None, forced=True, forced_parsed=True, forced_hit_budget=False,
+                         forced_answer="A" if same else "X", forced_correct=same)
+            rows.append(r)
+        return rows
+
+    # img-f0: 25 finished with another answer + 5 capped whose forced answer differs → 30 % on both readouts.
+    # img-f50: 2 finished-changed + 10 capped whose forced answer is full's → primary 12 % (spread),
+    # forced 2 % (front-loaded): the pre-registered "failure to conclude" reading.
+    runs = {"vd/full": [_row(f"i{i}", "full", True, "A", kind="full", arm="vd", ref_answer="A", prefix_match=True,
+                             forced=False) for i in range(100)],
+            "vd/img-f0": rm("img-f0", 0.0, finished_changed=25, forced_same=0, forced_changed=5),     # 30 % / 30 %
+            "vd/img-f50": rm("img-f50", 0.5, finished_changed=2, forced_same=10, forced_changed=0)}   # 12 % / 2 %
+    md, s = analyze_g14(runs, G14)
+    assert s["gate/verdict"] == "spread" and s["forced/verdict"] == "front_loaded"
+    assert s["forced/reading"] == "late_dependence_is_failure_to_conclude" and "failure to conclude" in md
+    assert (s["forced/img-f50/finished_same"], s["forced/img-f50/finished_changed"],
+            s["forced/img-f50/forced_same"], s["forced/img-f50/forced_changed"]) == (88, 2, 10, 0)
+    assert s["forced/img-f0/changed_rate"] == pytest.approx(0.30) and s["forced/img-f50/changed_rate"] == pytest.approx(0.02)
+    assert s["forced/img-f50/parsed_rate"] == 1.0 and s["gate/changed_at_0.5"] == pytest.approx(0.12)
+    # without forced fields (no amendment) there is no secondary block
+    runs = _g14_runs(30, 12)
+    assert not any(k.startswith("forced/") for k in analyze_g14(runs, G14)[1])

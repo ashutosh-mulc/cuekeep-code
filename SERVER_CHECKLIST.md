@@ -1,9 +1,10 @@
 # Server checklist (GPU agent)
 
-Rewritten 2026-12-03; commands changed to `./ck` on 2026-12-08; this round set on 2026-12-08.
+Rewritten 2026-12-03; commands changed to `./ck` on 2026-12-08; this round set on 2026-12-08 (smoke check
+added the same day, with E013's amendment 1).
 
-**This round: G14 (E013), MathVerse image cutoff,** in one run of about 7–9 h. Do not rerun E011 or E012:
-G12 is decided, and G13 is held.
+**This round: G14 (E013), MathVerse image cutoff:** a 10-minute check on the real model, then one run of
+about 7–9 h. Do not rerun E011 or E012: G12 is decided, and G13 is held.
 
 Read this file before doing anything on the server.
 - **How `./ck` works, and what to do when something fails:** [RUNNING.md](RUNNING.md).
@@ -20,8 +21,9 @@ Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
 | | Step | Status |
 |---|---|---|
 | ☐ | Step 0: `git pull`, `uv sync`, `./ck check` | **Next** |
-| ☐ | Step 1: `./ck run E013 --gpus 0`: seven conditions and the analysis (about 7–9 h) | |
-| ☐ | Step 2: `./ck report E013` | |
+| ☐ | Step 1: `./ck smoke E013 --gpus 0`: the forced close on the real model (about 10 min) | |
+| ☐ | Step 2: `./ck run E013 --gpus 0`: seven conditions and the analysis (about 7–9 h) | |
+| ☐ | Step 3: `./ck report E013` | |
 
 ### Done in earlier rounds (do not rerun)
 
@@ -97,7 +99,26 @@ Our real jobs need about 35–45 GB free on one GPU. The dry run writes to a tem
 - **One test may skip:** `test_bf16_hook_exact_where_nothing_is_hidden` skips if generation is not
   bitwise repeatable on the GPU. Report the skip, then continue.
 
-## Step 1: G14, MathVerse image cutoff (about 7–9 h)
+## Step 1: smoke check on the real model (about 10 minutes)
+
+E013 has a new part (amendment 1): a trace that hits the 8,192-token cap is closed with Qwen's stop phrase
+("Considering the limited time by the user, ...", then `</think>`) and answered within 1,024 more tokens.
+The dry run only checks the mechanics on a tiny random model. This step checks, on the real model, that the
+answers after the forced close can be parsed.
+
+```bash
+./ck smoke E013 --gpus 0
+```
+
+- **What it does.** It runs `img-f0` and `fastv33` on 3 problems with a 768-token cap, so every trace is
+  cut and closed by force. It prints a table of the forced answers.
+- **Where it writes.** Its runs go to `runs/E013-mathverse-image-cutoff-timing/_smoke/`, not to the real
+  condition folders. Running it again starts it over.
+- **It ends with `SMOKE OK`:** go on to step 2.
+- **It ends with `SMOKE FAILED`:** do not start step 2. Run `./ck report E013` and send it. The report
+  includes the smoke table and the forced texts.
+
+## Step 2: G14, MathVerse image cutoff (about 7–9 h)
 
 **Question.** When does the reasoning need the image? If the image is hidden from part-way through the
 trace, does the answer change?
@@ -126,11 +147,14 @@ trace, does the answer change?
 - **After about 20 minutes, check** with `./ck log E013 full` that items are coming in. Report early if:
   - a condition shows `failed`;
   - or the log says `tokens.jsonl.gz not found`. G11's token ids are missing: the run still works, but say so.
+- **Capped traces** show `(hit cap); forced close: right/wrong, N tokens` in the log, for example
+  `./ck log E013 fastv33`. This is expected: such a trace is answered after the forced close and counted
+  separately. Nothing to do.
 - **If it stops** (failure, `./ck stop E013`, machine restart): run `./ck run E013 --gpus 0` again. It resumes.
 - **At the end:** `./ck status E013` shows the verdict line. The tables are in
   `runs/E013-mathverse-image-cutoff-timing/analysis/analysis.md`, and `./ck analyze E013` prints them again.
 
-## Step 2: report
+## Step 3: report
 
 ```bash
 ./ck report E013
@@ -139,6 +163,7 @@ trace, does the answer change?
 This writes one file, `report-<date>-<time>.txt`, and prints its readable part. **Paste the whole file**
 back to the laptop. It may be a few MB, because it brings back E013's full texts; upload it as a file. It
 contains:
+- the smoke check's table (step 1);
 - the status tables, the analysis tables and the `gate/*` values;
 - the run folders (results, configs, logs, meta, full texts), but not the token ids or step logs, which stay
   here;

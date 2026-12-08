@@ -128,6 +128,66 @@ trace, which supports decode-time detection of evidence loss.
 - **Time.** G11 decoded about 250 k tokens per hour with 4 jobs, which gives about 7–9 h wall-clock. The
   per-step probe adds a little.
 
+## Amendment 1 (2026-12-08, before any run): forced close of capped traces
+
+Decided by the human on 2026-12-08, before any E013 run. The pre-registration above is unchanged; this section
+adds a secondary readout.
+
+1. **The primary result is unchanged.** These stay exactly as above:
+   - the 8,192-token cap;
+   - the metric: "answer changed", where a capped trace counts as changed;
+   - the decision rule.
+
+   `gate/*` is computed as before, and it alone decides.
+2. **Forced close.** This applies to every trace that does not finish within 8,192 tokens, in every condition.
+   - **Still inside thinking** (no `</think>`): append Qwen's stop phrase, "Considering the limited time by
+     the user, I have to give the solution based on the thinking directly now.", then `"\n</think>\n\n"`.
+     The phrase goes directly after the last generated token. Then generate the answer with a separate
+     budget of 1,024 tokens.
+   - **Thinking closed but the answer cut:** continue the answer for up to 1,024 tokens.
+   - **The condition stays active.** The image mask stays on and FastV pruning stays on. Decoding is greedy,
+     as before.
+   - **How it is done.** The prompt, the capped trace and the appended text are prefilled again under a
+     fresh copy of the condition's mask. Then the answer is generated. On the tiny model this gives exactly
+     the tokens an uninterrupted run gives (tested for full, FastV and the image mask). On the GPU, bf16
+     prefill and step-by-step decoding can differ in the last bits. Step logs are not recorded for this part.
+3. **Saved separately,** in `results.jsonl`:
+   - `forced` (bool), `forced_answer`, `forced_tokens`, `forced_correct`;
+   - also `forced_mode` (thinking or answer), `forced_parsed`, `forced_hit_budget`,
+     `forced_appended_tokens` and `forced_wall_clock_s`.
+
+   `outputs.jsonl.gz` gains `forced_text`, and `tokens.jsonl.gz` gains `forced_ids`. The existing fields
+   are unchanged. On a trace that finished, `forced` is false and the other forced fields are empty.
+4. **Reported per condition** (in `analysis.md`; keys `forced/*`; secondary, not deciding):
+   - the 2×2 against G11's full answer: finished-same, finished-changed, forced-same, forced-changed;
+   - the share of forced answers that are parsed, that hit the 1,024 budget, and that are correct;
+   - the decision rule recomputed on the forced answers (`forced/verdict`). Here a capped trace counts as
+     changed only if its forced answer differs from full's.
+5. **Pre-registered reading.**
+   - **Spread, but forced front-loaded.** If the primary verdict is `spread` but the forced verdict is
+     `front_loaded`, late dependence shows as failure to conclude, not as a changed answer
+     (`forced/reading`).
+   - **FastV (Q20).** Report the share of `fastv33`'s capped traces whose forced answer is correct, together
+     with the loop label. The loop-check section gives this per run and per label.
+   - **A lower bound.** A forced answer comes from a trace that had not chosen to stop, so its accuracy is a
+     lower bound. It is compared with full's answer.
+   - **The higher cap is separate.** A 16,384-token cap stays the separate truncation rerun (roadmap E). It
+     is not part of E013.
+6. **Check on the real model before the run.**
+   - **Why a separate check.** The laptop cannot run Qwen3-VL-4B-Thinking, and the dry run's tiny random
+     model only checks the mechanics.
+   - **What it runs.** On the server, `./ck smoke E013` runs `img-f0` and `fastv33` on the first 3 problems
+     with a 768-token cap, so every trace is cut while thinking and closed as above. In G11, full, FastV
+     and the gray image all ran longer than 768 tokens on these problems. It takes about 10 minutes.
+   - **When it passes.** Every forced answer must be parsed by the scorer and must end within the 1,024-token
+     budget. If not, the long run does not start, and the human decides.
+   - **Not gate data.** Its runs go to `runs/E013-.../_smoke/` and come back with `./ck report E013`.
+   - **If answers are unparseable in the real run anyway,** the forced close can be redone from the saved
+     token ids without regenerating the traces. The primary result is unaffected.
+7. **Cost.** Each capped trace adds one prefill of up to about 9 k tokens and at most 1,024 generated
+   tokens. If 10–20 % of the 583 traces hit the cap, that is at most about 0.1 M more generated tokens,
+   a few percent of the run.
+
 ## Runs
 
 | Run dir | Condition | Date | Notes |
