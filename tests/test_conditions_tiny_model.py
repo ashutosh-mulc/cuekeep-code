@@ -1,14 +1,13 @@
 """Gates G11–G13 on a tiny random Qwen3-VL (real architecture and processor; see cuekeep.testing.tiny_qwen3vl).
 
 Checks that the masking hook is exact where it should change nothing, matches an independent reference where
-it masks, keeps decode and teacher forcing consistent, and that the runner, the parallel launcher, E011, E012
-and the gate analysis run end to end. CPU, about a minute.
+it masks, keeps decode and teacher forcing consistent, and that the runner resumes after a crash, and
+that `./ck` runs E011, E012 and the gate analysis end to end. CPU, about two minutes.
 """
 import json
 import os
 import subprocess
 import sys
-import time
 
 import pytest
 
@@ -185,57 +184,80 @@ def test_runner_writes_the_shared_schema_for_every_condition(adapter, tmp_path):
     assert rows["blank"][0]["prompt_tokens"] == rows["full"][0]["prompt_tokens"]          # same layout
 
 
-def _run(args, **env):
-    r = subprocess.run([sys.executable, *args], cwd=REPO_ROOT, capture_output=True, text=True,
-                       env={**os.environ, **env}, timeout=900)
-    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
-    return r.stdout
+def test_runner_resumes_after_a_crash_and_repairs_half_written_records(adapter, tmp_path):
+    """Attempt 1 crashes after one item and leaves the debris of a hard kill; attempt 2 finishes the rest.
+    Every file ends with exactly one complete record per item, and the resumed items match a clean run."""
+    import gzip
+    from cuekeep.conditions.runner import run_condition
+    from cuekeep.data.synthetic import load_synthetic
+    from cuekeep.tracking import Run
+    from cuekeep.tracking.records import read_jsonl, read_jsonl_gz
+    items = load_synthetic({"n": 3, "size": (352, 288)})
+    cfg = {"condition": "dstp", "conditions": {"dstp": {"kind": "dstp", "keep_ratio": 0.333}}, "seed": 0}
+    calls = []
+
+    def crash_on_second(it, text):
+        calls.append(it["id"])
+        if len(calls) == 2:
+            raise RuntimeError("simulated crash")
+        return {"pred": text[-3:], "correct": False}
+
+    with pytest.raises(RuntimeError, match="simulated crash"):
+        with Run("E999-pytest", cfg, name="dstp", root=tmp_path) as run:
+            run_condition(cfg, run, items, crash_on_second, adapter=adapter)
+    d = run.dir
+    assert [r["id"] for r in read_jsonl(d / "results.jsonl")[0]] == [items[0]["id"]]
+    # debris of a hard kill: item 2's .gz records were written but not its row; a cut gzip member; a cut row
+    with gzip.open(d / "tokens.jsonl.gz", "at") as fh:
+        fh.write(json.dumps({"id": items[1]["id"], "tokens": [1, 2, 3]}) + "\n")
+    with open(d / "outputs.jsonl.gz", "ab") as fh:
+        fh.write(gzip.compress(json.dumps({"id": items[1]["id"], "text": "x" * 500}).encode())[:-20])
+    with open(d / "results.jsonl", "a") as fh:
+        fh.write('{"id": "' + items[1]["id"] + '", "correct": tr')
+
+    with Run("E999-pytest", cfg, name="dstp", root=tmp_path) as run:
+        s = run_condition(cfg, run, items, lambda it, text: {"pred": text[-3:], "correct": False}, adapter=adapter)
+        run.finish(s)
+    res = read_jsonl(d / "results.jsonl")
+    assert res[1] and [r["id"] for r in res[0]] == [it["id"] for it in items]
+    assert [r["attempt"] for r in res[0]] == [1, 2, 2] and s["n"] == 3 and s["attempts"] == [1, 2]
+    for f in ("outputs.jsonl.gz", "tokens.jsonl.gz", "steps.jsonl.gz"):
+        recs, clean = read_jsonl_gz(d / f)
+        assert clean and [r["id"] for r in recs] == [it["id"] for it in items], f
+
+    with Run("E999-pytest", cfg, name="clean", root=tmp_path) as ref:
+        run_condition(cfg, ref, items, lambda it, text: {"pred": text[-3:], "correct": False}, adapter=adapter)
+        ref.finish({})
+    keys = ("output_tokens", "visible_visual_frac", "prediction", "dstp_triggers")
+    assert [{k: r.get(k) for k in keys} for r in res[0]] == \
+        [{k: r.get(k) for k in keys} for r in read_jsonl(ref.dir / "results.jsonl")[0]]
+    assert read_jsonl_gz(d / "tokens.jsonl.gz")[0] == read_jsonl_gz(ref.dir / "tokens.jsonl.gz")[0]
 
 
-def _latest(exp, tag):
-    found = sorted((REPO_ROOT / "runs" / exp).glob(f"*-{tag}"))
-    assert found, f"no run for {tag}"
-    return found[-1]
-
-
-def test_e011_e012_and_gate_analysis_end_to_end(tiny_dir, tmp_path):
+def test_e011_e012_dry_run_end_to_end(tiny_dir, tmp_path):
+    """`./ck dryrun E012`: E011's four conditions (fastv-matched after dstp), its analysis, then E012's nine
+    conditions from E011's full run, its analysis, and a second `ck run` of each that finds everything done."""
     pytest.importorskip("matplotlib")
-    pairs = tmp_path / "pairs"
-    _run(["scripts/make_pairs.py", "--out", str(pairs), "--n", "3", "--seed", "5", "--size", "352", "288"])
-    common = [f"model.id={tiny_dir}", "device=cpu", "allow_cpu=true", "model.device_map=cpu", "model.dtype=float32",
-              "model.max_new_tokens=10", f"pairs_dir={pairs}"]
-    pre = f"pt{os.getpid()}{int(time.time()) % 100000}-"
-    e11 = "experiments/E011-counterfactual-chart-pairs/config.gate.yaml"
-    sets = [x for c in common + ["n_pairs=3", "pairs_expected_sha256=null"] for x in ("--set", c)]
-    out = _run(["scripts/run_conditions.py", e11, "--jobs", "2", "--tag-prefix", pre, *sets])
-    assert "failed: none" in out
-    exp11 = "E011-counterfactual-chart-pairs"
-    dirs = {c: _latest(exp11, pre + c) for c in ("full", "fastv33", "dstp")}
-    _run(["scripts/run_conditions.py", e11, "--conditions", "fastv-matched", "--jobs", "1", "--tag-prefix", pre, *sets,
-          "--set", f"conditions.fastv-matched.keep_ratio_from_run={dirs['dstp']}"])
-    dirs["fastv-matched"] = _latest(exp11, pre + "fastv-matched")
-    rows = [json.loads(l) for l in (dirs["fastv-matched"] / "results.jsonl").read_text().splitlines()]
-    dstp = [json.loads(l) for l in (dirs["dstp"] / "results.jsonl").read_text().splitlines()]
-    assert len(rows) == 6 and rows[0]["keep_ratio"] == pytest.approx(sum(r["visible_visual_frac"] for r in dstp) / 6, abs=1e-4)
-    out = _run(["scripts/analyze_gates.py", e11, "--runs", *map(str, dirs.values())])
-    s = json.loads((_latest(exp11, "analysis") / "summary.json").read_text())
+    from cuekeep.tracking.records import read_jsonl
+    root = tmp_path / "dry"
+    r = subprocess.run([sys.executable, "-m", "cuekeep.cli", "dryrun", "E012", "--root", str(root)], cwd=REPO_ROOT,
+                       capture_output=True, text=True, timeout=900,
+                       env={**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")})
+    assert r.returncode == 0 and "DRY RUN OK: E012" in r.stdout, r.stdout[-4000:] + r.stderr[-4000:]
+    e11 = root / "runs" / "E011-counterfactual-chart-pairs"
+    rows = {c: read_jsonl(e11 / c / "results.jsonl")[0] for c in ("full", "fastv33", "dstp", "fastv-matched")}
+    assert all(len(v) == 6 for v in rows.values())
+    mean_dstp = sum(r["visible_visual_frac"] for r in rows["dstp"]) / 6
+    assert rows["fastv-matched"][0]["keep_ratio"] == pytest.approx(mean_dstp, abs=1e-4)
+    s = json.loads((e11 / "analysis" / "summary.json").read_text())
     assert s["gate/verdict"] in ("hidden_failure", "uniform_damage", "no_gap") and isinstance(s["gate/pass"], bool)
-    assert "fastv-matched" in out
+    assert set(json.loads((e11 / "analysis" / "runs_used.json").read_text())) == set(rows)
 
-    e12 = "experiments/E012-evidence-mask-timing/config.gate.yaml"
-    sets12 = [x for c in common + [f"source_run={dirs['full']}", "n_items=2", "require_correct_both=false"]
-              for x in ("--set", c)]
-    out = _run(["scripts/run_conditions.py", e12, "--conditions", "full", "key-f0", "rand-f0", "key-f50", "--jobs", "2",
-                "--tag-prefix", pre, *sets12, "--override-gates", "integration test"])
-    assert "failed: none" in out
-    exp12 = "E012-evidence-mask-timing"
-    d12 = {c: _latest(exp12, pre + c) for c in ("full", "key-f0", "rand-f0", "key-f50")}
-    full_rows = [json.loads(l) for l in (d12["full"] / "results.jsonl").read_text().splitlines()]
-    assert len(full_rows) == 2 and all(r["id"].endswith("-edit") for r in full_rows)
-    assert all(r["prefix_match"] for r in full_rows)                           # deterministic rerun of the G12 trace
-    k50 = [json.loads(l) for l in (d12["key-f50"] / "results.jsonl").read_text().splitlines()]
+    e12 = root / "runs" / "E012-evidence-mask-timing"
+    full = read_jsonl(e12 / "full" / "results.jsonl")[0]
+    assert len(full) == 2 and all(r["id"].endswith("-edit") and r["prefix_match"] for r in full)
+    k50 = read_jsonl(e12 / "key-f50" / "results.jsonl")[0]
     assert all(r["mask_from_step"] == r["ref_output_tokens"] // 2 and r["prefix_match"] for r in k50)
-    _run(["scripts/analyze_gates.py", e12, "--runs", *map(str, d12.values())])
-    s = json.loads((_latest(exp12, "analysis") / "summary.json").read_text())
+    s = json.loads((e12 / "analysis" / "summary.json").read_text())
     assert s["gate/verdict"] in ("mapping_or_task_wrong", "front_loaded", "spread", "intermediate")
     assert s["gate/full_rerun_identical_trace_rate"] == 1.0

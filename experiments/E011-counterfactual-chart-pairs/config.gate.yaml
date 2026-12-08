@@ -1,10 +1,9 @@
 # Gate G12 (the plan's gate 2): when accuracy looks fine, does pruning still lose the specific evidence?
 # Pairs first (once): python scripts/make_pairs.py --out data/chart_pairs/synthetic-v1 --n 100 --seed 20261126 --expect-sha <below>
-# Then full, fastv33, dstp in parallel; then fastv-matched at DSTP's measured budget:
-#   GPUS=0 SCRIPT=scripts/run_conditions.py bash scripts/launch.sh experiments/E011-counterfactual-chart-pairs/config.gate.yaml --jobs 3
-#   GPUS=0 SCRIPT=scripts/run_conditions.py bash scripts/launch.sh experiments/E011-counterfactual-chart-pairs/config.gate.yaml \
-#       --conditions fastv-matched --jobs 1 --set conditions.fastv-matched.keep_ratio_from_run=runs/E011-counterfactual-chart-pairs/<ts>-dstp
-# Verdict: python scripts/analyze_gates.py experiments/E011-counterfactual-chart-pairs/config.gate.yaml
+# Then: ./ck run E011 --gpus 0
+#   full, fastv33 and dstp run 3 at a time; fastv-matched starts when dstp has finished (FastV at DSTP's
+#   measured budget); the gate analysis runs at the end. Run folders: runs/E011-counterfactual-chart-pairs/<condition>/.
+#   Running it again resumes whatever did not finish.
 extends:
   - configs/base.yaml
   - configs/model/qwen3_vl_4b_thinking.yaml
@@ -25,8 +24,15 @@ conditions:
   full:          {kind: full}
   fastv33:       {kind: fastv, keep_ratio: 0.333, k_layer: 2}
   dstp:          {kind: dstp, keep_ratio: 0.333, k_layer: 2, tau: 0.75, window: 20}
-  fastv-matched: {kind: fastv, k_layer: 2, keep_ratio_from_run: null}   # set at launch to the finished dstp run
-run_conditions: [full, fastv33, dstp]
+  fastv-matched: {kind: fastv, k_layer: 2, keep_ratio_from_run: dstp}   # the finished dstp run in this experiment
+run_conditions: [full, fastv33, dstp, fastv-matched]
+after:
+  fastv-matched: [dstp]        # needs dstp's measured budget
+jobs: 3                        # conditions at a time on one GPU (about 10 GB each)
+
+dryrun:                        # ./ck dryrun E011: every condition on the tiny model, in a temp folder ({tmp})
+  prepare: ["{python} scripts/make_pairs.py --out {tmp}/pairs --n 3 --seed 5 --size 352 288"]
+  set: ["pairs_dir={tmp}/pairs", "n_pairs=3", "pairs_expected_sha256=null"]
 
 gate:
   id: G12

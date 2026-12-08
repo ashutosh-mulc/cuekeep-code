@@ -1,6 +1,10 @@
 """Run one named condition over a list of items and write the shared output schema (gates G11–G13).
 
-Every condition writes the same files into its run directory (runs/<E###>/<ts>-<tag>/):
+Resuming: the run folder (runs/<E###>/<condition>/) is reused when the run is started again. Items already
+in results.jsonl are skipped, the rest run, and every row records its `attempt`. A row is written only after
+the item's .gz records, so a crash never leaves a row without its outputs (cuekeep.tracking.records).
+
+Every condition writes the same files into its run directory:
   results.jsonl      one line per example (schema below); small, so it goes into the server report
   run_config.json    the condition, every flag, model id and revision, processor image settings, seed, git commit
   outputs.jsonl.gz   full generated text per example
@@ -20,7 +24,6 @@ processor's default image settings, so comparisons between conditions are paired
 """
 from __future__ import annotations
 
-import gzip
 import json
 import time
 from pathlib import Path
@@ -28,6 +31,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import torch
 
+from ..tracking.records import append_jsonl, append_jsonl_gz, read_jsonl, repair
+from ..tracking.run import RunConfigChanged, read_json
 from .masking import DSTP, FastV, MaskPolicy, RegionMask, StepProbe, VisualKeyMasking
 from .regions import bbox_to_cells, blank_like, random_rect_like, rect_positions
 
@@ -37,21 +42,36 @@ ScoreFn = Callable[[Dict[str, Any], str], Dict[str, Any]]
 
 # ----------------------------------------------------------------------------- condition registry
 
-def mean_visible_fraction(run_dir: str) -> float:
-    """Mean `visible_visual_frac` over a finished run's results (budget-matched FastV in G12)."""
-    from ..tracking import REPO_ROOT
+def source_run_dir(src: str, cfg: Dict[str, Any], run_dir: Optional[Path] = None) -> Path:
+    """A run named in a config: a bare name ("dstp") is a sibling of this run, with this run's prefix;
+    anything else is a path (`runs/...` resolves under the runs folder)."""
+    from ..tracking import resolve_path
 
-    base = Path(run_dir)
-    path = (base if base.is_absolute() else REPO_ROOT / base) / "results.jsonl"
-    if not path.exists():
-        raise FileNotFoundError(f"{path} not found (keep_ratio_from_run must name a finished run directory)")
-    vals = [json.loads(l)["visible_visual_frac"] for l in path.read_text().splitlines() if l.strip()]
+    if "/" not in str(src) and run_dir is not None:
+        return Path(run_dir).parent / f"{cfg.get('run_prefix', '')}{src}"
+    return resolve_path(src)
+
+
+def require_finished(run_dir: Path, why: str) -> None:
+    meta = read_json(Path(run_dir) / "meta.json")
+    if meta is None:
+        raise FileNotFoundError(f"{run_dir} does not exist ({why})")
+    if meta.get("status") != "ok":
+        rows, _ = read_jsonl(Path(run_dir) / "results.jsonl")
+        n = (read_json(Path(run_dir) / "run_config.json") or {}).get("n_items", "?")
+        raise RuntimeError(f"{run_dir} has not finished (status {meta.get('status')}, {len(rows)}/{n} items); {why}")
+
+
+def mean_visible_fraction(run_dir: Path) -> float:
+    """Mean `visible_visual_frac` over a finished run's results (budget-matched FastV in G12)."""
+    require_finished(run_dir, "the matched budget needs the whole run")
+    vals = [r["visible_visual_frac"] for r in read_jsonl(Path(run_dir) / "results.jsonl")[0]]
     if not vals:
-        raise ValueError(f"{path} has no rows")
+        raise ValueError(f"{run_dir}/results.jsonl has no rows")
     return sum(vals) / len(vals)
 
 
-def resolve_condition(cfg: Dict[str, Any]) -> Dict[str, Any]:
+def resolve_condition(cfg: Dict[str, Any], run_dir: Optional[Path] = None) -> Dict[str, Any]:
     """The condition preset named by cfg['condition'], from cfg['conditions'], checked."""
     name = cfg.get("condition")
     presets = cfg.get("conditions") or {}
@@ -65,8 +85,9 @@ def resolve_condition(cfg: Dict[str, Any]) -> Dict[str, Any]:
     if kind in ("fastv", "dstp"):
         src = spec.get("keep_ratio_from_run")
         if src:
-            spec["keep_ratio"] = round(mean_visible_fraction(src), 4)
-            spec["keep_ratio_source"] = f"mean visible_visual_frac of {src}"
+            d = source_run_dir(src, cfg, run_dir)
+            spec["keep_ratio"] = round(mean_visible_fraction(d), 4)
+            spec["keep_ratio_source"] = f"mean visible_visual_frac of {d}"
         if spec.get("keep_ratio") is None:
             raise ValueError(f"condition {name}: set keep_ratio, or keep_ratio_from_run=<run dir>")
     if kind == "region_mask" and spec.get("region") not in ("key", "random"):
@@ -176,22 +197,57 @@ def make_entropy_recorder():
 
 # ----------------------------------------------------------------------------- the loop
 
+def _resume_state(out_dir: Path, run_config: Dict[str, Any], items: List[Dict[str, Any]]) -> set:
+    """Ids already done in this folder. Checks that the earlier attempts ran the same condition on items this
+    config still selects, and trims the .gz files to the done items (a crash can leave one extra record)."""
+    rows, clean = read_jsonl(out_dir / "results.jsonl")
+    if not rows and not (out_dir / "run_config.json").exists():
+        return set()
+    old = read_json(out_dir / "run_config.json") or {}
+    now = json.loads(json.dumps(run_config["condition"], default=str))
+    if old.get("condition") and old["condition"] != now:
+        raise RunConfigChanged(f"{out_dir}: the condition resolved differently from the earlier attempt\n"
+                               f"  before: {old['condition']}\n  now:    {now}\n"
+                               "Start it over with --fresh if that is intended.")
+    done = {r["id"] for r in rows}
+    unknown = done - {it["id"] for it in items}
+    if unknown:
+        raise RunConfigChanged(f"{out_dir}: results.jsonl has {len(unknown)} items this config does not select "
+                               f"(e.g. {sorted(unknown)[:3]}). Start it over with --fresh.")
+    if not clean:
+        repair(out_dir / "results.jsonl", done)
+        print("[runner] results.jsonl ended in a half-written line (a crash); dropped it")
+    for f in ("outputs.jsonl.gz", "tokens.jsonl.gz", "steps.jsonl.gz"):
+        dropped = repair(out_dir / f, done)
+        if dropped:
+            print(f"[runner] {f}: dropped {dropped} record(s) of unfinished items")
+    return done
+
+
+def _hours(seconds: float) -> str:
+    return f"{seconds / 60:.0f} min" if seconds < 5400 else f"{seconds / 3600:.1f} h"
+
+
 def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_fn: ScoreFn,
                   adapter=None) -> Dict[str, Any]:
-    """Generate every item under cfg's condition; write the files above; return the run summary."""
+    """Generate every item under cfg's condition, skipping items an earlier attempt finished; write the files
+    above; return the run summary (over all attempts)."""
     from ..models import get_adapter
     from ..tracking.run import _git
 
-    spec = resolve_condition(cfg)
+    out_dir = Path(run.dir)
+    spec = resolve_condition(cfg, out_dir)
     if adapter is None:
+        print(f"[runner] loading {cfg['model']['id']} ...", flush=True)
         adapter = get_adapter(cfg["model"], cfg["device"]).load()
+    if hasattr(run, "update_attempt"):
+        run.update_attempt(loaded=time.strftime("%Y-%m-%dT%H:%M:%S"))
     if adapter.cfg.get("decoding") != "greedy":
         raise ValueError("gate conditions are paired comparisons: set model.decoding: greedy")
     cap = int(adapter.cfg.get("max_new_tokens"))
     close_id = think_close_id(adapter)
     probe_cfg = cfg.get("probe") or {}
     probe_layers = [l for l in probe_cfg.get("layers", []) if l < adapter.model.config.text_config.num_hidden_layers]
-    out_dir = Path(run.dir)
     run_config = {
         "condition": spec, "experiment": out_dir.parent.name, "run_dir": str(out_dir),
         "model_id": adapter.model_id, "model_revision": model_revision(adapter),
@@ -207,84 +263,92 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
         run_config["transformers"] = transformers.__version__
     except Exception:
         pass
-    (out_dir / "run_config.json").write_text(json.dumps(run_config, indent=2, default=str))
+    done = _resume_state(out_dir, run_config, items)
+    if not (out_dir / "run_config.json").exists():
+        (out_dir / "run_config.json").write_text(json.dumps(run_config, indent=2, default=str))
+    attempt = getattr(run, "attempt", 1)
+    todo = [j for j, it in enumerate(items) if it["id"] not in done]
+    tag = f"[{spec['name']}]"
+    print(f"{tag} {len(items)} items: {len(done)} done earlier, {len(todo)} to run (attempt {attempt})", flush=True)
 
-    rows: List[Dict[str, Any]] = []
     t_start = time.time()
-    with open(out_dir / "results.jsonl", "w") as fh, gzip.open(out_dir / "outputs.jsonl.gz", "wt") as fo, \
-            gzip.open(out_dir / "tokens.jsonl.gz", "wt") as ft, gzip.open(out_dir / "steps.jsonl.gz", "wt") as fs:
-        for j, item in enumerate(items):
-            image = transform_image(spec, item["image"])
-            inputs = adapter.build_inputs(image, item["question"], item.get("system"))
-            spans = adapter.visual_spans(inputs)
-            if len(spans) != 1:
-                raise ValueError(f"{item['id']}: expected one image, got {len(spans)} visual spans")
-            span = spans[0]
-            P = int(inputs["input_ids"].shape[1])
-            region = key_region(item, span)
-            policy, cond_info = build_policy(spec, item, span, P, region)
-            observers = []
-            probe = entropy = None
-            if probe_layers:
-                probe = StepProbe((span.start, span.end), P, probe_layers, region["positions"] if region else None)
-                observers.append(probe)
-                entropy = make_entropy_recorder()
-            gen_kwargs = {"logits_processor": [entropy]} if entropy is not None else {}
-            t0 = time.perf_counter()
-            with VisualKeyMasking(adapter.model, policy, observers) as hook:
-                g = adapter.generate(inputs, seed=int(cfg.get("seed", 0)) * 1_000_003 + j, **gen_kwargs)
-            wall = time.perf_counter() - t0
-            ids = g["token_ids"].tolist()
-            text = g["text"]
-            sc = score_fn(item, text)
-            peaks = [p for p in (g.get("prefill_peak_bytes"), g.get("decode_peak_bytes")) if p is not None]
-            pol_sum = policy.summary() if policy is not None else {"visible_visual_frac": 1.0}
-            row = {
-                "id": item["id"], "condition": spec["name"], "kind": spec["kind"],
-                "keep_ratio": spec.get("keep_ratio"),
-                "prediction": answer_part(text)[:300], "extracted_answer": sc.get("pred"),
-                "correct": bool(sc.get("correct")), "output_tokens": len(ids),
-                "think_closed": (close_id in ids) if close_id is not None else ("</think>" in text),
-                "hit_cap": bool(g["truncated"]), "wall_clock_s": round(wall, 3),
-                "peak_gpu_mem": max(peaks) if peaks else None,
-                "visible_visual_frac": round(float(pol_sum["visible_visual_frac"]), 5),
-                "visual_tokens": span.num_tokens, "prompt_tokens": P, "grid": [span.grid_h, span.grid_w],
-                "gold": item.get("answer"), "masked_calls": hook.masked_calls,
-                **(item.get("row_extra") or {}), **cond_info,
-                **{k: v for k, v in pol_sum.items() if k.startswith("dstp_") and k != "dstp_trigger_steps"},
-                **{k: v for k, v in sc.items() if k not in ("pred", "correct")},
-            }
-            if region is not None:
-                row["key_rect"] = list(region["rect"])
-                row["key_tokens"] = len(region["positions"])
-            ref = item.get("ref")
-            if ref is not None:
-                ref_ids = ref.get("tokens") or []
-                t = int(item.get("mask_from_step", len(ids)))
-                div = next((i for i, (a, b) in enumerate(zip(ids, ref_ids)) if a != b), None)
-                if div is None and len(ids) != len(ref_ids):
-                    div = min(len(ids), len(ref_ids))
-                row.update(ref_answer=ref.get("pred"), ref_output_tokens=len(ref_ids), first_divergence=div,
-                           prefix_match=(div is None or div >= t))
-            fh.write(json.dumps(row, default=str) + "\n")
-            fh.flush()
-            fo.write(json.dumps({"id": item["id"], "text": text}) + "\n")
-            ft.write(json.dumps({"id": item["id"], "tokens": ids}) + "\n")
-            steps: Dict[str, Any] = {}
-            if isinstance(policy, DSTP):
-                steps["dstp_scores"] = [[s, round(v, 5)] for s, v in policy.scores]
-                steps["dstp_trigger_steps"] = policy.triggers
-            if policy is not None:
-                steps["visible"] = [round(v, 4) for v in policy.visible]
-            if probe is not None:
-                steps.update(probe.result())
-                steps["entropy"] = entropy.result()
-            if steps:
-                fs.write(json.dumps({"id": item["id"], **steps}) + "\n")
-            run.log(id=row["id"], correct=row["correct"], output_tokens=row["output_tokens"], hit_cap=row["hit_cap"],
-                    visible_visual_frac=row["visible_visual_frac"], wall_clock_s=row["wall_clock_s"])   # compact; rows are in results.jsonl
-            rows.append(row)
+    for k, j in enumerate(todo, 1):
+        item = items[j]
+        image = transform_image(spec, item["image"])
+        inputs = adapter.build_inputs(image, item["question"], item.get("system"))
+        spans = adapter.visual_spans(inputs)
+        if len(spans) != 1:
+            raise ValueError(f"{item['id']}: expected one image, got {len(spans)} visual spans")
+        span = spans[0]
+        P = int(inputs["input_ids"].shape[1])
+        region = key_region(item, span)
+        policy, cond_info = build_policy(spec, item, span, P, region)
+        observers = []
+        probe = entropy = None
+        if probe_layers:
+            probe = StepProbe((span.start, span.end), P, probe_layers, region["positions"] if region else None)
+            observers.append(probe)
+            entropy = make_entropy_recorder()
+        gen_kwargs = {"logits_processor": [entropy]} if entropy is not None else {}
+        t0 = time.perf_counter()
+        with VisualKeyMasking(adapter.model, policy, observers) as hook:
+            g = adapter.generate(inputs, seed=int(cfg.get("seed", 0)) * 1_000_003 + j, **gen_kwargs)
+        wall = time.perf_counter() - t0
+        ids = g["token_ids"].tolist()
+        text = g["text"]
+        sc = score_fn(item, text)
+        peaks = [p for p in (g.get("prefill_peak_bytes"), g.get("decode_peak_bytes")) if p is not None]
+        pol_sum = policy.summary() if policy is not None else {"visible_visual_frac": 1.0}
+        row = {
+            "id": item["id"], "condition": spec["name"], "kind": spec["kind"],
+            "keep_ratio": spec.get("keep_ratio"),
+            "prediction": answer_part(text)[:300], "extracted_answer": sc.get("pred"),
+            "correct": bool(sc.get("correct")), "output_tokens": len(ids),
+            "think_closed": (close_id in ids) if close_id is not None else ("</think>" in text),
+            "hit_cap": bool(g["truncated"]), "wall_clock_s": round(wall, 3),
+            "peak_gpu_mem": max(peaks) if peaks else None,
+            "visible_visual_frac": round(float(pol_sum["visible_visual_frac"]), 5),
+            "visual_tokens": span.num_tokens, "prompt_tokens": P, "grid": [span.grid_h, span.grid_w],
+            "gold": item.get("answer"), "masked_calls": hook.masked_calls, "attempt": attempt,
+            **(item.get("row_extra") or {}), **cond_info,
+            **{k_: v for k_, v in pol_sum.items() if k_.startswith("dstp_") and k_ != "dstp_trigger_steps"},
+            **{k_: v for k_, v in sc.items() if k_ not in ("pred", "correct")},
+        }
+        if region is not None:
+            row["key_rect"] = list(region["rect"])
+            row["key_tokens"] = len(region["positions"])
+        ref = item.get("ref")
+        if ref is not None:
+            ref_ids = ref.get("tokens") or []
+            t = int(item.get("mask_from_step", len(ids)))
+            div = next((i for i, (a, b) in enumerate(zip(ids, ref_ids)) if a != b), None)
+            if div is None and len(ids) != len(ref_ids):
+                div = min(len(ids), len(ref_ids))
+            row.update(ref_answer=ref.get("pred"), ref_output_tokens=len(ref_ids), first_divergence=div,
+                       prefix_match=(div is None or div >= t))
+        steps: Dict[str, Any] = {}
+        if isinstance(policy, DSTP):
+            steps["dstp_scores"] = [[s_, round(v, 5)] for s_, v in policy.scores]
+            steps["dstp_trigger_steps"] = policy.triggers
+        if policy is not None:
+            steps["visible"] = [round(v, 4) for v in policy.visible]
+        if probe is not None:
+            steps.update(probe.result())
+            steps["entropy"] = entropy.result()
+        # The .gz records first, the results row last: the row marks the item as done.
+        append_jsonl_gz(out_dir / "outputs.jsonl.gz", {"id": item["id"], "text": text})
+        append_jsonl_gz(out_dir / "tokens.jsonl.gz", {"id": item["id"], "tokens": ids})
+        if steps:
+            append_jsonl_gz(out_dir / "steps.jsonl.gz", {"id": item["id"], **steps})
+        append_jsonl(out_dir / "results.jsonl", row)
+        run.log(id=row["id"], correct=row["correct"], output_tokens=row["output_tokens"], hit_cap=row["hit_cap"],
+                visible_visual_frac=row["visible_visual_frac"], wall_clock_s=row["wall_clock_s"])   # compact; rows are in results.jsonl
+        per = (time.time() - t_start) / k
+        print(f"{tag} {len(done) + k}/{len(items)} {item['id']}: {'right' if row['correct'] else 'wrong'}, "
+              f"{len(ids)} tokens{' (hit cap)' if row['hit_cap'] else ''}, {wall:.0f} s; "
+              f"about {_hours(per * (len(todo) - k))} left", flush=True)
 
+    rows, _ = read_jsonl(out_dir / "results.jsonl")
     n = len(rows)
     acc = sum(r["correct"] for r in rows) / n if n else float("nan")
     return {
@@ -294,5 +358,7 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
         "think_closed_rate": sum(r["think_closed"] for r in rows) / n if n else float("nan"),
         "mean_output_tokens": sum(r["output_tokens"] for r in rows) / n if n else float("nan"),
         "mean_visible_visual_frac": sum(r["visible_visual_frac"] for r in rows) / n if n else float("nan"),
-        "wall_clock_hours": (time.time() - t_start) / 3600,
+        "generation_hours": sum(r["wall_clock_s"] for r in rows) / 3600,
+        "wall_clock_hours_this_attempt": (time.time() - t_start) / 3600,
+        "attempts": sorted({r.get("attempt", 1) for r in rows}),
     }

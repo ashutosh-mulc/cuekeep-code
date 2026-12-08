@@ -1,7 +1,8 @@
 # Server checklist (GPU agent)
 
-Rewritten 2026-12-03; progress updated 2026-12-07. This round runs **G12 (E011), then G13 (E012)**. Read
-this file before doing anything on the server.
+Rewritten 2026-12-03; progress updated 2026-12-07; commands changed to `./ck` on 2026-12-08. This round runs
+**G12 (E011), then G13 (E012)**. Read this file before doing anything on the server.
+- **How `./ck` works, and what to do when something fails:** [RUNNING.md](RUNNING.md).
 - **All results so far:** [research/results.md](research/results.md).
 - **The plan after this round:** [research/roadmap.md](research/roadmap.md).
 
@@ -14,13 +15,11 @@ Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
 
 | | Step | Status |
 |---|---|---|
-| ☐ | Step 0: `git pull`, `uv sync`, `pytest -q`, CUDA dry run | **Next** |
+| ☐ | Step 0: `git pull`, `uv sync`, `./ck check` | **Next** |
 | ☐ | Step 1a: build the chart pairs | |
-| ☐ | Step 1b: G12, `full` + `fastv33` + `dstp` (about 3 h) | |
-| ☐ | Step 1c: G12, `fastv-matched` (about 3 h) | |
-| ☐ | Step 1d: G12 analysis | |
-| ☐ | Step 2: G13 (about 1 h), only if G12 prints `gate/pass: true` | |
-| ☐ | Step 3: report (encode E011 and E012) | |
+| ☐ | Step 1b: `./ck run E011`: G12's four conditions and its analysis (about 6 h) | |
+| ☐ | Step 2: `./ck run E012`: G13 (about 1 h), only if G12 printed `gate/pass: true` | |
+| ☐ | Step 3: `./ck report E011 E012` | |
 
 ### Done in earlier rounds (do not rerun)
 
@@ -45,26 +44,33 @@ Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
 
 ## How this works
 
+- **One command.** Everything below is `./ck` from the repo root ([RUNNING.md](RUNNING.md)).
+  - Each condition writes one fixed folder, `runs/<experiment>/<condition>/`.
+  - If anything stops or fails, run the same `./ck run` command again. It resumes where it stopped, in the same
+    folders. Do not delete run folders.
 - **The server cannot push to git.** The code comes from the laptop by `git pull`.
-  - Changing files here is fine: nothing checks for a clean tree, and runs record `git_dirty`.
-  - The changes never reach the repo, so **say in the report what you changed**: `git diff --stat`, and
-    the diff for any code change.
-- **If something fails,** a local fix to get unblocked is fine. Report the error, the log and the fix, and
-  carry on with the steps that do not depend on it.
-- **Gate decisions are recorded on the laptop** from your report. You do not edit `experiments/gates.yaml`.
-  A G12 pass here goes to step 2 through `--override-gates`.
-- **Keep every `.gz` file.** Each run writes `outputs.jsonl.gz`, `tokens.jsonl.gz` and `steps.jsonl.gz`
-  (full texts, token ids, per-step logs). They are too big to send, and the next analysis (DSTP's detector,
-  from E012's per-step logs) will run on them here.
-- **The GPU is shared** with other jobs; that is normal. Several of our jobs share one GPU (`--jobs`), and
-  each holds a copy of the 4B model, about 10 GB with its KV.
+  - Changing files here is fine: nothing checks for a clean tree, and each attempt records the commit and
+    whether there were local changes.
+  - The changes never reach the repo; `./ck report` includes `git status` and `git diff`, so the laptop sees them.
+- **If something fails,** a local fix to get unblocked is fine.
+  - Report the error: `./ck report` includes the last lines of every failed log.
+  - Carry on with the steps that do not depend on it.
+- **Gate decisions are recorded on the laptop** from your report; you do not edit `experiments/gates.yaml`.
+  - E012 needs G12. `./ck run E012` accepts it when `runs/E011-.../analysis/` computed `gate/pass: true`,
+    and records that in each run.
+- **Keep every `.gz` file.** Each condition writes `outputs.jsonl.gz`, `tokens.jsonl.gz` and `steps.jsonl.gz`
+  (full texts, token ids, per-step logs).
+  - They are too big to send, and the report leaves them out.
+  - The next analysis (DSTP's detector, from E012's per-step logs) will run on them here.
+- **The GPU is shared** with other jobs; that is normal. Several of our conditions share one GPU (`jobs` in
+  each config: 3 for E011, 4 for E012), and each holds a copy of the 4B model, about 10 GB with its KV.
 - **Background reading:**
   - the pre-registrations in `experiments/E011-*/README.md` and `experiments/E012-*/README.md`;
   - [research/experiment_design_gates_v3.md](research/experiment_design_gates_v3.md).
 
 ---
 
-## Step 0: sync, install, tests (about 20 minutes)
+## Step 0: sync, install, check (about 20 minutes)
 
 ```bash
 cd <repo>                                        # /group-volume/a.mulchandan/Research/ICML2027/cuekeep-code
@@ -72,28 +78,21 @@ git stash push -u -m "server-local-$(date +%F)"  # only if `git pull` complains 
 git pull
 git log -1 --oneline                             # the commit named in the laptop's message
 uv sync                                          # the whole env: torch 2.15.0+cu132, transformers 5.23.0, matplotlib 3.10.7, ...
-source .venv/bin/activate
-python -c "import torch; print(torch.__version__, torch.cuda.is_available())"   # expect 2.15.0+cu132 True
-pytest -q                                        # expect: 113 passed (the CUDA tests included)
-nvidia-smi --query-gpu=index,memory.used,memory.total --format=csv   # 3-4 of our jobs need about 35-45 GB free on one GPU
+./ck check                                       # tests, then a dry run of E011 + E012 on the tiny model, on CUDA
 ```
 
-- **Any failure: stop and report.**
+`./ck check` prints:
+- the commit, the torch version, whether CUDA is there, and the GPU memory in use;
+- then the tests (expect about 120 passed);
+- then `DRY RUN OK: E011, E012`, and `CHECK OK` at the end.
+
+Our real jobs need about 35–45 GB free on one GPU. The dry run writes to a temp folder, never to `runs/`.
+
+- **Any failure: stop and report.** Paste the output.
 - **One test may skip:** `test_bf16_hook_exact_where_nothing_is_hidden` skips if generation is not
   bitwise repeatable on the GPU. Report the skip, then continue.
 
-Next, a CUDA dry run of the condition runner on the tiny model (about 3 minutes). It writes runs tagged
-`cuda-dryrun-`, which the gate analysis ignores:
-
-```bash
-python -m cuekeep.testing.tiny_qwen3vl /tmp/cuekeep_tiny
-python scripts/make_pairs.py --out /tmp/cuekeep_pairs_dry --n 3 --seed 5 --size 352 288
-python scripts/run_conditions.py experiments/E011-counterfactual-chart-pairs/config.gate.yaml --jobs 3 \
-    --tag-prefix cuda-dryrun- --set model.id=/tmp/cuekeep_tiny --set pairs_dir=/tmp/cuekeep_pairs_dry \
-    --set n_pairs=3 --set pairs_expected_sha256=null --set model.max_new_tokens=16      # expect "failed: none"
-```
-
-## Step 1: G12, counterfactual chart pairs (about 3 h, then about 3 h)
+## Step 1: G12, counterfactual chart pairs (about 6 h)
 
 **Question.** When accuracy on single images looks fine, does pruning still miss an edit that flips the
 answer?
@@ -118,44 +117,32 @@ cat data/chart_pairs/synthetic-v1/manifest.json
 A digest warning is **not** an error: fonts render differently across machines. Report it with the
 matplotlib and FreeType versions it prints, and continue.
 
-**1b. Run `full`, `fastv33` and `dstp` in parallel** (about 3 h):
+**1b. Run G12:**
 
 ```bash
-GPUS=0 SCRIPT=scripts/run_conditions.py bash scripts/launch.sh experiments/E011-counterfactual-chart-pairs/config.gate.yaml --jobs 3
+./ck run E011 --gpus 0
 ```
 
-- **Progress.** The `launch.sh` log prints a line as each condition finishes, and `[conditions] done` at
-  the end. Per-condition logs are in `runs/E011-counterfactual-chart-pairs/_launch/`.
-- **After about 20 minutes, check** that each `results.jsonl` is growing (`wc -l runs/E011-*/2026*/results.jsonl`).
-  Report early if every row has `hit_cap: true` or `think_closed: false`, or if a log shows an error.
+- **What it does.**
+  1. `full`, `fastv33` and `dstp` run 3 at a time (about 3 h).
+  2. `fastv-matched` starts by itself when `dstp` has finished (about 3 h more).
+  3. Then the gate analysis runs.
 
-**1c. When `dstp` has finished,** run FastV at DSTP's measured budget, naming the `dstp` run directory
-(about 3 h):
-
-```bash
-GPUS=0 SCRIPT=scripts/run_conditions.py bash scripts/launch.sh experiments/E011-counterfactual-chart-pairs/config.gate.yaml \
-    --conditions fastv-matched --jobs 1 \
-    --set conditions.fastv-matched.keep_ratio_from_run=runs/E011-counterfactual-chart-pairs/<ts>-dstp
-```
-
-**1d. Analyse:**
-
-```bash
-python scripts/analyze_gates.py experiments/E011-counterfactual-chart-pairs/config.gate.yaml
-```
-
-- **Output.** It prints the tables and `gate/*`, and writes `runs/E011-counterfactual-chart-pairs/<ts>-analysis/`.
-  Check its `runs_used.json`: it names the four condition runs it used.
-- **If a condition was relaunched,** the analysis takes the latest finished run of each condition, so a
-  half-finished run that is newer can be picked. In that case pass the four complete runs explicitly:
-  `--runs runs/E011-.../<ts>-full runs/E011-.../<ts>-fastv33 runs/E011-.../<ts>-dstp runs/E011-.../<ts>-fastv-matched`.
+  It runs in the background, so you can log out.
+- **Progress:** `./ck status E011`. Each condition shows items done out of 200.
+- **After about 20 minutes, check** with `./ck log E011 full` that items are coming in. Report early if:
+  - every item says `hit cap`;
+  - or a condition shows `failed`.
+- **If it stops** (failure, `./ck stop E011`, machine restart): run `./ck run E011 --gpus 0` again. It resumes.
+- **At the end:** `./ck status E011` shows the verdict line. The tables are in
+  `runs/E011-counterfactual-chart-pairs/analysis/analysis.md`, and `./ck analyze E011` prints them again.
 - **Truncation.** If any condition hits the 8,192 cap on more than 15 % of images, say so in the report.
-  It was a problem on MathVerse.
+  It was a problem on MathVerse. The hit-cap rate is in the tables.
 
-## Step 2: G13, evidence-mask timing (about 1 h with 4 jobs)
+## Step 2: G13, evidence-mask timing (about 1 h)
 
 **Run this only if step 1 printed `gate/pass: true`.** If its verdict is `no_gap`, stop and report; the
-human decides what comes next.
+human decides what comes next. (`./ck run E012` refuses to start without a passing G12 analysis anyway.)
 
 **Question.** If the key evidence (the edited bar) disappears partway through the reasoning, does the
 answer change? Is the dependence front-loaded, or spread over the trace?
@@ -167,39 +154,34 @@ answer change? Is the dependence front-loaded, or spread over the trace?
 - **Per-step logs.** The runs also log DSTP's detection score, the attention on the key region and the
   entropy at layers 1, 18 and 35, in `steps.jsonl.gz`. **Keep those files.**
 
-The ledger here still shows G12 as pending, so name the evidence in the override:
-
 ```bash
-GPUS=0 SCRIPT=scripts/run_conditions.py bash scripts/launch.sh experiments/E012-evidence-mask-timing/config.gate.yaml \
-    --jobs 4 --set source_run=runs/E011-counterfactual-chart-pairs/<ts>-full \
-    --override-gates "G12 computed gate/pass true in runs/E011-counterfactual-chart-pairs/<ts>-analysis; ledger updated on the laptop"
-python scripts/analyze_gates.py experiments/E012-evidence-mask-timing/config.gate.yaml
+./ck run E012 --gpus 0
 ```
 
+- **Inputs.** It takes its items from step 1's `full` run (`runs/E011-counterfactual-chart-pairs/full`).
+  It runs 4 conditions at a time, then the analysis.
 - **Fewer items.** If fewer than 30 pairs qualify, all that do are used, and the run summaries say so
   (`note`). Report the number.
-- **`<ts>-full`** must be the step-1 `full` run, the one the G12 analysis used.
 
 ## Step 3: report
 
-Encode and paste the two experiment folders (`.gz` files are left out automatically; they stay here):
-
 ```bash
-encode_dir.sh runs/E011-counterfactual-chart-pairs > E011_output.txt
-encode_dir.sh runs/E012-evidence-mask-timing > E012_output.txt
+./ck report E011 E012
 ```
 
-With the encodings, include a short status:
+This writes one file, `report-<date>-<time>.txt`, and prints its readable part. **Paste the whole file**
+back to the laptop. It contains:
+- the status tables, the analysis tables and the `gate/*` values for each gate;
+- the run folders (results, configs, logs, meta), but not the `.gz` files, which stay here;
+- the last lines of the log of anything that failed or stopped;
+- the size of the `.gz` per-step logs, which sizes the next round;
+- `git status`, `git diff --stat`, and the full `git diff` of any local change.
 
-- **Gate results:** the tables and `gate/*` JSON that `analyze_gates.py` printed, for each gate. The
-  `analysis.md` file is not included in the encoding, so paste it.
-- **Pairs:** the `manifest.json` contents, and whether the digest matched.
-- **Truncation:** the hit-cap rate per condition, which is in the tables.
-- **Elapsed time:** wall-clock for each of steps 1b, 1c and 2.
-- **Per-step log sizes:** `du -ch runs/E012-evidence-mask-timing/*/steps.jsonl.gz | tail -1` and
-  `du -ch runs/E011-counterfactual-chart-pairs/*-dstp/steps.jsonl.gz | tail -1`. They size the next round.
-- **Failures:** anything that failed, with its log.
-- **Local changes:** `git status --short` and `git diff --stat`, plus the diff of any code you changed.
+Add a short note with anything else you noticed:
+- the pairs digest (whether it matched), and the number of G13 items if fewer than 30;
+- anything you changed or worked around.
+
+Elapsed times and the hit-cap rates are already in the report.
 
 ---
 

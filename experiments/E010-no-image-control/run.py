@@ -1,5 +1,5 @@
 """E010 (gate G11): MathVerse no-image control. One condition (`condition=`) and one version arm
-(`dataset.version=`) per run; the verdict across runs comes from scripts/analyze_gates.py."""
+(`dataset.version=`) per run; the verdict across runs comes from `./ck analyze E010`."""
 from __future__ import annotations
 
 from cuekeep.conditions.runner import run_condition

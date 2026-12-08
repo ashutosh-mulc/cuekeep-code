@@ -2,7 +2,7 @@
 
 - **Created:** 2026-11-26 · **Status:** ☐ ready to run · **Gate:** G12 (the plan's gate 2)
 - **Decision record:** [research/decisions/0008](../../research/decisions/0008-pruning-faithfulness-gates.md) · **Provenance:** [provenance.yaml](provenance.yaml)
-- **Tiers:** gate only ([config.gate.yaml](config.gate.yaml)). Analysis: `python scripts/analyze_gates.py experiments/E011-counterfactual-chart-pairs/config.gate.yaml`.
+- **Tiers:** gate only ([config.gate.yaml](config.gate.yaml)). Run: `./ck run E011`; analysis: `./ck analyze E011` (also run by `./ck run` at the end).
 
 ## Pre-registration (written 2026-11-26, before any run; do not edit afterwards)
 

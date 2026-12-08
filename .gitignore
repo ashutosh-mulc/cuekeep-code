@@ -35,3 +35,6 @@ paper/passports/*.rejections.yaml
 
 # Generated datasets (rebuilt by scripts, e.g. scripts/make_pairs.py)
 /data/
+
+# ./ck report files (made on the server, pasted to the laptop)
+report-*.txt

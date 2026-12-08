@@ -22,7 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from cuekeep.analysis.dumper import dump_sample  # noqa: E402
 from cuekeep.data import load_samples  # noqa: E402
 from cuekeep.models import get_adapter  # noqa: E402
-from cuekeep.tracking import REPO_ROOT, Run, load_config  # noqa: E402
+from cuekeep.tracking import Run, load_config  # noqa: E402
+from cuekeep.tracking.config import display_path  # noqa: E402
 from cuekeep.tracking.gates import check_gates, load_gates  # noqa: E402
 
 
@@ -52,7 +53,7 @@ def main() -> None:
     with Run(f"DUMP-{cfg.get('name', 'dump')}", cfg, tag=args.tag) as run:
         units = run.dir / "units"
         units.mkdir()
-        print(f"[dump] → {run.dir.relative_to(REPO_ROOT)}")
+        print(f"[dump] → {display_path(run.dir)}")
         adapter = get_adapter(cfg["model"], cfg["device"]).load()
         if adapter.model.config.text_config._attn_implementation != "sdpa":
             sys.exit("[dump] model.attn_implementation must be sdpa for the capture hook")

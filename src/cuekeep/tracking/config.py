@@ -10,12 +10,36 @@ everything it extends. Overrides look like `method.region_size=2`, and values ar
 from __future__ import annotations
 
 import copy
+import os
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Union
 
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def runs_root() -> Path:
+    """Where run folders go: `runs/` in the repo, or $CUEKEEP_RUNS (dry runs and tests use a temp folder)."""
+    return Path(os.environ.get("CUEKEEP_RUNS") or REPO_ROOT / "runs").resolve()
+
+
+def display_path(p: Union[str, Path]) -> Path:
+    """Relative to the repo root when inside it (for messages), else as given."""
+    try:
+        return Path(p).resolve().relative_to(REPO_ROOT)
+    except ValueError:
+        return Path(p)
+
+
+def resolve_path(p: Union[str, Path]) -> Path:
+    """A path from a config: absolute as given; `runs/...` under runs_root(); anything else under the repo root."""
+    q = Path(p)
+    if q.is_absolute():
+        return q
+    if q.parts and q.parts[0] == "runs":
+        return runs_root().joinpath(*q.parts[1:])
+    return REPO_ROOT / q
 
 
 def deep_merge(base: Dict[str, Any], over: Dict[str, Any]) -> Dict[str, Any]:
