@@ -1,0 +1,17 @@
+{
+  "exp_id": "E011-counterfactual-chart-pairs",
+  "tag": "dstp",
+  "git_sha": "5b7830890501b81b7b4c0c4fd9e2a1e5431f62b4",
+  "git_dirty": true,
+  "argv": [
+    "/group-volume/a.mulchandan/Research/ICML2027/cuekeep-code/scripts/run.py",
+    "experiments/E011-counterfactual-chart-pairs/config.gate.yaml",
+    "condition=dstp",
+    "--tag",
+    "dstp"
+  ],
+  "started": "2026-11-27T19:42:28",
+  "status": "ok",
+  "ended": "2026-11-27T19:55:56",
+  "seconds": 807.4
+}

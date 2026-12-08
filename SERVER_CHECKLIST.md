@@ -1,7 +1,13 @@
 # Server checklist (GPU agent)
 
-Rewritten 2026-12-03; progress updated 2026-12-07; commands changed to `./ck` on 2026-12-08. This round runs
-**G12 (E011), then G13 (E012)**. Read this file before doing anything on the server.
+Rewritten 2026-12-03; commands changed to `./ck` on 2026-12-08; progress updated 2026-12-08.
+
+**Nothing to run now.** G12 (E011) already ran on 2026-11-27, and twice more on 2026-12-07. All three give
+`no_gap`, recorded as a failed gate on 2026-12-08. G13 (E012) is held until the human decides the framing.
+**Do not rerun E011 or E012.** The next experiment will be added here once it is pre-registered and tested
+on the laptop.
+
+Read this file before doing anything on the server.
 - **How `./ck` works, and what to do when something fails:** [RUNNING.md](RUNNING.md).
 - **All results so far:** [research/results.md](research/results.md).
 - **The plan after this round:** [research/roadmap.md](research/roadmap.md).
@@ -11,15 +17,15 @@ Rewritten 2026-12-03; progress updated 2026-12-07; commands changed to `./ck` on
 The laptop ticks these from the decoded reports; the server cannot push, so it does not tick them.
 Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
 
-### This round (about 7 h wall-clock on one shared H100, plus about 20 minutes of setup)
+### This round (G12, then G13)
 
 | | Step | Status |
 |---|---|---|
-| ☐ | Step 0: `git pull`, `uv sync`, `./ck check` | **Next** |
-| ☐ | Step 1a: build the chart pairs | |
-| ☐ | Step 1b: `./ck run E011`: G12's four conditions and its analysis (about 6 h) | |
-| ☐ | Step 2: `./ck run E012`: G13 (about 1 h), only if G12 printed `gate/pass: true` | |
-| ☐ | Step 3: `./ck report E011 E012` | |
+| ☐ | Step 0: `git pull`, `uv sync`, `./ck check` | Not needed now. Do it once before the next real experiment; it runs no real experiment |
+| ☑ | Step 1a: build the chart pairs | Done; the digest matched the laptop |
+| ☑ | Step 1b: G12's four conditions and its analysis | Done 2026-11-27 (`20261127-194228-*`, `20261127-201548-fastv-matched`); `no_gap`. **Do not rerun** |
+| ☐ | Step 2: G13 (E012) | **Held**: G12 did not pass. Waits on the human's framing decision |
+| ☑ | Step 3: report | The E011 run folders arrived on 2026-12-08 (`encode_dir.sh`) |
 
 ### Done in earlier rounds (do not rerun)
 
@@ -33,6 +39,8 @@ Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
 | ☑ | G11 | E010, Vision Dominant arm (4 conditions) | 2026-11-27, 6.5 h | `runs/E010-no-image-control/20261127-131231-vd-*` | done |
 | ☑ | G11 | E010, Vision Only arm (4 conditions) | 2026-11-27/28, 5.0 h | `runs/E010-no-image-control/20261127-202754-vo-*` | done |
 | ☑ | G11 | E010 analysis | 2026-11-28 | `runs/E010-no-image-control/20261128-012946-analysis` | **passed**, exactly on the threshold, with truncation flagged (recorded 2026-12-03) |
+| ☑ | G12 | E011, chart pairs (4 conditions + analysis) | 2026-11-27, 33 min | `runs/E011-counterfactual-chart-pairs/20261127-194228-*`, `20261127-201548-fastv-matched`, `20261127-202749-analysis` | **failed** (`no_gap`; full at ceiling), recorded 2026-12-08 |
+| ☑ | G12 | E011, two repeats of the same config | 2026-12-07 | `runs/E011-counterfactual-chart-pairs/20261207-105647-*`, `20261207-121534-*`, `20261207-181029-fastv-matched` | same verdict; not needed |
 
 ### Not run
 
@@ -92,7 +100,7 @@ Our real jobs need about 35–45 GB free on one GPU. The dry run writes to a tem
 - **One test may skip:** `test_bf16_hook_exact_where_nothing_is_hidden` skips if generation is not
   bitwise repeatable on the GPU. Report the skip, then continue.
 
-## Step 1: G12, counterfactual chart pairs (about 6 h)
+## Step 1: G12, counterfactual chart pairs (done 2026-11-27; do not rerun)
 
 **Question.** When accuracy on single images looks fine, does pruning still miss an edit that flips the
 answer?
@@ -139,7 +147,7 @@ matplotlib and FreeType versions it prints, and continue.
 - **Truncation.** If any condition hits the 8,192 cap on more than 15 % of images, say so in the report.
   It was a problem on MathVerse. The hit-cap rate is in the tables.
 
-## Step 2: G13, evidence-mask timing (about 1 h)
+## Step 2: G13, evidence-mask timing (held: G12 did not pass)
 
 **Run this only if step 1 printed `gate/pass: true`.** If its verdict is `no_gap`, stop and report; the
 human decides what comes next. (`./ck run E012` refuses to start without a passing G12 analysis anyway.)

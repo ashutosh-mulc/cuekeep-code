@@ -7,13 +7,17 @@ repro_lock: null
 repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per run in runs/E011-counterfactual-chart-pairs/<timestamp>/; the pairs' pixel digest is in data/chart_pairs/<name>/manifest.json and in each run summary."
 planned_vs_executed:
   - planned: "full, fastv33, dstp on 100 pairs (200 images)"
-    executed: false
-    skip_reason: "not yet run"
+    executed: true
+    result_file: "experiments/E011-counterfactual-chart-pairs/results/analysis_20261127-202749.md"
   - planned: "fastv-matched at DSTP's measured mean visible fraction"
-    executed: false
-    skip_reason: "not yet run"
-negative_results: []
+    executed: true
+    result_file: "experiments/E011-counterfactual-chart-pairs/results/analysis_20261127-202749.md"
+negative_results:
+  - "G12 failed (verdict no_gap, 2026-11-27 run; recorded 2026-12-08): no pruned condition loses >= 10 points of pair accuracy or raises the collapse rate by >= 10 points. Full is at ceiling (200/200 images, median trace 119 tokens), FastV 33 % loses 1.5 points of single-image accuracy (all three errors hit the 8,192 cap), DSTP 0.5, budget-matched FastV 0. On these synthetic charts pruning has no hidden failure to expose."
+  - "DSTP's small edge over FastV 33 % is explained by its larger budget: FastV at DSTP's budget (keep 0.3732) is as good or better (gate/dstp_gain_is_budget true)."
 known_limitations:
+  - "Ceiling effect: the full model is right on every image with ~120-token traces, so the gate could not show a gap on this task whatever pruning does to long reasoning."
+  - "Two unplanned repeats of the same config ran on 2026-12-07 (same verdict; 198-200/200 answers agree per condition). The first complete set (2026-11-27) is the counted one."
   - "Synthetic bar charts (word-list labels, three question templates); ChartQA tables are used only if cleared before the run."
   - "Pruning is simulated by KV masking (no memory or latency saving)."
   - "If errors on the two images were independent, pair accuracy would fall about twice as fast as single-image accuracy, so the pair-drop criterion alone is weak evidence of a hidden failure; the collapse rate is the specific signal."

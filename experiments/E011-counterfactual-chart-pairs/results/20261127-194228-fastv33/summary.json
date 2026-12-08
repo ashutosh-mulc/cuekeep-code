@@ -1,0 +1,15 @@
+{
+  "condition": "fastv33",
+  "kind": "fastv",
+  "keep_ratio": 0.333,
+  "n": 200,
+  "accuracy": 0.985,
+  "hit_cap_rate": 0.015,
+  "think_closed_rate": 0.985,
+  "mean_output_tokens": 251.135,
+  "mean_visible_visual_frac": 0.33263,
+  "wall_clock_hours": 0.5498642627398173,
+  "n_pairs": 100,
+  "pairs_sha256": "e4d79f6e6ab54cff64b643692622516fa8bbbee0d23a32bbb35078e2d4378ec0",
+  "pairs_match_laptop": true
+}

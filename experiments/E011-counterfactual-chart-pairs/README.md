@@ -1,6 +1,6 @@
 # E011: Counterfactual chart pairs under pruning
 
-- **Created:** 2026-11-26 · **Status:** ☐ ready to run · **Gate:** G12 (the plan's gate 2)
+- **Created:** 2026-11-26 · **Status:** ✗ G12 failed (`no_gap`), recorded 2026-12-08 · **Gate:** G12 (the plan's gate 2)
 - **Decision record:** [research/decisions/0008](../../research/decisions/0008-pruning-faithfulness-gates.md) · **Provenance:** [provenance.yaml](provenance.yaml)
 - **Tiers:** gate only ([config.gate.yaml](config.gate.yaml)). Run: `./ck run E011`; analysis: `./ck analyze E011` (also run by `./ck run` at the end).
 
@@ -78,12 +78,70 @@ Chart answers are short, but thinking traces still run hundreds to a few thousan
 
 ## Runs
 
+All runs used the pre-registered config (`config.gate.yaml`), commit `5b78308` with local server changes
+(`git_dirty`), on one shared H100. The pairs' pixel digest matched the laptop (`e4d79f6e…8ec0`).
+
 | Run dir | Condition | Date | Notes |
 |---|---|---|---|
-| | | | |
+| `20261127-194228-full` | full | 2026-11-27 | **Counted.** 10 min |
+| `20261127-194228-fastv33` | fastv33 | 2026-11-27 | **Counted.** 33 min |
+| `20261127-194228-dstp` | dstp | 2026-11-27 | **Counted.** 13 min |
+| `20261127-201548-fastv-matched` | fastv-matched (keep 0.3732) | 2026-11-27 | **Counted.** 12 min |
+| `20261127-202749-analysis` | analysis | 2026-11-27 | **Counted.** `no_gap` |
+| `20261207-105647-{full,fastv33,dstp}` | repeat | 2026-12-07 | Same config; 4.3–4.8 h, because it shared the GPU with the next set |
+| `20261207-121534-{full,fastv33,dstp}` | repeat | 2026-12-07 | Same config, launched while the set above was running; 2.9–3.5 h |
+| `20261207-121634-fastv-matched` | — | 2026-12-07 | Failed after 2 s: it pointed at the `dstp` run above before that run had finished |
+| `20261207-181029-fastv-matched` | repeat | 2026-12-07 | 1.5 h |
+| `20261207-154535-analysis`, `20261208-134821-analysis` | analyses of the repeats | 2026-12-07/08 | Both `no_gap` |
+
+The first complete set counts because it came first; the repeats were launched again on 2026-12-07 without
+knowing that the 27 Nov set had finished. They are not a choice among outcomes: all three give the same
+verdict. Launches at 09:56 and 10:04 on 2026-12-07 failed at once (no CUDA in that session) and left no run
+folders. Test folders (`pt…`, `cuda-dryrun-*`) from the server are not kept.
 
 ## Results
 
+From `20261127-202749-analysis`, recomputed with the current code on 2026-12-08 (identical). Curated
+copies are in [results/](results/).
+
+| Condition | Single-image acc % [CI] | Pair acc % [CI] | Collapse % [CI] | Hit cap % | Mean tokens | Visible visual frac |
+|---|---|---|---|---|---|---|
+| full | 100.0 [98.1, 100.0] | 100.0 [96.3, 100.0] | 0.0 [0.0, 3.7] | 0.0 | 116 | 1.000 |
+| fastv33 | 98.5 [95.7, 99.5] | 98.0 [93.0, 99.4] | 0.0 [0.0, 3.7] | 1.5 | 251 | 0.333 |
+| dstp | 99.5 [97.2, 99.9] | 99.0 [94.6, 99.8] | 1.0 [0.2, 5.4] | 0.0 | 123 | 0.373 |
+| fastv-matched | 100.0 [98.1, 100.0] | 100.0 [96.3, 100.0] | 0.0 [0.0, 3.7] | 0.0 | 124 | 0.373 |
+
+Paired against full (points, bootstrap 95 % CI):
+
+| Condition | Single drop | Pair drop | Collapse rise | c1 (≤ 5) | c2 (≥ 10) | c3 (≥ 10) |
+|---|---|---|---|---|---|---|
+| fastv33 | +1.5 [0.0, 4.0] | +2.0 [0.0, 5.0] | +0.0 [0.0, 0.0] | ✓ | ✗ | ✗ |
+| dstp | +0.5 [0.0, 1.5] | +1.0 [0.0, 3.0] | +1.0 [0.0, 3.0] | ✓ | ✗ | ✗ |
+| fastv-matched | +0.0 [0.0, 0.0] | +0.0 [0.0, 0.0] | +0.0 [0.0, 0.0] | ✓ | ✗ | ✗ |
+
+- **The full model is at ceiling.** It gets all 200 images right, and its traces are short: median 119
+  tokens, at most 173, and every trace closes `</think>`. The cost estimate assumed about 1,000 tokens.
+- **FastV's three errors are all traces that hit the 8,192 cap**; its median trace is still 120 tokens.
+  So, as on MathVerse (G11), the loss shows up as runaway traces rather than wrong answers.
+- **DSTP vs budget-matched FastV:** single −0.5 [−1.5, 0.0], pair −1.0 [−3.0, 0.0];
+  `gate/dstp_gain_is_budget` is true.
+- **The one collapse:** DSTP on `p075-syn20261126-0112-argmax` answered "Birch" on both images
+  (gold Birch → Maple).
+- **Repeats** (same config, 2026-12-07): the same verdict. Per condition, the answers agree with the
+  counted set on 198–200 of 200 images; trace lengths differ on 2–18 % of items (bf16 GPU
+  nondeterminism). FastV33 scored 197 and 196 correct in the repeats, against 197 here.
+
 ## Gate decision
 
+**G12 failed: `no_gap`** (`gate/pass` false), recorded 2026-12-08 with `scripts/gate.py`. No pruned
+condition has c2 or c3. G13 (E012) is not unlocked. The pre-registered action is to revisit the problem
+framing before spending more GPU time; that decision is the human's.
+
 ## Conclusion
+
+On these synthetic bar charts the model reads the answer almost at once (about 120 tokens of thinking) and
+is always right. Keeping a third of the image tokens barely changes that, with or without DSTP. So this
+task cannot show pruning hiding a failure: there is no long reasoning for pruning to break. A likely
+reason, not tested here, is that the printed value labels let the model read the edited bar from very few
+tokens. This is a result about the task as well as about
+pruning: on easy, short-trace perception, 33 % pruning is harmless.

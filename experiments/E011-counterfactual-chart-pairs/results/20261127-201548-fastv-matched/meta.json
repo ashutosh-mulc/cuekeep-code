@@ -1,0 +1,18 @@
+{
+  "exp_id": "E011-counterfactual-chart-pairs",
+  "tag": "fastv-matched",
+  "git_sha": "5b7830890501b81b7b4c0c4fd9e2a1e5431f62b4",
+  "git_dirty": true,
+  "argv": [
+    "/group-volume/a.mulchandan/Research/ICML2027/cuekeep-code/scripts/run.py",
+    "experiments/E011-counterfactual-chart-pairs/config.gate.yaml",
+    "condition=fastv-matched",
+    "conditions.fastv-matched.keep_ratio_from_run=runs/E011-counterfactual-chart-pairs/20261127-194228-dstp",
+    "--tag",
+    "fastv-matched"
+  ],
+  "started": "2026-11-27T20:15:48",
+  "status": "ok",
+  "ended": "2026-11-27T20:27:46",
+  "seconds": 717.4
+}

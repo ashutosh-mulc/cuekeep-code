@@ -29,32 +29,33 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
   - FastV − blank = +15 points, exactly on the threshold.
   - FastV costs 15 points and DSTP 10.
   - Truncation is flagged: 12 of FastV's 18 lost items hit the token cap.
+- ✗ **G12 (E011), 2026-11-27; recorded 2026-12-08:** `no_gap`. On synthetic chart pairs the full model is
+  right on all 200 images after about 120 tokens of thinking, so pruning has nothing to hide: pair drop
+  ≤ 2 points, collapse rise ≤ 1. FastV at DSTP's budget matches DSTP. Two repeats on 2026-12-07 agree.
 
 ## Next plan, in order
 
-### A. Server: G12, then G13 ☐ (about 7 h; [SERVER_CHECKLIST.md](../SERVER_CHECKLIST.md))
-- **G12 (E011), chart pairs.** When accuracy looks fine, does pruning still miss an edit that flips the
-  answer? Conditions: full, FastV 33 %, DSTP, and FastV at DSTP's budget.
-- **G13 (E012), only if G12 passes.** If the key evidence is hidden from 0, 25, 50 or 75 % of the trace
-  on, does the answer change? It also logs DSTP's detection score, the attention on the key region and
-  the entropy at every step.
+### A. Decide the framing after G12's `no_gap` ☐ (human; blocks all new GPU work)
+- G12's pre-registered action: revisit the problem framing before more GPU time. G13 (E012) stays held:
+  on ~120-token traces, masking from 25–75 % of the trace cannot say much about *when* evidence is needed.
+- **Recommended:** move the timing question to MathVerse Vision Dominant, where G11 showed long traces
+  (median about 3,000 tokens) and a 30-point image dependence. Hide the whole image from 0, 25, 50 or 75 %
+  of the trace on. No region annotations needed; much of E012's masking code applies; cost about G11's
+  (6–7 h). Pre-register as a new experiment, dry-run it here, then one `./ck run` on the server.
+- **Alternatives:** harder chart pairs (no value labels, closer margins) and a new G12; or go straight to
+  C and D below.
+- The options with their trade-offs are in [results.md](results.md#open-decisions-human).
 
-### B. Laptop: record G12 and G13 ☐ (as soon as the report arrives)
-- Decode the report, then record the gates in the ledger, `results.md`, the READMEs, provenance and the notebook.
-- **Decision points (human):**
-  - G12 `no_gap`: pruning does not hide failures on chart pairs. Revisit the framing before spending more GPU time.
-  - G13 `mapping_or_task_wrong`: draw the key-region mapping on 3 items, fix it, and rerun G13.
-  - G13 `front_loaded`: the model takes in the evidence early and carries it in the text. Detection at
-    decoding time then has less to do, and the paper leans on question 1.
-  - G13 `spread`: the evidence is needed throughout the trace. That supports decode-time detection, and
-    with it question 2.
+### B. Laptop: pre-register and test the chosen experiment ☐ (after A)
+- New experiment folder, pre-registration, `./ck dryrun` on the tiny model, then one step in
+  [SERVER_CHECKLIST.md](../SERVER_CHECKLIST.md).
 
-### C. DSTP's detector (proposed E013) ☐ (pre-register after B; mostly analysis of logs that already exist)
-- **C1, budget.** Does DSTP beat FastV at the same budget? This is G12's `fastv-matched`; it needs no new
-  runs.
-- **C2, reaction to evidence removal.** In G13's step logs, does DSTP's score cross its threshold soon
-  after the key region is hidden, more often than after a random region is hidden? This compares hits with
-  false alarms.
+### C. DSTP's detector (proposed E013) ☐ (pre-register after A)
+- **C1, budget.** Does DSTP beat FastV at the same budget? On chart pairs, no: G12's `fastv-matched`
+  matches DSTP. On MathVerse it is untested (G11 had no budget-matched condition).
+- **C2, reaction to evidence removal.** In the step logs of an evidence-removal run (G13, or the timing
+  experiment chosen in A), does DSTP's score cross its threshold soon after the evidence is hidden, more
+  often than after a random region is hidden? This compares hits with false alarms. No such logs exist yet.
   - It needs a small script that summarises the `.gz` step logs on the server, because the logs are too big
     to send back.
 - **C3, selectivity.** How often does the trigger fire on traces where nothing was removed?
@@ -83,8 +84,8 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
 - Main tiers only for the gates that pass in C and D, on the test split.
 - Then the ARS pipeline (`paper/`), with provenance from `scripts/export_provenance.py`.
 
-**What can happen now, while the server runs A:** draft the pre-registrations for C and D on the laptop.
-Hold the building of D's probe until B has set the direction.
+**What can happen now:** the server has nothing to run. Once A is decided, draft that pre-registration
+first; C and D can be drafted alongside.
 
 ---
 
