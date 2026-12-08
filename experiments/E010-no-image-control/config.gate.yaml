@@ -1,8 +1,7 @@
 # Gate G11 (the plan's gate 1): does MathVerse need the image for this model? Dev split, 100 problems.
-# One condition and one version arm per run; launched JOBS at a time by scripts/run_conditions.py:
-#   GPUS=0 SCRIPT=scripts/run_conditions.py bash scripts/launch.sh experiments/E010-no-image-control/config.gate.yaml \
-#       --jobs 4 --tag-prefix vd- --set dataset.version=vision_dominant
-# Verdict: python scripts/analyze_gates.py experiments/E010-no-image-control/config.gate.yaml
+# One condition and one version arm per run. Ran 2026-11-27 with the old launcher (timestamped folders; see the
+# README). With ./ck it would be: ./ck run E010 --gpus 0 --jobs 4 --prefix vd- --set dataset.version=vision_dominant
+# Verdict from the old folders: ./ck analyze E010 --runs <the eight run folders> --no-write
 extends:
   - configs/base.yaml
   - configs/model/qwen3_vl_4b_thinking.yaml
@@ -26,7 +25,7 @@ dataset:
   limit: 100
   ids_file: null              # a file of problem_index values overrides the selection (e.g. the earlier run's 100)
 
-condition: full               # set per run by run_conditions.py
+condition: full               # set per run by ./ck
 conditions:
   full:       {kind: full}
   fastv33:    {kind: fastv, keep_ratio: 0.333, k_layer: 2}

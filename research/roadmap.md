@@ -1,6 +1,6 @@
 # Roadmap
 
-_Last updated: 2026-12-07 · Target: ICML 2027 submission (late Jan 2027; confirm the exact date when the call is out)_
+_Last updated: 2026-12-08 · Target: ICML 2027 submission (late Jan 2027; confirm the exact date when the call is out)_
 
 **Direction (2026-12-03, [decisions/0009](decisions/0009-drop-paging-focus-attention-and-dstp.md)):**
 paging and inference optimisation are dropped. The paper asks two questions:
@@ -17,8 +17,10 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
 
 ## Done
 
-- ☑ **Repo, harness and environment.** One `uv sync` gives the server's environment; 113 tests pass,
+- ☑ **Repo, harness and environment.** One `uv sync` gives the server's environment; 121 tests pass,
   including fake-CUDA tests for the GPU-only code paths.
+- ☑ **Server tooling, 2026-12-08** ([decisions/0010](decisions/0010-ck-resumable-named-runs.md)): one command,
+  `./ck`, with run folders that resume after a failure instead of starting over ([RUNNING.md](../RUNNING.md)).
 - ☑ **G0, G1 (E000), 2026-11-15:** the premise holds. Image KV is 86 % of all KV at the end of a ScreenSpot-Pro trace.
 - ~ **G3 (E003), 2026-11-16:** attention shifts during decoding, but only by 5–8 points of attention mass
   (the bar is 10). The six runs disagree. Not decided.

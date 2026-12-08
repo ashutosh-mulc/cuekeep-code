@@ -1,7 +1,10 @@
 #!/usr/bin/env python
-"""Run an experiment: resolve its config, open a run directory, and call the experiment's `main(cfg, run)`.
+"""Run a single-run experiment: resolve its config, open a new timestamped run directory, call `main(cfg, run)`.
 
     python scripts/run.py experiments/E001-pooled-attention-fidelity/config.synthetic.yaml [key=value ...] [--tag name]
+
+Experiments with conditions (E010-E012) run through `./ck run` instead, which reuses and resumes fixed run
+folders (runs/<E###>/<condition>/). This script is for the older single-run experiments (E000-E005).
 
 The experiment ID is the config's parent folder name. The runner is `run.py` next to the config,
 unless the config sets `runner:`. An experiment may have one config per tier (`config.gate.yaml`,
@@ -12,46 +15,15 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
-import random
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from cuekeep.tracking import REPO_ROOT, Run, load_config  # noqa: E402
+from cuekeep.tracking import Run, load_config  # noqa: E402
+from cuekeep.tracking.config import display_path  # noqa: E402
 from cuekeep.tracking.gates import check_gates, load_gates  # noqa: E402
-
-
-def seed_everything(seed: int) -> None:
-    random.seed(seed)
-    try:
-        import numpy as np
-        np.random.seed(seed)
-    except ImportError:
-        pass
-    try:
-        import torch
-        torch.manual_seed(seed)
-        if torch.cuda.is_available():
-            torch.cuda.manual_seed_all(seed)
-    except ImportError:
-        pass
-
-
-def resolve_device(cfg: dict) -> str:
-    want = cfg.get("device", "cuda")
-    try:
-        import torch
-        has_cuda = torch.cuda.is_available()
-    except ImportError:
-        has_cuda = False
-    if want.startswith("cuda") and not has_cuda:
-        if cfg.get("allow_cpu"):
-            print("[run] CUDA not available; this experiment allows CPU, continuing on cpu.")
-            return "cpu"
-        sys.exit("[run] CUDA not available. Run this on the GPU server (see scripts/setup_server.sh), "
-                 "or set allow_cpu: true for CPU-only experiments.")
-    return want
+from cuekeep.tracking.run import resolve_device, seed_everything  # noqa: E402
 
 
 def main() -> None:
@@ -88,7 +60,7 @@ def main() -> None:
     spec.loader.exec_module(mod)
 
     with Run(exp_id, cfg, tag=args.tag or cfg.get("tier")) as run:
-        print(f"[run] {exp_id} → {run.dir.relative_to(REPO_ROOT)}")
+        print(f"[run] {exp_id} → {display_path(run.dir)}")
         summary = mod.main(cfg, run) or {}
         run.finish(summary)
         print(f"[run] done: {summary}")

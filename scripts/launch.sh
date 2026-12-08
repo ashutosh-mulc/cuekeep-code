@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Launch an experiment detached on the GPU server, pinned to chosen GPUs, with logs captured.
+# Launch a single-run experiment (scripts/run.py) or a dump detached on the GPU server, with logs captured.
+# Experiments with conditions (E010-E012) use ./ck run instead (resumable; see RUNNING.md).
 #   GPUS=0 bash scripts/launch.sh experiments/E000-env-smoke/config.gate.yaml [key=value ...] [--tag t]
 #   GPUS=0 SCRIPT=scripts/dump_visual_kv.py bash scripts/launch.sh configs/dump/gate.yaml
 # For a SLURM cluster use scripts/slurm_template.sbatch instead.

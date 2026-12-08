@@ -1,12 +1,14 @@
-"""Gate verdicts for G11–G13, computed from the condition runs (scripts/analyze_gates.py).
+"""Gate verdicts for G11–G13, computed from the condition runs (`./ck analyze`).
 
-Each gate reads the latest finished run of every condition it needs (or the runs given explicitly), pairs
+Each gate reads the finished run of every condition it needs (runs/<E###>/<condition>/, or the runs given
+explicitly), pairs
 rows by item id, and returns (markdown, summary). The summary holds `gate/*` values that decide the gate,
 with the thresholds taken from the experiment's config (`gate:` block), as pre-registered in its README.
 """
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from statistics import median
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
@@ -43,6 +45,32 @@ def run_key(run_dir: Path, model_id: Optional[str] = None) -> Optional[str]:
     name = rcj["condition"]["name"]
     first = next((json.loads(l) for l in res.read_text().splitlines() if l.strip()), {})
     return f"{first['arm']}/{name}" if first.get("arm") else name
+
+
+_STAMPED = re.compile(r"^\d{8}-\d{6}")
+
+
+def is_named_run(d: Path) -> bool:
+    """A condition folder made by `./ck run` (runs/<E###>/<condition>/): not timestamped (older runs), not
+    `analysis`, not `_launch` or other `_` folders, not a folder moved aside by --fresh (`<name>.old-<time>`)."""
+    n = Path(d).name
+    return (Path(d).is_dir() and not _STAMPED.match(n) and not n.startswith(("_", ".")) and n != "analysis"
+            and ".old-" not in n)
+
+
+def find_named_runs(exp_runs: Path) -> Tuple[Dict[str, Path], List[Path]]:
+    """(finished runs by key, unfinished run folders) among the named condition folders of an experiment."""
+    found: Dict[str, Path] = {}
+    unfinished: List[Path] = []
+    if not Path(exp_runs).exists():
+        return found, unfinished
+    for d in sorted(p for p in Path(exp_runs).iterdir() if is_named_run(p)):
+        k = run_key(d)
+        if k is None:
+            unfinished.append(d)
+        else:
+            found[k] = d
+    return found, unfinished
 
 
 def find_runs(exp_runs: Path, explicit: Optional[Iterable[str]] = None,

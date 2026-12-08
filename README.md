@@ -34,7 +34,8 @@ ViMoD, VisionPulse, SparseVILA and ShadowKV is set out in [research/related_work
 | [configs/](configs/) | Composable YAML configs (`model/`, `method/`, `eval/`); every experiment config extends `configs/base.yaml` |
 | [src/cuekeep/](src/cuekeep/) | The library: `cache/` (the paged cache and pooling math), `analysis/` (dump format, attention-shift metrics), `models/`, `data/`, `baselines/`, `eval/`, `tracking/` (runs, configs, gates) |
 | [paper/](paper/) | ARS `academic-pipeline` workspace: one folder per stage (research → draft → integrity → review → revision → final), the Material Passport, figures |
-| [scripts/](scripts/) | `new_experiment.py`, `run.py`, `gate.py`, `launch.sh` / `slurm_template.sbatch`, `setup_server.sh`, `env_check.py`, `export_provenance.py`, `build_corpus.sh`; for G11–G13: `run_conditions.py` (conditions in parallel), `make_pairs.py`, `analyze_gates.py` |
+| [ck](ck) | **The command for running experiments** (`./ck check / run / status / log / stop / report`); see [RUNNING.md](RUNNING.md) |
+| [scripts/](scripts/) | `new_experiment.py`, `run.py` (single-run experiments), `gate.py`, `launch.sh` / `slurm_template.sbatch`, `setup_server.sh`, `env_check.py`, `export_provenance.py`, `build_corpus.sh`, `make_pairs.py` (G12), `analyze_gates.py` (= `./ck analyze`) |
 | [tests/](tests/) | Unit tests; the pooling-math tests run on CPU |
 | [third_party/](third_party/) | External codebases we borrow from: provenance, licenses, pinned commits |
 | [legacy/](legacy/) | Code from the earlier pruning direction, kept for reference and outside the gated pipeline: [vlm2_gate0/](legacy/vlm2_gate0/) (unpruned Qwen2.5-VL baselines on VLM²-Bench, and that direction's notes) |
@@ -43,12 +44,13 @@ ViMoD, VisionPulse, SparseVILA and ShadowKV is set out in [research/related_work
 ## Workflow
 
 On the GPU server (NVIDIA, CUDA). The full ordered task list for the server agent is
-[SERVER_CHECKLIST.md](SERVER_CHECKLIST.md).
+[SERVER_CHECKLIST.md](SERVER_CHECKLIST.md); how `./ck` works: [RUNNING.md](RUNNING.md).
 
 ```bash
 uv sync                                     # .venv from uv.lock: CUDA torch (cu132), transformers 5.23, everything else
-python scripts/env_check.py --model         # GPUs, versions, H2D bandwidth, model shapes → paste into the notebook
-GPUS=0 bash scripts/launch.sh experiments/E000-env-smoke/config.gate.yaml     # detached, logged
+./ck check                                  # tests + a dry run of the active experiments on a tiny model
+./ck run E011 --gpus 0                      # background; run it again to resume; ./ck status to watch
+./ck report E011 E012                       # one file to paste back to the laptop
 ```
 
 Anywhere:

@@ -8,8 +8,8 @@ ICML 2027. Start with `research/overview.md` and `research/method.md`.
 The server **cannot push to git**: it gets the code by `git pull` and may change files locally, but those
 changes never reach the repo. So nothing may refuse to run because the server's checkout differs from
 the repo (no clean-tree or `--locked` checks); runs only record `git_dirty`. Follow
-[SERVER_CHECKLIST.md](SERVER_CHECKLIST.md), and report by encoding the `runs/` folders (`encode_dir.sh`),
-including what was changed locally. Gate decisions, experiment records and the notebook are written on
+[SERVER_CHECKLIST.md](SERVER_CHECKLIST.md): everything runs through `./ck` ([RUNNING.md](RUNNING.md)), and
+`./ck report` writes the one file to paste back, including what was changed locally. Gate decisions, experiment records and the notebook are written on
 the laptop from the decoded runs.
 
 ## On the laptop (preparing work for the server)
@@ -41,8 +41,11 @@ the laptop from the decoded runs.
 - New experiment: `python scripts/new_experiment.py "title"`, then fill in the **pre-registration
   before running**. Never edit a pre-registration after results exist. Add to Results/Conclusion
   instead.
-- Every run goes through `scripts/run.py` (or `scripts/launch.sh` on the server), which writes
-  `runs/<E###>/<ts>/`. Do not report numbers that lack a run directory.
+- Every run goes through `./ck run` (experiments with conditions, E010 on; fixed, resumable folders
+  `runs/<E###>/<condition>/`) or `scripts/run.py` (older single-run experiments; `runs/<E###>/<ts>/`). Do not
+  report numbers that lack a run directory.
+- Keep the server path simple: one `./ck` command per step, a rerun resumes instead of starting over, and
+  every failure says what to do next. New model-facing code must pass `./ck dryrun` (tiny model, CPU) here.
 - When a run lands: update the experiment README's Runs table, `provenance.yaml`
   (`executed`, `result_file`, `negative_results`), the index status in `experiments/README.md`,
   and today's `research/notebook/YYYY-MM-DD.md`.

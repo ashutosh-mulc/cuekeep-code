@@ -9,23 +9,18 @@ from __future__ import annotations
 import gzip
 import json
 import math
-from pathlib import Path
 
-from cuekeep.conditions.runner import resolve_condition, run_condition
+from cuekeep.conditions.runner import require_finished, resolve_condition, run_condition
 from cuekeep.data.chart_pairs import load_pairs, pair_items
 from cuekeep.eval.scoring import score_item
-from cuekeep.tracking import REPO_ROOT
-
-
-def _abs(p: str) -> Path:
-    q = Path(p)
-    return q if q.is_absolute() else REPO_ROOT / q
+from cuekeep.tracking import resolve_path as _abs
 
 
 def select_items(cfg: dict) -> tuple:
     if not cfg.get("source_run"):
-        raise ValueError("set source_run=<G12 full run dir> (runs/E011-counterfactual-chart-pairs/<ts>-full)")
+        raise ValueError("set source_run=<G12 full run dir> (runs/E011-counterfactual-chart-pairs/full)")
     src = _abs(cfg["source_run"])
+    require_finished(src, "G13 takes its items, reference answers and trace lengths from G12's full run")
     rc = json.loads((src / "run_config.json").read_text())
     if rc["condition"]["kind"] != "full":
         raise ValueError(f"source_run must be a full-condition run, got {rc['condition']['name']}")

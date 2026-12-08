@@ -1,5 +1,5 @@
 """E011 (gate G12): counterfactual chart pairs under pruning. One condition per run; both images of every
-pair run under that condition. The verdict across conditions comes from scripts/analyze_gates.py."""
+pair run under that condition. The verdict across conditions comes from `./ck analyze E011`."""
 from __future__ import annotations
 
 import json
@@ -8,12 +8,11 @@ from pathlib import Path
 from cuekeep.conditions.runner import run_condition
 from cuekeep.data.chart_pairs import load_pairs, pair_items
 from cuekeep.eval.scoring import score_item
-from cuekeep.tracking import REPO_ROOT
+from cuekeep.tracking import resolve_path
 
 
 def pairs_path(cfg: dict) -> Path:
-    p = Path(cfg["pairs_dir"])
-    return p if p.is_absolute() else REPO_ROOT / p
+    return resolve_path(cfg["pairs_dir"])
 
 
 def main(cfg: dict, run) -> dict:

@@ -1,8 +1,7 @@
 # Gate G13 (the plan's gate 3): if the key evidence disappears partway through reasoning, does the answer change?
-# Needs G12 passed and G12's finished `full` run:
-#   GPUS=0 SCRIPT=scripts/run_conditions.py bash scripts/launch.sh experiments/E012-evidence-mask-timing/config.gate.yaml \
-#       --jobs 4 --set source_run=runs/E011-counterfactual-chart-pairs/<ts>-full
-# Verdict: python scripts/analyze_gates.py experiments/E012-evidence-mask-timing/config.gate.yaml
+# Needs G12 passed and G12's finished `full` run (source_run below). Then: ./ck run E012 --gpus 0
+#   On the server the ledger still says G12 pending; ./ck accepts G12 when runs/E011-.../analysis computed
+#   gate/pass true, and records that in every run's config. The gate analysis runs at the end.
 extends:
   - configs/base.yaml
   - configs/model/qwen3_vl_4b_thinking.yaml
@@ -14,7 +13,7 @@ model:
   decoding: greedy
   max_new_tokens: 8192
 
-source_run: null                       # G12's full run directory (gives the items, reference answers and trace lengths)
+source_run: runs/E011-counterfactual-chart-pairs/full   # G12's full run (gives the items, reference answers and trace lengths)
 pairs_dir: data/chart_pairs/synthetic-v1   # must be the pairs that source_run used (checked)
 n_items: 30                            # the first 30 pairs (pair order) that full answers right on both images
 require_correct_both: true
@@ -34,6 +33,11 @@ conditions:
   rand-f50: {kind: region_mask, region: random, from_frac: 0.5}
   rand-f75: {kind: region_mask, region: random, from_frac: 0.75}
 run_conditions: [full, key-f0, key-f25, key-f50, key-f75, rand-f0, rand-f25, rand-f50, rand-f75]
+jobs: 4                                # conditions at a time on one GPU (about 10 GB each)
+
+dryrun:                                # ./ck dryrun E012: runs E011's dry run first, for its `full` run
+  needs: [E011]
+  set: ["pairs_dir={tmp}/pairs", "n_items=2", "require_correct_both=false"]
 
 gate:
   id: G13

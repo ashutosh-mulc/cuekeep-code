@@ -18,8 +18,8 @@ Each experiment is a folder `E###-slug/`, created with `python scripts/new_exper
 
 ```bash
 python scripts/run.py experiments/E003-attention-shift/config.gate.yaml dump_path=<dir>   # refuses if a required gate has not passed
-GPUS=0 SCRIPT=scripts/run_conditions.py bash scripts/launch.sh experiments/E011-counterfactual-chart-pairs/config.gate.yaml --jobs 3   # one run per condition
-python scripts/analyze_gates.py experiments/E011-counterfactual-chart-pairs/config.gate.yaml   # G11-G13 verdicts across condition runs
+./ck run E011 --gpus 0        # conditions in runs/E011-.../<condition>/, resumable; the gate analysis at the end (RUNNING.md)
+./ck analyze E011             # G11-G13 verdicts across the finished condition runs
 python scripts/gate.py set G3 passed --evidence runs/E003-attention-shift/<ts>-gate --note "gap 0.14 on ScreenSpot-Pro"
 ```
 
