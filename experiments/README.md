@@ -40,6 +40,6 @@ All results so far, with the numbers and caveats, are collected in [research/res
 | [E005](E005-paging-overhead-microbench/) | Paging overhead microbenchmark | G5 | — (gate only) | ✗ round 0; round 1 dropped (decisions/0009) | Overhead 0.60× of a decode step (limit 0.15): per-layer host syncs; lookahead hides the copy | 2026-11-12 |
 | [E006](E006-accuracy-memory-tradeoff/) | Accuracy vs visual-KV memory | G7 (pilot) | G3, G4, G6, G7 | — dropped (decisions/0009) | — | 2026-11-12 |
 | [E010](E010-no-image-control/) | No-image control on MathVerse (plan gate 1) | G11 | — (gate only) | ✓ G11 passed (on the threshold; truncation flagged) | Vision Dominant: full 50, FastV 35, DSTP 40, blank 20; FastV − blank +15 [5, 25] | 2026-11-26 |
-| [E011](E011-counterfactual-chart-pairs/) | Counterfactual chart pairs under pruning (plan gate 2) | G12 | — (gate only) | ☐ ready to run (next on the server) | — | 2026-11-26 |
-| [E012](E012-evidence-mask-timing/) | Evidence-mask timing (plan gate 3) | G13 | — (gate only) | ☐ ready; held by G12 | — | 2026-11-26 |
+| [E011](E011-counterfactual-chart-pairs/) | Counterfactual chart pairs under pruning (plan gate 2) | G12 | — (gate only) | ✗ G12 failed (`no_gap`; full at ceiling), 2026-12-08 | — | 2026-11-26 |
+| [E012](E012-evidence-mask-timing/) | Evidence-mask timing (plan gate 3) | G13 | — (gate only) | ☐ held: G12 failed, waits on the human's framing decision | — | 2026-11-26 |
 <!-- index:end -->

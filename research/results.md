@@ -1,6 +1,6 @@
 # Results so far
 
-_Last updated: 2026-12-03, from the server runs decoded up to that date._
+_Last updated: 2026-12-08, from the server runs decoded up to that date._
 
 This is the one place to read what has run and what it showed. It aims to answer without re-decoding or
 re-analysing anything.
@@ -19,8 +19,8 @@ re-analysing anything.
 | [E003](../experiments/E003-attention-shift/) | G3 | Do the image regions the model attends to change during a trace? | ~ **Need more info**: marginal, and the runs disagree | Not decided; paging dropped ([0009](decisions/0009-drop-paging-focus-attention-and-dstp.md)) |
 | [E005](../experiments/E005-paging-overhead-microbench/) | G5 | Is paging's bookkeeping cheap next to a decode step? | ✗ **Fail** (round 0) | Round 1 not run; paging dropped |
 | [E010](../experiments/E010-no-image-control/) | G11 | Does MathVerse need the image, or does the model answer from priors? | ✓ **Pass, exactly on the threshold**; truncation flagged | Recorded 2026-12-03 |
-| [E011](../experiments/E011-counterfactual-chart-pairs/) | G12 | When accuracy looks fine, does pruning still lose the specific evidence? | — | **Next on the server** |
-| [E012](../experiments/E012-evidence-mask-timing/) | G13 | When in the trace does the answer depend on the key region? | — | After G12 (held by it) |
+| [E011](../experiments/E011-counterfactual-chart-pairs/) | G12 | When accuracy looks fine, does pruning still lose the specific evidence? | ✗ **Fail** (`no_gap`): the full model is at ceiling with ~120-token traces | Recorded 2026-12-08 |
+| [E012](../experiments/E012-evidence-mask-timing/) | G13 | When in the trace does the answer depend on the key region? | — | Held: G12 failed; waits on the framing decision (human) |
 | E001, E002, E004, E006 | G2, G6, G4, G7 | Paging fidelity, full-model reference, paging pilot | — | Dropped (0009); never run on real data |
 | E007 | G8, G9 | Attention vs causal reliance per decode step | — | Not built; candidate after G13 |
 
@@ -222,6 +222,36 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
 - **DSTP's gain over FastV.** The +5 points on vd and +7 on vo are not yet separated from its extra
   budget (about 3–6 % more visible image tokens). G12's `fastv-matched` condition tests exactly that.
 
+## E011: counterfactual chart pairs under pruning (G12) ✗
+
+- **Used to:** test the problem statement. When pruned accuracy looks fine, does the pruned model still miss
+  an edit that flips the answer?
+- **Hypothesis:** single-image accuracy stays close to full while pair accuracy falls, or the model gives the
+  same answer to both images of a pair more often (collapse).
+- **Setup:** 100 synthetic bar-chart pairs (200 images, 475 visual tokens each); greedy, 8,192-token cap.
+  Conditions: `full`, `fastv33`, `dstp`, and `fastv-matched` (FastV at DSTP's measured budget, keep 0.3732).
+- **Decision rule:** for each pruned condition, against full: c1 single drop ≤ 5; c2 pair drop ≥ 10;
+  c3 collapse rise ≥ 10. No condition with c2 or c3 → `no_gap`: revisit the framing (human).
+- **Runs:** `runs/E011-counterfactual-chart-pairs/20261127-194228-{full,fastv33,dstp}`,
+  `20261127-201548-fastv-matched`, analysis `20261127-202749-analysis`; commit `5b78308` with local
+  changes; 33 min wall-clock. Two unplanned repeats on 2026-12-07 give the same verdict (see the README).
+
+| Condition | Single-image acc % [CI] | Pair acc % [CI] | Collapse % | Hit cap % | Median tokens | Single drop | Pair drop | Collapse rise |
+|---|---|---|---|---|---|---|---|---|
+| full | 100.0 [98.1, 100.0] | 100.0 [96.3, 100.0] | 0.0 | 0.0 | 119 | | | |
+| fastv33 | 98.5 [95.7, 99.5] | 98.0 [93.0, 99.4] | 0.0 | 1.5 | 120 | +1.5 [0.0, 4.0] | +2.0 [0.0, 5.0] | +0.0 |
+| dstp | 99.5 [97.2, 99.9] | 99.0 [94.6, 99.8] | 1.0 | 0.0 | 120 | +0.5 [0.0, 1.5] | +1.0 [0.0, 3.0] | +1.0 [0.0, 3.0] |
+| fastv-matched | 100.0 [98.1, 100.0] | 100.0 [96.3, 100.0] | 0.0 | 0.0 | 122 | +0.0 | +0.0 | +0.0 |
+
+- **Verdict: fail; `no_gap`.** No pruned condition comes near c2 or c3. Recorded in the ledger on 2026-12-08.
+- **Why:** the full model is at ceiling. It answers every image right after about 120 tokens of thinking
+  (at most 173). There is no long reasoning for pruning to break.
+- **FastV's three errors are all runaway traces** that hit the 8,192 cap, as on MathVerse.
+- **DSTP vs budget-matched FastV:** FastV at DSTP's budget is as good (single −0.5 [−1.5, 0.0]), so DSTP's
+  edge over FastV 33 % is its extra budget (`gate/dstp_gain_is_budget`).
+- **Files:** `experiments/E011-counterfactual-chart-pairs/results/` (the analysis, its `gate/*` summary and
+  the four condition runs).
+
 ---
 
 ## What the results say about the current questions
@@ -236,15 +266,29 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
 3. **Is DSTP's detector robust?** Not yet tested properly.
    - From E010: it fires in nearly every trace, often near its maximum rate; its rate tracks where pruning
      hurts (AUROC 0.65–0.77); it does not predict its own failures.
-   - The proper tests come next: budget-matched FastV (G12), and the detection score under a known
-     evidence removal (G13's per-step logs).
+   - Budget-matched FastV (G12): on chart pairs, DSTP's edge is explained by its extra budget. On
+     MathVerse this is still untested.
+   - The detection score under a known evidence removal (G13's per-step logs) is held with G13.
+4. **Does pruning hide failures that accuracy misses?** Not on synthetic chart pairs (G12 `no_gap`): the
+   task is too easy, with ~120-token traces, so it could not show a gap there.
 
 ## Open decisions (human)
+
+- **G12 `no_gap`: the framing (decides the next GPU work).** The pre-registered action is to revisit the
+  framing before more GPU time. G13 on these charts would mask from 25–75 % of a ~120-token trace, which
+  cannot say much about *when* evidence is needed. The options:
+  - **Recommended:** move the timing question to MathVerse Vision Dominant, where G11 showed both long
+    traces (median about 3,000 tokens) and image dependence (gray image −30 points). Hide the whole image
+    from 0, 25, 50 or 75 % of the trace on. It needs no region annotations, and much of E012's masking code
+    applies. Cost is about G11's (6–7 h).
+  - Harder chart pairs (no value labels, closer margins) so that full drops to about 80 % and traces
+    lengthen, then a new G12. It needs new pairs and a laptop check first, and the traces may stay short.
+  - Accept the result for now and work on C (DSTP's detector) and D (per-step reliance) instead.
 
 - **Truncation.** G11's flag is raised. Rerunning the capped items with a higher cap would show how much of
   the pruning cost is truncation. Its cost and design are not set yet.
 - **DSTP comparability (Q17).** Compare our signal layer and head averaging with the earlier harness
-  before reading G12's DSTP rows.
+  before interpreting any DSTP result further (G12's verdict does not depend on it).
 - **Vision Dominant as the deciding arm (Q18).** Set by the agent in decisions/0008; the human has not
   confirmed it yet.
-- **After G13:** design the DSTP-detector analysis and G8/G9 (E007).
+- **After the framing decision:** design the DSTP-detector analysis and G8/G9 (E007).

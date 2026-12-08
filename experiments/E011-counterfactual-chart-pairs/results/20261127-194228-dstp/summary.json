@@ -1,0 +1,15 @@
+{
+  "condition": "dstp",
+  "kind": "dstp",
+  "keep_ratio": 0.333,
+  "n": 200,
+  "accuracy": 0.995,
+  "hit_cap_rate": 0.0,
+  "think_closed_rate": 1.0,
+  "mean_output_tokens": 122.605,
+  "mean_visible_visual_frac": 0.3732046,
+  "wall_clock_hours": 0.2196128092871772,
+  "n_pairs": 100,
+  "pairs_sha256": "e4d79f6e6ab54cff64b643692622516fa8bbbee0d23a32bbb35078e2d4378ec0",
+  "pairs_match_laptop": true
+}

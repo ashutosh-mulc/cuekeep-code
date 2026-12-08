@@ -147,7 +147,18 @@ gates:
     experiment: E011-counterfactual-chart-pairs
     unlocks:
     - G13
-    status: pending
+    status: failed
+    evidence: runs/E011-counterfactual-chart-pairs/20261127-202749-analysis
+    note: 'Computed gate/pass false, verdict no_gap: no pruned condition has c2 (pair drop >= 10) or c3
+      (collapse rise >= 10). Paired drops vs full (single / pair / collapse rise, points): fastv33 +1.5
+      / +2.0 / 0.0; dstp +0.5 / +1.0 / +1.0; fastv-matched (keep 0.3732) 0 / 0 / 0. Full is at ceiling:
+      200/200 images right, 100/100 pairs, median trace 120 tokens (max 197), so pruning has almost nothing
+      to lose. gate/dstp_gain_is_budget true. Two later repeats of the same config (20261207-105647-*,
+      20261207-121534-* with 20261207-181029-fastv-matched) give the same verdict and agree on 198-200/200
+      answers per condition. Pairs digest matched the laptop. Curated copies in experiments/E011-counterfactual-chart-pairs/results/.
+      On fail (pre-registered): revisit the problem framing before more GPU time (human).'
+    decided_by: agent
+    decided: '2026-12-08'
   G13:
     title: When the trace depends on the key region (plan gate 3)
     experiment: E012-evidence-mask-timing
