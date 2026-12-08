@@ -84,12 +84,16 @@ cd <repo>                                        # /group-volume/a.mulchandan/Re
 git stash push -u -m "server-local-$(date +%F)"  # only if `git pull` complains about local changes; `git stash pop` brings them back
 git pull
 git log -1 --oneline                             # the commit named in the laptop's message
-uv sync                                          # the whole env: torch 2.15.0+cu132, transformers 5.23.0, matplotlib 3.10.7, ...
+uv sync                                          # the whole env: torch 2.11.0+cu130 (was 2.15.0+cu132), transformers 5.23.0, ...
 ./ck check                                       # tests, then a dry run of E010-E013 on the tiny model, on CUDA
 ```
 
+**New this round: torch 2.11.0 with CUDA 13.0** (was 2.15.0 with CUDA 13.2). `uv sync` swaps it in; the wheel
+brings its own CUDA 13.0 runtime, so the driver must support CUDA 13.0 (`nvidia-smi` shows "CUDA Version:
+13.0" or higher).
+
 `./ck check` prints:
-- the commit, the torch version, whether CUDA is there, and the GPU memory in use;
+- the commit, the torch version (expect `2.11.0+cu130`), whether CUDA is there, and the GPU memory in use;
 - then the tests (expect about 140 passed);
 - then `DRY RUN OK: E010, E011, E012, E013`, and `CHECK OK` at the end.
 

@@ -15,7 +15,7 @@ the laptop from the decoded runs.
 ## On the laptop (preparing work for the server)
 
 - Everything that goes to the server must be tested first. Use a local environment that matches the
-  server (Python 3.12, torch 2.15.0, transformers 5.23.0; CPU), and the tiny Qwen3-VL
+  server (Python 3.12, torch 2.11.0, transformers 5.23.0; CPU; the server has torch 2.11.0+cu130), and the tiny Qwen3-VL
   (`python -m cuekeep.testing.tiny_qwen3vl <dir>`) to run model-facing code end to end.
   `pytest -q` covers the math, loaders, the tiny-model integration tests (`-m integration`) and
   accelerator tests (`-m gpu`; MPS on a Mac, CUDA on the server).
