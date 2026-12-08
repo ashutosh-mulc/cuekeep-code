@@ -14,7 +14,9 @@ So a blank-image control on Vision Only removes the question itself, not just th
 Selection: problems, not rows. The 788 problem indices (sorted numerically) go through the repo's dev/test
 split (`split_indices`); the first `limit` dev problems are used, and each arm takes the row of its version
 for the same problems, so arms are paired. `ids_file` (one problem_index per line) overrides the selection,
-e.g. to reuse the problem list of an earlier run.
+e.g. to reuse the problem list of an earlier run. `from_disk` loads a copy saved with
+`datasets.Dataset.save_to_disk` instead of the Hub (the dry run's fake MathVerse,
+`cuekeep.testing.fake_mathverse`).
 """
 from __future__ import annotations
 
@@ -77,6 +79,9 @@ def normalize_mathverse(row: Dict[str, Any], version: str, prompt_field: str) ->
 def load_mathverse(cfg: Dict[str, Any], ds=None) -> List[Dict[str, Any]]:
     """Rows of one version for the selected problems. `ds` may be passed in (tests)."""
     version = version_name(cfg.get("version", "vision_dominant"))
+    if ds is None and cfg.get("from_disk"):
+        from datasets import load_from_disk
+        ds = load_from_disk(str(cfg["from_disk"]))
     if ds is None:
         from datasets import load_dataset
         ds = load_dataset(cfg.get("hf_id", "AI4Math/MathVerse"), cfg.get("hf_config", "testmini"),

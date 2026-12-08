@@ -35,27 +35,28 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
 
 ## Next plan, in order
 
-### A. Decide the framing after G12's `no_gap` ☐ (human; blocks all new GPU work)
-- G12's pre-registered action: revisit the problem framing before more GPU time. G13 (E012) stays held:
-  on ~120-token traces, masking from 25–75 % of the trace cannot say much about *when* evidence is needed.
-- **Recommended:** move the timing question to MathVerse Vision Dominant, where G11 showed long traces
-  (median about 3,000 tokens) and a 30-point image dependence. Hide the whole image from 0, 25, 50 or 75 %
-  of the trace on. No region annotations needed; much of E012's masking code applies; cost about G11's
-  (6–7 h). Pre-register as a new experiment, dry-run it here, then one `./ck run` on the server.
-- **Alternatives:** harder chart pairs (no value labels, closer margins) and a new G12; or go straight to
-  C and D below.
-- The options with their trade-offs are in [results.md](results.md#open-decisions-human).
+### A. Framing after G12's `no_gap` ☑ (decided by the human, 2026-12-08; [decisions/0011](decisions/0011-after-g12-timing-on-mathverse.md))
+- The timing question moves to MathVerse Vision Dominant as a new gate, G14 (E013). Harder chart pairs are
+  dropped. The DSTP-detector and per-step analyses (C, D) will use E013's logs. Q18 is confirmed: Vision
+  Dominant decides.
 
-### B. Laptop: pre-register and test the chosen experiment ☐ (after A)
-- New experiment folder, pre-registration, `./ck dryrun` on the tiny model, then one step in
-  [SERVER_CHECKLIST.md](../SERVER_CHECKLIST.md).
+### B. Server: G14 (E013), MathVerse image cutoff ☐ (about 7–9 h; [SERVER_CHECKLIST.md](../SERVER_CHECKLIST.md))
+- **Problems:** the 83 that G11's full run finished.
+- **Conditions,** all in one `./ck run E013`:
+  - a full rerun with per-step logs;
+  - the whole image hidden from 0, 25, 50 or 75 % of G11's trace on;
+  - a FastV rerun with saved traces;
+  - Vision Only from 0.
+- **Verdict:** front-loaded, spread or intermediate.
+- **Loop check** on every capped trace here and in G11 (Q20).
+- Pre-registered in [E013's README](../experiments/E013-mathverse-image-cutoff-timing/README.md); the dry run
+  passes on the tiny model.
 
-### C. DSTP's detector (proposed E013) ☐ (pre-register after A)
+### C. DSTP's detector (proposed E014) ☐ (pre-register after B, from E013's step logs)
 - **C1, budget.** Does DSTP beat FastV at the same budget? On chart pairs, no: G12's `fastv-matched`
   matches DSTP. On MathVerse it is untested (G11 had no budget-matched condition).
-- **C2, reaction to evidence removal.** In the step logs of an evidence-removal run (G13, or the timing
-  experiment chosen in A), does DSTP's score cross its threshold soon after the evidence is hidden, more
-  often than after a random region is hidden? This compares hits with false alarms. No such logs exist yet.
+- **C2, reaction to evidence removal.** In E013's step logs, does DSTP's score cross its threshold soon after
+  the image is hidden? It compares masked runs with the full rerun at the same steps: hits vs false alarms.
   - It needs a small script that summarises the `.gz` step logs on the server, because the logs are too big
     to send back.
 - **C3, selectivity.** How often does the trigger fire on traces where nothing was removed?
@@ -84,8 +85,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
 - Main tiers only for the gates that pass in C and D, on the test split.
 - Then the ARS pipeline (`paper/`), with provenance from `scripts/export_provenance.py`.
 
-**What can happen now:** the server has nothing to run. Once A is decided, draft that pre-registration
-first; C and D can be drafted alongside.
+**What can happen now:** the server runs B. On the laptop, draft the pre-registrations for C and D.
 
 ---
 

@@ -1,4 +1,4 @@
-"""Gate verdicts for G11–G13, computed from the condition runs (`./ck analyze`).
+"""Gate verdicts for G11–G14, computed from the condition runs (`./ck analyze`).
 
 Each gate reads the finished run of every condition it needs (runs/<E###>/<condition>/, or the runs given
 explicitly), pairs
@@ -140,7 +140,7 @@ def _cond_table(title: str, runs: Dict[str, Rows], order: Sequence[str], ref: st
 
 # ----------------------------------------------------------------------------- G11: no-image control
 
-def analyze_g11(runs: Dict[str, Rows], g: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
+def analyze_g11(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str, Dict[str, Any]]:
     conds = g["conditions"]                      # role -> condition name: full, fastv, dstp, blank
     arms = g.get("arms", [g["deciding_arm"]])
     md = ["## G11: does MathVerse need the image? (plan gate 1)", ""]
@@ -204,7 +204,7 @@ def pair_metrics(pr: Dict[str, Dict[str, Any]]) -> Dict[str, float]:
             "any_right": float(o["correct"] or e["correct"])}
 
 
-def analyze_g12(runs: Dict[str, Rows], g: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
+def analyze_g12(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str, Dict[str, Any]]:
     full_name = g["full"]
     pruned = [c for c in g["pruned"] if c in runs]
     md = ["## G12: does pruning lose the evidence when accuracy looks fine? (plan gate 2)", "",
@@ -295,7 +295,7 @@ def analyze_g12(runs: Dict[str, Rows], g: Dict[str, Any]) -> Tuple[str, Dict[str
 
 # ----------------------------------------------------------------------------- G13: evidence-mask timing
 
-def analyze_g13(runs: Dict[str, Rows], g: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
+def analyze_g13(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str, Dict[str, Any]]:
     md = ["## G13: when does the trace depend on the key region? (plan gate 3)", "",
           "Answer changed = extracted answer differs from the G12 full run on the same image.", "",
           "| condition | region | mask from | n | answer changed % [95% CI] | prefix intact % | hit cap % | mean tokens |",
@@ -352,4 +352,192 @@ def analyze_g13(runs: Dict[str, Rows], g: Dict[str, Any]) -> Tuple[str, Dict[str
     return "\n".join(md), out
 
 
-ANALYZERS = {"G11": analyze_g11, "G12": analyze_g12, "G13": analyze_g13}
+# ----------------------------------------------------------------------------- G14: image-cutoff timing
+
+def same_answer(a: Any, b: Any, rel_tol: float = 0.01) -> bool:
+    """Two extracted answers match: both numeric and within `rel_tol` relative (the MathVerse scorer's
+    tolerance), else equal as normalised strings (option letters). No answer matches only no answer."""
+    if a is None or b is None:
+        return a is None and b is None
+    try:
+        x, y = float(a), float(b)
+        return abs(x - y) <= rel_tol * max(1.0, abs(y))
+    except (TypeError, ValueError):
+        return _norm(a) == _norm(b)
+
+
+def repeated_ngram_share(tokens: Sequence[int], n: int = 8, window: int = 1000) -> float:
+    """Share of the n-grams starting in the last `window` tokens that repeat an n-gram seen earlier in that
+    window. A trace cycling with period p scores about 1 − p / window; varied text scores near 0."""
+    w = list(tokens[-window:])
+    seen, rep, total = set(), 0, 0
+    for i in range(len(w) - n + 1):
+        gram = tuple(w[i:i + n])
+        total += 1
+        if gram in seen:
+            rep += 1
+        else:
+            seen.add(gram)
+    return rep / total if total else float("nan")
+
+
+def loop_check(sources: Dict[str, Path], g: Dict[str, Any]) -> Tuple[List[str], Dict[str, Any], List[Dict[str, Any]]]:
+    """Repeated-n-gram share over the last `loop_window` tokens of every capped trace (and, for reference, of
+    finished traces at least that long), per run. Needs the runs' tokens.jsonl.gz; texts are optional."""
+    from ..tracking.records import read_jsonl_gz
+
+    n, win, cut = int(g.get("loop_ngram", 8)), int(g.get("loop_window", 1000)), float(g.get("loop_share_min", 0.5))
+    md = [f"### Loop check: capped traces (repeated {n}-grams in the last {win:,} tokens; loop if ≥ {cut:.0%})", "",
+          "| run | traces | hit cap | loops (share ≥ cut) | median share, capped | median share, finished ≥ window |",
+          "|---|---|---|---|---|---|"]
+    out: Dict[str, Any] = {}
+    details: List[Dict[str, Any]] = []
+    missing: List[str] = []
+    for label, d in sources.items():
+        tok_file = Path(d) / "tokens.jsonl.gz"
+        if not (Path(d) / "results.jsonl").exists() or not tok_file.exists():
+            missing.append(label)
+            md.append(f"| {label} | no saved token ids ({d}) | | | | |")
+            continue
+        rows = {r["id"]: r for r in load_rows(Path(d))}
+        toks = {t["id"]: t["tokens"] for t in read_jsonl_gz(tok_file)[0]}
+        texts = {}
+        if (Path(d) / "outputs.jsonl.gz").exists():
+            texts = {t["id"]: t["text"] for t in read_jsonl_gz(Path(d) / "outputs.jsonl.gz")[0]}
+        capped, finished = [], []
+        for i, r in rows.items():
+            if i not in toks:
+                continue
+            share = repeated_ngram_share(toks[i], n, win)
+            if r["hit_cap"]:
+                capped.append(share)
+                details.append({"run": label, "id": i, "share": round(share, 4), "loop": share >= cut,
+                                "output_tokens": r["output_tokens"], "correct": r.get("correct"),
+                                "tail": texts.get(i, "")[-300:]})
+            elif len(toks[i]) >= win:
+                finished.append(share)
+        k = sum(x >= cut for x in capped)
+        out[f"loops/{label}/n_capped"] = len(capped)
+        out[f"loops/{label}/n_loop"] = k
+        out[f"loops/{label}/median_share_capped"] = median(capped) if capped else None
+        out[f"loops/{label}/median_share_finished"] = median(finished) if finished else None
+        fmt = (lambda v: f"{v:.2f}" if v is not None else "—")
+        md.append(f"| {label} | {len(rows)} | {len(capped)} | {k} | {fmt(median(capped) if capped else None)} "
+                  f"| {fmt(median(finished) if finished else None)} (n = {len(finished)}) |")
+    out["loops/missing_token_ids"] = missing
+    if missing:
+        md += ["", f"No saved token ids for: {', '.join(missing)}; those runs are not in the loop check."]
+    md += ["", "Each capped trace, with the last 300 characters of its text: `analysis/loops.jsonl`.", ""]
+    return md, out, details
+
+
+def analyze_g14(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[str, Path]] = None,
+                **_: Any) -> Tuple[str, Dict[str, Any]]:
+    """G14 (E013): answer changed vs G11's full answer when the whole image is hidden from f of the trace on."""
+    tol = float(g.get("numeric_rel_tol", 0.01))
+    by_name = {k.split("/")[-1]: v for k, v in runs.items()}
+    md = ["## G14: when does the reasoning need the image? (MathVerse image cutoff)", "",
+          "Answer changed = the extracted answer differs from G11's full answer on the same problem (numeric "
+          f"within {tol:.0%}, else the same string); a trace that hits the cap counts as changed.", "",
+          "| condition | arm | mask from | n | changed % [95% CI] | changed, not capped | prefix intact % "
+          "| changed, prefix intact | accuracy % | hit cap % | mean / median tokens | mask reached % |",
+          "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    out: Dict[str, Any] = {}
+
+    def changed(r: Dict[str, Any]) -> bool:
+        return bool(r["hit_cap"]) or not same_answer(r["extracted_answer"], r.get("ref_answer"), tol)
+
+    def rate(rows: Rows) -> Tuple[int, int]:
+        return sum(changed(r) for r in rows), len(rows)
+
+    order = [g.get("full", "full"), *[c for _, c in sorted((float(f), c) for f, c in (g.get("by_frac") or {}).items())],
+             g.get("vo_f0", "vo-img-f0")]
+    order += sorted(c for c in by_name if c not in order)
+    for c in order:
+        rows = by_name.get(c)
+        if not rows:
+            continue
+        k, n = rate(rows)
+        st = cond_stats(rows)
+        unc = [r for r in rows if not r["hit_cap"]]
+        ku, nu = rate(unc)
+        masked = rows[0].get("kind") == "region_mask"
+        # prefix intact: the tokens before the mask step (for full: the whole trace) are G11's tokens
+        pm = [r for r in rows if r.get("prefix_match") is not None] if masked or c == g.get("full", "full") else []
+        intact = [r for r in pm if r["prefix_match"]]
+        ki, ni = rate(intact)
+        reached = (sum(r["output_tokens"] > r["mask_from_step"] for r in rows) / n) if masked else None
+        frac = f"{float(rows[0]['mask_from_frac']):g}" if masked else "—"
+        out[f"{c}/changed_rate"] = k / n
+        out[f"{c}/changed_rate_not_capped"] = ku / nu if nu else None
+        out[f"{c}/prefix_intact_rate"] = len(intact) / len(pm) if pm else None
+        out[f"{c}/changed_rate_prefix_intact"] = ki / ni if ni else None
+        out[f"{c}/hit_cap_rate"] = st["hit_cap"]
+        out[f"{c}/accuracy"] = st["acc"]
+        out[f"{c}/mean_output_tokens"] = st["mean_tokens"]
+        out[f"{c}/median_output_tokens"] = st["median_tokens"]
+        out[f"{c}/n"] = n
+        md.append(f"| {c} | {rows[0].get('arm', '')} | {frac} | {n} | {fmt_pct(k / n)} {fmt_ci(*wilson(k, n))} "
+                  f"| {fmt_pct(ku / nu) if nu else '—'} ({nu}) | {fmt_pct(len(intact) / len(pm)) if pm else '—'} "
+                  f"| {fmt_pct(ki / ni) if ni else '—'} ({ni}) | {fmt_pct(st['acc'])} | {fmt_pct(st['hit_cap'])} "
+                  f"| {st['mean_tokens']:.0f} / {st['median_tokens']:.0f} "
+                  f"| {fmt_pct(reached) if reached is not None else '—'} |")
+
+    full = by_name.get(g.get("full", "full"))
+    if full:
+        noise = rate(full)[0] / len(full)
+        out["gate/full_rerun_changed_rate"] = noise
+        out["gate/flag_noise"] = _r(noise) > g.get("noise_flag_above", 0.05)
+        md += ["", f"The full rerun changes {fmt_pct(noise)} % of G11's answers: that is run-to-run noise. "
+               + ("**Flag: above 5 %, so the 5 % threshold is within the noise (human).**"
+                  if out["gate/flag_noise"] else "Below 5 %.")]
+
+    by_frac = {float(f): c for f, c in (g.get("by_frac") or {}).items()}
+    late = float(g["late_frac"])
+    have = {f: by_name[c] for f, c in by_frac.items() if c in by_name}
+    md.append("")
+    if 0.0 not in have or late not in have:
+        out.update({"gate/verdict": "incomplete", "gate/pass": False})
+        md.append(f"**Verdict: incomplete** (needs the masks from 0 and from {late:g}).")
+    else:
+        f0 = _r(rate(have[0.0])[0] / len(have[0.0]))
+        fl = _r(rate(have[late])[0] / len(have[late]))
+        front = f0 > g["front_early_min"] and fl < g["front_late_max"]
+        spread = fl > g["spread_late_min"]
+        verdict = "front_loaded" if front else "spread" if spread else "intermediate"
+        needs_vo = f0 < g.get("vo_followup_below", 0.20)
+        out.update({"gate/changed_at_0": f0, f"gate/changed_at_{late:g}": fl, "gate/front_loaded": front,
+                    "gate/spread": spread, "gate/verdict": verdict, "gate/needs_vo_f0": needs_vo,
+                    "gate/pass": not needs_vo})
+        md += [f"Image hidden from 0: {fmt_pct(f0)} % of answers changed; from {late:g}: {fmt_pct(fl)} %.",
+               f"Rules (pre-registered): from 0 > {100 * g['front_early_min']:.0f} % and from {late:g} < "
+               f"{100 * g['front_late_max']:.0f} % → front-loaded; from {late:g} > {100 * g['spread_late_min']:.0f} % → "
+               f"spread; otherwise intermediate. **Verdict: {verdict}.**"]
+        vo = by_name.get(g.get("vo_f0", "vo-img-f0"))
+        if needs_vo:
+            md.append(f"From 0 changes fewer than {100 * g.get('vo_followup_below', 0.2):.0f} %: **read the Vision Only "
+                      "result before interpreting** (pre-registered)."
+                      + ("" if vo else " It has not run yet: `./ck run E013 --only vo-img-f0`."))
+        if vo:
+            kv = rate(vo)[0] / len(vo)
+            out["gate/vo_changed_at_0"] = kv
+            md.append(f"Vision Only, image hidden from 0: {fmt_pct(kv)} % changed (n = {len(vo)}).")
+    md.append("")
+
+    sources: Dict[str, Path] = {}
+    for k, d in sorted((dirs or {}).items()):
+        sources[f"E013 {k}"] = Path(d)
+    for d in g.get("loop_check_runs") or []:
+        from ..tracking import resolve_path
+        p = resolve_path(d)
+        key = run_key(p) if p.exists() else None
+        sources[f"G11 {key or Path(d).name}"] = p
+    if sources:
+        lmd, lout, details = loop_check(sources, g)
+        md += lmd
+        out.update(lout)
+        out["_files"] = {"loops.jsonl": "".join(json.dumps(x) + "\n" for x in details)}
+    return "\n".join(md), out
+
+
+ANALYZERS = {"G11": analyze_g11, "G12": analyze_g12, "G13": analyze_g13, "G14": analyze_g14}

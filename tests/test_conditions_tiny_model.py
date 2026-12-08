@@ -261,3 +261,50 @@ def test_e011_e012_dry_run_end_to_end(tiny_dir, tmp_path):
     s = json.loads((e12 / "analysis" / "summary.json").read_text())
     assert s["gate/verdict"] in ("mapping_or_task_wrong", "front_loaded", "spread", "intermediate")
     assert s["gate/full_rerun_identical_trace_rate"] == 1.0
+
+
+def test_e013_dry_run_end_to_end(tiny_dir, tmp_path):
+    """`./ck dryrun E013`: E010's four conditions on a fake MathVerse saved to disk, then E013's whole-image masks
+    from E010's full run (items, prompts, reference answers, lengths and token ids), the G14 analysis with the
+    loop check over both experiments' token ids, and a report that brings back the full texts only."""
+    pytest.importorskip("datasets")
+    import base64
+    import gzip
+    import io
+    import lzma
+    import tarfile
+
+    from cuekeep.tracking.records import read_jsonl
+    root = tmp_path / "dry"
+    env = {**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")}
+    r = subprocess.run([sys.executable, "-m", "cuekeep.cli", "dryrun", "E013", "--root", str(root)], cwd=REPO_ROOT,
+                       capture_output=True, text=True, timeout=900, env=env)
+    assert r.returncode == 0 and "DRY RUN OK: E013" in r.stdout, r.stdout[-4000:] + r.stderr[-4000:]
+    e10 = read_jsonl(root / "runs" / "E010-no-image-control" / "full" / "results.jsonl")[0]
+    e13 = root / "runs" / "E013-mathverse-image-cutoff-timing"
+    full = read_jsonl(e13 / "full" / "results.jsonl")[0]
+    assert [x["id"] for x in full] == [x["id"] for x in e10]                      # G11's items, in G11's order
+    assert all(x["prefix_match"] and x["ref_answer"] == y["extracted_answer"] for x, y in zip(full, e10))
+    f50 = read_jsonl(e13 / "img-f50" / "results.jsonl")[0]
+    assert all(x["mask_from_step"] == x["ref_output_tokens"] // 2 and x["prefix_match"] for x in f50)
+    assert all(x["region"] == "image" and x["region_tokens"] == x["visual_tokens"] and x["visible_visual_frac"] < 1
+               for x in f50)
+    with gzip.open(e13 / "img-f0" / "steps.jsonl.gz", "rt") as fh:
+        steps = [json.loads(line) for line in fh]
+    assert len(steps) == 3 and all(s["key_mass"] and set(s["key_mass"]) == set(s["rvis_cos"]) for s in steps)
+    assert all(len(v) == len(s["entropy"]) for s in steps for v in s["key_mass"].values())
+    s = json.loads((e13 / "analysis" / "summary.json").read_text())
+    assert s["gate/verdict"] in ("front_loaded", "spread", "intermediate") and "gate/needs_vo_f0" in s
+    assert s["loops/missing_token_ids"] == []
+    loops = (e13 / "analysis" / "loops.jsonl").read_text().splitlines()
+    assert len(loops) == 3 * (7 + 2)                                              # every trace hits the 16-token cap
+
+    out = tmp_path / "report.txt"
+    r = subprocess.run([sys.executable, "-m", "cuekeep.cli", "report", "E013", "--out", str(out)], cwd=REPO_ROOT,
+                       capture_output=True, text=True, timeout=300, env={**env, "CUEKEEP_RUNS": str(root / "runs")})
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    payload = "".join(line for line in out.read_text().splitlines() if not line.startswith("#"))
+    names = tarfile.open(fileobj=io.BytesIO(lzma.decompress(base64.b64decode(payload)))).getnames()
+    base = "runs/E013-mathverse-image-cutoff-timing"
+    assert f"{base}/img-f0/outputs.jsonl.gz" in names and f"{base}/analysis/loops.jsonl" in names
+    assert not any(n.endswith(("tokens.jsonl.gz", "steps.jsonl.gz")) for n in names)

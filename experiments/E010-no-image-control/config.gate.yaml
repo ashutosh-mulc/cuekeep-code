@@ -34,6 +34,11 @@ conditions:
   blank-mean: {kind: blank_image_mean}       # defined, not run in the gate (the plan's secondary variant)
 run_conditions: [full, fastv33, dstp, blank]
 
+dryrun:                       # ./ck dryrun E010: a fake 4-problem MathVerse on disk (E013's dry run builds on its `full` run)
+  prepare: ["{python} -m cuekeep.testing.fake_mathverse {tmp}/mathverse"]
+  set: ["dataset.from_disk={tmp}/mathverse", "dataset.dev_size=3", "dataset.limit=3"]
+  jobs: 4
+
 gate:
   id: G11
   deciding_arm: vd

@@ -605,7 +605,8 @@ def analyze(exp: str, cfg: Dict[str, Any], runs: Optional[List[str]] = None, wri
         print(f"[analysis] not used (not finished): {show(Path(d))}: {st['state']}, {st['done']}/{st['total']} items")
     if not found:
         die(f"no finished condition runs under {show(exp_runs)}")
-    md, summary = ANALYZERS[gid]({k: load_rows(v) for k, v in found.items()}, g)
+    md, summary = ANALYZERS[gid]({k: load_rows(v) for k, v in found.items()}, g, dirs=found)
+    extra_files = summary.pop("_files", {})
     used = {k: show(v) for k, v in found.items()}
     md += "\n\nRuns used:\n" + "\n".join(f"- {k}: {v}" for k, v in sorted(used.items())) + "\n"
     print(md)
@@ -617,6 +618,8 @@ def analyze(exp: str, cfg: Dict[str, Any], runs: Optional[List[str]] = None, wri
         with Run(exp, {**cfg, "analysis_of": used}, name="analysis") as run:
             (run.dir / "analysis.md").write_text(md)
             (run.dir / "runs_used.json").write_text(json.dumps(used, indent=2))
+            for name, text in extra_files.items():
+                (run.dir / name).write_text(text)
             run.finish(summary)
         print(f"[analysis] wrote {show(out)}")
     return summary
@@ -688,7 +691,7 @@ def cmd_dryrun(a) -> None:
                 print(line)
             die(f"dry run of {exp} FAILED. Logs: {root / 'runs' / exp}/<condition>/run.log", 1)
         again = subprocess.run(cmd, cwd=REPO_ROOT, env=env, capture_output=True, text=True)
-        n = len(load_config(cfg_path).get("run_conditions") or [])
+        n = len(load_config(cfg_path, sets).get("run_conditions") or [])
         if again.returncode != 0 or again.stdout.count("already finished") != n:
             print(again.stdout[-3000:], again.stderr[-3000:])
             die(f"dry run of {exp}: running it a second time should find all {n} conditions finished", 1)
@@ -731,6 +734,14 @@ def cmd_check(a) -> None:
 
 # ----------------------------------------------------------------------------- report
 
+def report_include_gz(exp: str) -> List[str]:
+    """The .gz file names an experiment's gate config asks `ck report` to bring back (`report.include_gz`)."""
+    cfg_path = EXPERIMENTS / exp / "config.gate.yaml"
+    if not cfg_path.exists():
+        return []
+    return list(((load_config(cfg_path).get("report") or {}).get("include_gz")) or [])
+
+
 def report_files(exps: List[str], include_all: bool) -> List[Path]:
     from .eval.gate_analysis import is_named_run
 
@@ -739,8 +750,10 @@ def report_files(exps: List[str], include_all: bool) -> List[Path]:
         base = runs_root() / exp
         if not base.exists():
             continue
+        include_gz = set(report_include_gz(exp))
         for p in sorted(base.rglob("*")):
-            if not p.is_file() or p.suffix == ".gz" or p.name in (".lock",) or p.name.endswith(".tmp"):
+            if not p.is_file() or (p.suffix == ".gz" and p.name not in include_gz) or p.name in (".lock",) \
+                    or p.name.endswith(".tmp"):
                 continue
             top = p.relative_to(base).parts[0]
             if not include_all and (base / top).is_dir() and top not in ("analysis", "_scheduler") \

@@ -27,7 +27,7 @@ runs/E011-counterfactual-chart-pairs/
         config.yaml       the exact config
         run_config.json   model, revision, image settings, item count
         summary.json      written when the condition finishes
-        *.jsonl.gz        full texts, token ids, per-step logs (stay on the server)
+        *.jsonl.gz        full texts, token ids, per-step logs (stay on the server, unless the config lists them under report.include_gz)
     analysis/             the gate verdict: analysis.md, summary.json (gate/*), runs_used.json
     _scheduler.log        what ./ck run did: starts, finishes, failures
 ```

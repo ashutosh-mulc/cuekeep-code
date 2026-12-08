@@ -1,0 +1,26 @@
+# ARS Material Passport `experiment_provenance[]` entry (schema: ARS shared/contracts/passport/experiment_provenance_entry.schema.json).
+# Exported with `python scripts/export_provenance.py`. Keep it honest: ARS integrity gates check claims against it.
+experiment_id: "E013"
+title: "MathVerse image-cutoff timing (gate G14)"
+description: "On the 83 MathVerse Vision Dominant problems that G11's full run finished, the whole image is hidden from every query from decode step floor(f x T_ref) on, f in {0, 0.25, 0.5, 0.75}, with prefill untouched; the answer is compared with G11's full answer. A full rerun gives the run-to-run noise; per-step logs (DSTP score, attention mass on the image, entropy) at layers 1/18/35; a loop check on every capped trace here and in G11. Greedy, 8,192-token cap."
+repro_lock: null
+repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per run in runs/E013-mathverse-image-cutoff-timing/<condition>/ (meta.json lists every attempt)."
+planned_vs_executed:
+  - planned: "full rerun and img-f0/f25/f50/f75 on the 83 Vision Dominant problems G11's full run finished (415 generations)"
+    executed: false
+    skip_reason: "not yet run"
+  - planned: "fastv33 rerun with saved traces on the same 83 problems (loop check; reported, not deciding)"
+    executed: false
+    skip_reason: "not yet run"
+  - planned: "vo-img-f0 on the 85 Vision Only problems G11's full run finished (read when Vision Dominant f0 changes < 20 % of answers)"
+    executed: false
+    skip_reason: "not yet run"
+  - planned: "loop check (repeated 8-grams in the last 1,000 tokens) on every capped trace, here and in G11's Vision Dominant runs"
+    executed: false
+    skip_reason: "not yet run"
+negative_results: []
+known_limitations:
+  - "Masking is simulated in attention (KV entries hidden from queries); prefill is untouched, so the prompt's text tokens still carry what they read from the image."
+  - "Only the 83 problems on which G11's full trace finished are used; the 17 that hit the cap are excluded by design."
+  - "Free-form MathVerse answers are scored by rule (a lower bound on accuracy); the change metric compares extracted answers, numeric within 1 %."
+  - "bf16 decoding on a shared GPU is not bit-reproducible across runs; the full rerun measures how many answers change between identical runs."

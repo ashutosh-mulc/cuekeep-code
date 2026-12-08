@@ -1,0 +1,71 @@
+# E013 / gate G14: when does the reasoning need the image? MathVerse Vision Dominant, whole image hidden from
+# a fraction of G11's full trace on. Pre-registered in README.md (2026-12-08).
+#
+#   ./ck run E013 --gpus 0      # all seven conditions (4 at a time), then the analysis
+#   ./ck report E013
+extends:
+  - configs/base.yaml
+  - configs/model/qwen3_vl_4b_thinking.yaml
+
+tier: gate
+requires_gates: [G11]         # G12 failed (no_gap); the human moved the timing question here (decisions/0011)
+seed: 0
+model:
+  decoding: greedy            # G11's settings: greedy, 8,192-token cap, default processor resolution
+  max_new_tokens: 8192
+
+# G11's full runs (legacy timestamped folders on the server). Items, prompts and dataset settings are taken
+# from their run_config.json; reference answers, trace lengths and token ids from their outputs.
+source_runs:
+  vd: runs/E010-no-image-control/20261127-131231-vd-full
+  vo: runs/E010-no-image-control/20261127-202754-vo-full
+only_finished: true           # only the problems whose G11 full trace did not hit the cap (vd: 83, vo: 85)
+
+probe:                        # per-step logs in steps.jsonl.gz, every condition (for the DSTP-detector and
+  layers: [1, 18, 35]         # per-step reliance analyses; not used by the gate)
+  mass_on: image              # key_mass = the step's attention mass on the whole image
+
+condition: full
+conditions:
+  full:      {kind: full}                                                  # rerun: noise floor vs G11, and step logs
+  img-f0:    {kind: region_mask, region: image, from_frac: 0.0}
+  img-f25:   {kind: region_mask, region: image, from_frac: 0.25}
+  img-f50:   {kind: region_mask, region: image, from_frac: 0.5}
+  img-f75:   {kind: region_mask, region: image, from_frac: 0.75}
+  vo-img-f0: {kind: region_mask, region: image, from_frac: 0.0, arm: vo}   # Vision Only; read when vd f0 < 20 %
+  fastv33:   {kind: fastv, keep_ratio: 0.333, k_layer: 2}                  # rerun with saved traces (loop check)
+run_conditions: [full, img-f0, img-f25, img-f50, img-f75, vo-img-f0, fastv33]
+jobs: 4                       # as G11: four conditions at a time on one GPU
+
+report:
+  include_gz: [outputs.jsonl.gz]   # ./ck report brings back the full decoded text; token ids and step logs stay here
+
+dryrun:                       # ./ck dryrun E013: E010's dry run first (fake MathVerse), for its `full` run
+  needs: [E010]
+  set:
+    - "source_runs.vd=runs/E010-no-image-control/full"
+    - "only_finished=false"                                    # every tiny-model trace hits the 16-token cap
+    - "conditions.vo-img-f0.arm=vd"                            # the dry run has no Vision Only source run
+    - "gate.loop_check_runs=[runs/E010-no-image-control/full, runs/E010-no-image-control/fastv33]"
+  jobs: 4
+
+gate:
+  id: G14
+  full: full
+  by_frac: {0.0: img-f0, 0.25: img-f25, 0.5: img-f50, 0.75: img-f75}   # Vision Dominant decides (Q18)
+  vo_f0: vo-img-f0
+  late_frac: 0.5
+  front_early_min: 0.20       # front-loaded: f0 changes > 20 % of answers ...
+  front_late_max: 0.05        # ... and f0.5 changes < 5 %
+  spread_late_min: 0.10       # spread: f0.5 changes > 10 %
+  vo_followup_below: 0.20     # f0 < 20 %: read vo-img-f0 before interpreting
+  noise_flag_above: 0.05      # reported: the full rerun changes > 5 % of G11's answers
+  numeric_rel_tol: 0.01       # answers match if numeric and within 1 % (the scorer's tolerance)
+  loop_check_runs:            # G11's Vision Dominant runs (saved token ids on the server), besides this experiment's
+    - runs/E010-no-image-control/20261127-131231-vd-full
+    - runs/E010-no-image-control/20261127-131231-vd-fastv33
+    - runs/E010-no-image-control/20261127-131231-vd-dstp
+    - runs/E010-no-image-control/20261127-131231-vd-blank
+  loop_ngram: 8
+  loop_window: 1000
+  loop_share_min: 0.5         # descriptive label: "loop" if ≥ 50 % of the window's 8-grams repeat an earlier one
