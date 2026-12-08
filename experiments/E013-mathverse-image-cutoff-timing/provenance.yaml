@@ -30,4 +30,5 @@ known_limitations:
   - "Only the 83 problems on which G11's full trace finished are used; the 17 that hit the cap are excluded by design."
   - "Free-form MathVerse answers are scored by rule (a lower bound on accuracy); the change metric compares extracted answers, numeric within 1 %."
   - "bf16 decoding on a shared GPU is not bit-reproducible across runs; the full rerun measures how many answers change between identical runs."
+  - "Software (amendment 2): E013 runs on torch 2.11.0+cu130, while its reference G11 ran on 2.15.0+cu132; the full rerun's change rate includes the version change."
   - "Forced answers (amendment 1) come from traces that had not chosen to stop, so their accuracy is a lower bound; the forced close re-prefills prompt and trace, which in bf16 can differ in the last bits from continuing the decode."

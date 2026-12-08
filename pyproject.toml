@@ -9,13 +9,13 @@ description = "Pooled-KV paging for visual tokens in thinking VLMs"
 readme = "README.md"
 requires-python = "==3.12.*"        # server: Python 3.12.3
 # `uv sync` installs everything below plus the dev group, from uv.lock (commit it). torch and torchvision come
-# from the PyTorch CUDA 13.2 index on Linux (no cu131 build exists for torch 2.15; the wheel bundles its own
-# CUDA runtime, so the CUDA 13.1 toolkit does not matter) and from PyPI on the Mac.
+# from the PyTorch CUDA 13.0 index on Linux (the wheel bundles its own CUDA 13.0 runtime) and from PyPI on the
+# Mac. Moved from torch 2.15.0+cu132 to 2.11.0+cu130 on 2026-12-08: the server could not run the newer build.
 dependencies = [
   "pyyaml>=6",
   "numpy>=1.26",
-  "torch==2.15.0",                  # server ran 2.15.0+cu132 in E000
-  "torchvision==0.29.1",            # pairs with torch 2.15.0; fast image processors
+  "torch==2.11.0",                  # +cu130 on the server (E000-E011 ran 2.15.0+cu132)
+  "torchvision==0.26.0",            # pairs with torch 2.11.0 (requires torch==2.11.0); fast image processors
   "transformers==5.23.0",           # the version the tests and E000 ran with
   "accelerate>=1.0",
   "safetensors",
@@ -40,12 +40,12 @@ environments = [
 ]
 
 [tool.uv.sources]
-torch = [{ index = "pytorch-cu132", marker = "sys_platform == 'linux'" }]
-torchvision = [{ index = "pytorch-cu132", marker = "sys_platform == 'linux'" }]
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux'" }]
+torchvision = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux'" }]
 
 [[tool.uv.index]]
-name = "pytorch-cu132"
-url = "https://download.pytorch.org/whl/cu132"
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
 explicit = true
 
 [tool.setuptools.packages.find]

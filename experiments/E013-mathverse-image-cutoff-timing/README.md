@@ -188,6 +188,20 @@ adds a secondary readout.
    tokens. If 10–20 % of the 583 traces hit the cap, that is at most about 0.1 M more generated tokens,
    a few percent of the run.
 
+## Amendment 2 (2026-12-08, before any run): software versions
+
+- **What changed.** On 2026-12-08 the human moved the server from torch 2.15.0+cu132 to torch 2.11.0+cu130,
+  because the server could not run the newer build. torchvision moves to 0.26.0, the version that pairs with
+  torch 2.11.0. transformers stays at 5.23.0.
+- **The reference ran on the old version.** G11 ran on 2.15.0+cu132, and its answers and traces are E013's
+  reference.
+- **The design, the metric and the rule are unchanged.** Two readouts mean something slightly different now:
+  - **The full rerun.** `gate/full_rerun_changed_rate` now measures run-to-run noise and the version change
+    together. It is the number that shows whether the version change matters. The 5 % flag applies as before.
+  - **The prefix check.** A trace's tokens before step t will match G11's trace less often, because bf16
+    arithmetic differs between builds. So the change rate among intact prefixes covers fewer problems.
+- **Checked here.** The tests and the dry runs pass with torch 2.11.0 on the laptop (CPU).
+
 ## Runs
 
 | Run dir | Condition | Date | Notes |
