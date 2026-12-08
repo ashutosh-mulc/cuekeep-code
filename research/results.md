@@ -20,7 +20,8 @@ re-analysing anything.
 | [E005](../experiments/E005-paging-overhead-microbench/) | G5 | Is paging's bookkeeping cheap next to a decode step? | ✗ **Fail** (round 0) | Round 1 not run; paging dropped |
 | [E010](../experiments/E010-no-image-control/) | G11 | Does MathVerse need the image, or does the model answer from priors? | ✓ **Pass, exactly on the threshold**; truncation flagged | Recorded 2026-12-03 |
 | [E011](../experiments/E011-counterfactual-chart-pairs/) | G12 | When accuracy looks fine, does pruning still lose the specific evidence? | ✗ **Fail** (`no_gap`): the full model is at ceiling with ~120-token traces | Recorded 2026-12-08 |
-| [E012](../experiments/E012-evidence-mask-timing/) | G13 | When in the trace does the answer depend on the key region? | — | Held: G12 failed; waits on the framing decision (human) |
+| [E012](../experiments/E012-evidence-mask-timing/) | G13 | When in the trace does the answer depend on the key region? | — | Held: the question moved to G14 (decisions/0011) |
+| [E013](../experiments/E013-mathverse-image-cutoff-timing/) | G14 | When does the reasoning need the image? (MathVerse, image hidden from part of the trace) | — | **Next on the server** |
 | E001, E002, E004, E006 | G2, G6, G4, G7 | Paging fidelity, full-model reference, paging pilot | — | Dropped (0009); never run on real data |
 | E007 | G8, G9 | Attention vs causal reliance per decode step | — | Not built; candidate after G13 |
 
@@ -274,21 +275,14 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
 
 ## Open decisions (human)
 
-- **G12 `no_gap`: the framing (decides the next GPU work).** The pre-registered action is to revisit the
-  framing before more GPU time. G13 on these charts would mask from 25–75 % of a ~120-token trace, which
-  cannot say much about *when* evidence is needed. The options:
-  - **Recommended:** move the timing question to MathVerse Vision Dominant, where G11 showed both long
-    traces (median about 3,000 tokens) and image dependence (gray image −30 points). Hide the whole image
-    from 0, 25, 50 or 75 % of the trace on. It needs no region annotations, and much of E012's masking code
-    applies. Cost is about G11's (6–7 h).
-  - Harder chart pairs (no value labels, closer margins) so that full drops to about 80 % and traces
-    lengthen, then a new G12. It needs new pairs and a laptop check first, and the traces may stay short.
-  - Accept the result for now and work on C (DSTP's detector) and D (per-step reliance) instead.
+- **G12 `no_gap`: decided 2026-12-08 by the human** ([decisions/0011](decisions/0011-after-g12-timing-on-mathverse.md)).
+  - The timing question moves to MathVerse Vision Dominant as G14 (E013), next on the server.
+  - Harder chart pairs are dropped.
+  - The DSTP-detector and per-step analyses will use E013's logs.
 
 - **Truncation.** G11's flag is raised. Rerunning the capped items with a higher cap would show how much of
   the pruning cost is truncation. Its cost and design are not set yet.
 - **DSTP comparability (Q17).** Compare our signal layer and head averaging with the earlier harness
   before interpreting any DSTP result further (G12's verdict does not depend on it).
-- **Vision Dominant as the deciding arm (Q18).** Set by the agent in decisions/0008; the human has not
-  confirmed it yet.
-- **After the framing decision:** design the DSTP-detector analysis and G8/G9 (E007).
+- **Vision Dominant as the deciding arm (Q18):** confirmed by the human on 2026-12-08.
+- **After G14:** design the DSTP-detector analysis and G8/G9 (E007) from E013's logs.

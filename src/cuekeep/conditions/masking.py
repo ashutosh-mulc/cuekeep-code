@@ -243,14 +243,15 @@ class RegionMask(MaskPolicy):
 
 
 class StepProbe:
-    """Per-decode-step signals at chosen layers, for later analysis (G13). Read-only.
+    """Per-decode-step signals at chosen layers, for later analysis (G13, G14). Read-only.
 
     rvis_cos  cosine between the step's attention over the visual tokens (softmax over visual keys, mean
               over heads; DSTP Eq. 1) and the same vector for step 0 (the last prompt token). This is DSTP's
               RVIS score (Sec. 3.1), unpruned.
     key_mass  the step's attention mass on `key_positions`, from *unmasked* logits (softmax over all keys
               up to the query, mean over heads). Under a region mask this is the attention the step would
-              give the hidden region, not what it actually receives (zero).
+              give the hidden region, not what it actually receives (zero). In G14 the positions are the
+              whole image, so this is the step's attention mass on the image.
     """
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int, layers: Sequence[int],

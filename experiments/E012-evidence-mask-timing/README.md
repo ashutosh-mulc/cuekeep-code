@@ -1,6 +1,6 @@
 # E012: Evidence-mask timing
 
-- **Created:** 2026-11-26 · **Status:** ☐ held: G12 failed (`no_gap`, 2026-12-08); waits on the human's framing decision · **Gate:** G13 (the plan's gate 3)
+- **Created:** 2026-11-26 · **Status:** ☐ held: G12 failed (`no_gap`); the timing question moved to G14 / E013 (decisions/0011) · **Gate:** G13 (the plan's gate 3)
 - **Decision record:** [research/decisions/0008](../../research/decisions/0008-pruning-faithfulness-gates.md) · **Provenance:** [provenance.yaml](provenance.yaml)
 - **Tiers:** gate only ([config.gate.yaml](config.gate.yaml)). Run: `./ck run E012`; analysis: `./ck analyze E012` (also run by `./ck run` at the end).
 

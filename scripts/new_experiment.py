@@ -33,7 +33,7 @@ def main() -> None:
 
     eid = f"E{next_id():03d}"
     folder = EXP / f"{eid}-{slugify(args.title)}"
-    shutil.copytree(EXP / "_template", folder)
+    shutil.copytree(EXP / "_template", folder, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     today = date.today().isoformat()
     for f in folder.rglob("*"):
         if f.is_file():

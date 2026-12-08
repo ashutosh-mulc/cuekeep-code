@@ -319,3 +319,114 @@ def test_g13_rules():
     runs["key-f0"] = rm("key", 0.0, 2)
     s = analyze_g13(runs, g)[1]
     assert s["gate/verdict"] == "mapping_or_task_wrong" and s["gate/pass"] is False
+
+
+# ----------------------------------------------------------------------------- G14 (E013): image cutoff on MathVerse
+
+G14 = {"full": "full", "by_frac": {0.0: "img-f0", 0.25: "img-f25", 0.5: "img-f50", 0.75: "img-f75"},
+       "vo_f0": "vo-img-f0", "late_frac": 0.5, "front_early_min": 0.2, "front_late_max": 0.05,
+       "spread_late_min": 0.1, "vo_followup_below": 0.2, "noise_flag_above": 0.05, "numeric_rel_tol": 0.01}
+
+
+def _g14_runs(f0, f50, n=100, full_changed=0, vo=None):
+    def rm(name, frac, k, arm="vd"):
+        return [_row(f"i{i}", name, True, "X" if i < k else "A", kind="region_mask", arm=arm, mask_from_frac=frac,
+                     mask_from_step=4, ref_answer="A", prefix_match=True) for i in range(n)]
+    runs = {"vd/full": [_row(f"i{i}", "full", True, "X" if i < full_changed else "A", kind="full", arm="vd",
+                             ref_answer="A", prefix_match=True) for i in range(n)],
+            "vd/img-f0": rm("img-f0", 0.0, f0), "vd/img-f50": rm("img-f50", 0.5, f50)}
+    if vo is not None:
+        runs["vo/vo-img-f0"] = rm("vo-img-f0", 0.0, vo, arm="vo")
+    return runs
+
+
+@pytest.mark.parametrize("f0,f50,verdict,needs_vo", [
+    (21, 4, "front_loaded", False),
+    (20, 4, "intermediate", False),      # exactly 20 %: not > 20 %, and not < 20 % either
+    (19, 4, "intermediate", True),
+    (30, 5, "intermediate", False),      # exactly 5 %: not < 5 %
+    (30, 10, "intermediate", False),     # exactly 10 %: not > 10 %
+    (30, 11, "spread", False),
+    (10, 11, "spread", True),
+])
+def test_g14_rule_boundaries(f0, f50, verdict, needs_vo):
+    from cuekeep.eval.gate_analysis import analyze_g14
+    s = analyze_g14(_g14_runs(f0, f50), G14)[1]
+    assert s["gate/verdict"] == verdict and s["gate/needs_vo_f0"] is needs_vo and s["gate/pass"] is (not needs_vo)
+    assert s["gate/changed_at_0"] == pytest.approx(f0 / 100) and s["gate/changed_at_0.5"] == pytest.approx(f50 / 100)
+
+
+def test_g14_noise_flag_vo_followup_and_incomplete():
+    from cuekeep.eval.gate_analysis import analyze_g14
+    s = analyze_g14(_g14_runs(10, 0, full_changed=5, vo=40), G14)[1]
+    assert s["gate/full_rerun_changed_rate"] == pytest.approx(0.05) and s["gate/flag_noise"] is False
+    assert s["gate/needs_vo_f0"] and s["gate/vo_changed_at_0"] == pytest.approx(0.4)
+    md, s = analyze_g14(_g14_runs(10, 0, full_changed=6), G14)
+    assert s["gate/flag_noise"] is True and "--only vo-img-f0" in md
+    runs = _g14_runs(30, 0)
+    del runs["vd/img-f50"]
+    assert analyze_g14(runs, G14)[1]["gate/verdict"] == "incomplete"
+
+
+def test_g14_changed_counts_caps_and_numeric_tolerance():
+    from cuekeep.eval.gate_analysis import analyze_g14, same_answer
+    assert same_answer(2.0, 2.01) and same_answer("2.0", 2) and not same_answer(2.0, 2.03)
+    assert same_answer(" B", "b") and not same_answer("B", "C")
+    assert same_answer(None, None) and not same_answer(None, "A") and not same_answer(0.0, None)
+    assert same_answer(1000.0, 1009.0) and not same_answer(1000.0, 1011.0)       # 1 % relative
+    runs = _g14_runs(0, 0, n=10)
+    runs["vd/img-f0"][0].update(extracted_answer=None, hit_cap=True)               # capped: changed
+    runs["vd/img-f0"][1].update(extracted_answer="A", hit_cap=True)                # capped with the same answer: changed
+    runs["vd/img-f0"][2].update(extracted_answer=7.001, ref_answer=7.0)            # same value: not changed
+    s = analyze_g14(runs, G14)[1]
+    assert s["img-f0/changed_rate"] == pytest.approx(0.2) and s["img-f0/changed_rate_not_capped"] == 0.0
+    assert s["img-f0/hit_cap_rate"] == pytest.approx(0.2)
+
+
+def test_repeated_ngram_share():
+    from cuekeep.eval.gate_analysis import repeated_ngram_share
+    assert repeated_ngram_share(list(range(2000))) == 0.0                          # nothing repeats
+    loop = [1, 2, 3, 4, 5] * 400                                                    # period 5
+    assert repeated_ngram_share(loop) == pytest.approx((993 - 5) / 993)
+    assert repeated_ngram_share([7] * 3) != repeated_ngram_share([7] * 3)           # too short: nan
+    mixed = list(range(10_000, 10_500)) + [1, 2, 3] * 200                           # the window's last 600 tokens loop
+    assert 0.55 < repeated_ngram_share(mixed) < 0.65
+
+
+def test_loop_check_reads_saved_token_ids(tmp_path):
+    from cuekeep.eval.gate_analysis import loop_check
+    from cuekeep.tracking.records import append_jsonl, append_jsonl_gz
+    d = tmp_path / "fastv33"
+    d.mkdir()
+    traces = {"a": ([9, 8, 7] * 400, True), "b": (list(range(1500)), True), "c": (list(range(1200)), False),
+              "d": (list(range(50)), False)}
+    for i, (t, cap) in traces.items():
+        append_jsonl_gz(d / "tokens.jsonl.gz", {"id": i, "tokens": t})
+        append_jsonl_gz(d / "outputs.jsonl.gz", {"id": i, "text": f"text of {i} " * 50})
+        append_jsonl(d / "results.jsonl", _row(i, "fastv33", False, None, hit_cap=cap, output_tokens=len(t)))
+    missing = tmp_path / "no-tokens"
+    missing.mkdir()
+    md, out, details = loop_check({"G11 vd/fastv33": d, "G11 vd/dstp": missing},
+                                  {"loop_ngram": 8, "loop_window": 1000, "loop_share_min": 0.5})
+    assert out["loops/G11 vd/fastv33/n_capped"] == 2 and out["loops/G11 vd/fastv33/n_loop"] == 1
+    assert out["loops/G11 vd/fastv33/median_share_finished"] == 0.0               # c only; d is shorter than the window
+    assert out["loops/missing_token_ids"] == ["G11 vd/dstp"] and "G11 vd/dstp" in "\n".join(md)
+    assert {x["id"]: x["loop"] for x in details} == {"a": True, "b": False}
+    assert all(len(x["tail"]) <= 300 and x["tail"].endswith("text of " + x["id"] + " ") for x in details)
+
+
+def test_whole_image_region_policy():
+    from types import SimpleNamespace
+
+    from cuekeep.conditions.runner import build_policy, resolve_condition
+    span = SimpleNamespace(start=5, end=25, grid_h=4, grid_w=5, num_tokens=20)
+    spec = resolve_condition({"condition": "img-f50", "conditions": {"img-f50": {"kind": "region_mask", "region": "image",
+                                                                                 "from_frac": 0.5}}})
+    pol, info = build_policy(spec, {"id": "x", "mask_from_step": 7}, span, 40, None)
+    assert isinstance(pol, RegionMask) and pol.positions == list(range(5, 25)) and pol.from_step == 7
+    assert info["region"] == "image" and info["region_tokens"] == 20 and info["mask_from_step"] == 7
+    assert pol.visible_fraction(6) == 1.0 and pol.visible_fraction(7) == 0.0
+    with pytest.raises(ValueError):
+        build_policy(spec, {"id": "x"}, span, 40, None)                             # no mask step
+    with pytest.raises(ValueError):
+        resolve_condition({"condition": "c", "conditions": {"c": {"kind": "region_mask", "region": "everything"}}})

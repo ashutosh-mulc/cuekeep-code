@@ -165,3 +165,11 @@ gates:
     unlocks:
     - direction decision (human)
     status: pending
+    note: Held 2026-12-08 after G12 no_gap; the timing question moved to G14 (MathVerse), decisions/0011.
+  G14:
+    title: When does the reasoning need the image? (MathVerse image cutoff)
+    experiment: E013-mathverse-image-cutoff-timing
+    unlocks:
+    - direction decision (human)
+    - DSTP-detector and per-step reliance analyses (from its step logs)
+    status: pending

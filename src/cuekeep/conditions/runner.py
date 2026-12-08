@@ -8,9 +8,10 @@ Every condition writes the same files into its run directory:
   results.jsonl      one line per example (schema below); small, so it goes into the server report
   run_config.json    the condition, every flag, model id and revision, processor image settings, seed, git commit
   outputs.jsonl.gz   full generated text per example
-  tokens.jsonl.gz    generated token ids per example (prefix checks in G13)
-  steps.jsonl.gz     per-step logs, when the condition logs any (DSTP scores; G13 probe and entropy)
-The .gz files stay on the server: encode_dir.sh keeps only .json/.jsonl/.yaml/.log.
+  tokens.jsonl.gz    generated token ids per example (prefix checks in G13/G14; loop check in G14)
+  steps.jsonl.gz     per-step logs, when the condition logs any (DSTP scores; G13/G14 probe and entropy)
+The .gz files stay on the server; `./ck report` leaves them out unless the experiment's config lists them
+under `report.include_gz` (E013 brings back outputs.jsonl.gz, the full texts).
 
 results.jsonl schema (all conditions):
   id, condition (preset name), kind, keep_ratio, prediction (answer text after </think>, ≤ 300 chars),
@@ -90,8 +91,8 @@ def resolve_condition(cfg: Dict[str, Any], run_dir: Optional[Path] = None) -> Di
             spec["keep_ratio_source"] = f"mean visible_visual_frac of {d}"
         if spec.get("keep_ratio") is None:
             raise ValueError(f"condition {name}: set keep_ratio, or keep_ratio_from_run=<run dir>")
-    if kind == "region_mask" and spec.get("region") not in ("key", "random"):
-        raise ValueError(f"condition {name}: region must be key or random")
+    if kind == "region_mask" and spec.get("region") not in ("key", "random", "image"):
+        raise ValueError(f"condition {name}: region must be key, random or image (every visual token)")
     return spec
 
 
@@ -121,6 +122,13 @@ def build_policy(spec: Dict[str, Any], item: Dict[str, Any], span, prompt_len: i
     if kind == "dstp":
         return DSTP(visual, prompt_len, spec["keep_ratio"], spec.get("k_layer", 2), spec.get("tau", 0.75),
                     spec.get("window", 20), spec.get("signal_layer")), {}
+    if kind == "region_mask" and spec["region"] == "image":
+        if "mask_from_step" not in item:
+            raise ValueError(f"{item['id']}: region_mask needs `mask_from_step` on the item")
+        pos = list(range(span.start, span.end))
+        info = {"region": "image", "region_tokens": len(pos), "mask_from_step": int(item["mask_from_step"]),
+                "mask_from_frac": item.get("mask_from_frac")}
+        return RegionMask(visual, prompt_len, pos, int(item["mask_from_step"])), info
     if kind == "region_mask":
         if region is None:
             raise ValueError(f"{item['id']}: region_mask needs an item with a `region` box")
@@ -286,7 +294,10 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
         observers = []
         probe = entropy = None
         if probe_layers:
-            probe = StepProbe((span.start, span.end), P, probe_layers, region["positions"] if region else None)
+            # key_mass: attention on the item's key region (G13), or on the whole image (probe.mass_on: image, G14)
+            mass_on = list(range(span.start, span.end)) if probe_cfg.get("mass_on") == "image" else \
+                (region["positions"] if region else None)
+            probe = StepProbe((span.start, span.end), P, probe_layers, mass_on)
             observers.append(probe)
             entropy = make_entropy_recorder()
         gen_kwargs = {"logits_processor": [entropy]} if entropy is not None else {}
@@ -319,13 +330,18 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
             row["key_tokens"] = len(region["positions"])
         ref = item.get("ref")
         if ref is not None:
-            ref_ids = ref.get("tokens") or []
-            t = int(item.get("mask_from_step", len(ids)))
-            div = next((i for i, (a, b) in enumerate(zip(ids, ref_ids)) if a != b), None)
-            if div is None and len(ids) != len(ref_ids):
-                div = min(len(ids), len(ref_ids))
-            row.update(ref_answer=ref.get("pred"), ref_output_tokens=len(ref_ids), first_divergence=div,
-                       prefix_match=(div is None or div >= t))
+            ref_ids = ref.get("tokens")
+            row.update(ref_answer=ref.get("pred"),
+                       ref_output_tokens=int(ref["output_tokens"]) if ref.get("output_tokens") is not None
+                       else len(ref_ids or []))
+            if ref_ids is None:                      # the reference run's token ids are not available
+                row.update(first_divergence=None, prefix_match=None)
+            else:
+                t = int(item.get("mask_from_step", len(ids)))
+                div = next((i for i, (a, b) in enumerate(zip(ids, ref_ids)) if a != b), None)
+                if div is None and len(ids) != len(ref_ids):
+                    div = min(len(ids), len(ref_ids))
+                row.update(first_divergence=div, prefix_match=(div is None or div >= t))
         steps: Dict[str, Any] = {}
         if isinstance(policy, DSTP):
             steps["dstp_scores"] = [[s_, round(v, 5)] for s_, v in policy.scores]
