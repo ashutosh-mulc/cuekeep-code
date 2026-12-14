@@ -40,7 +40,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
   dropped. The DSTP-detector and per-step analyses (C, D) will use E013's logs. Q18 is confirmed: Vision
   Dominant decides.
 
-### B. Server: G14 (E013), MathVerse image cutoff ☐ (about 7–9 h; [SERVER_CHECKLIST.md](../SERVER_CHECKLIST.md))
+### B. Server: G14 (E013), MathVerse image cutoff ☑ (ran 2026-12-08, 7.9 h; recorded 2026-12-14)
 - **Problems:** the 83 that G11's full run finished.
 - **Conditions,** all in one `./ck run E013`:
   - a full rerun with per-step logs;
@@ -53,6 +53,10 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
   answered within 1,024 tokens. This is a secondary readout. `./ck smoke E013` checks it on the real model first.
 - Pre-registered in [E013's README](../experiments/E013-mathverse-image-cutoff-timing/README.md); the dry run
   passes on the tiny model.
+- **Result: G14 passed, verdict `spread`, but the noise flag is raised.**
+  - Hiding the image from 0 changes 65 % of answers.
+  - From 0.25 on, a mask changes no more answers than an unmasked rerun (13 %).
+  - How to read it is the human's call: see results.md, Open decisions (options a–c), and Q25.
 
 ### C. DSTP's detector (proposed E014) ☐ (pre-register after B, from E013's step logs)
 - **C1, budget.** Does DSTP beat FastV at the same budget? On chart pairs, no: G12's `fastv-matched`
@@ -87,7 +91,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
 - Main tiers only for the gates that pass in C and D, on the test split.
 - Then the ARS pipeline (`paper/`), with provenance from `scripts/export_provenance.py`.
 
-**What can happen now:** the server runs B. On the laptop, draft the pre-registrations for C and D.
+**What can happen now:** the human reads G14 (results.md, Open decisions). Nothing is queued on the server until then. On the laptop, the pre-registrations for C and D can be drafted from E013's logs.
 
 ---
 

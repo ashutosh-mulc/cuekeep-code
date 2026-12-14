@@ -1,6 +1,6 @@
 # E013: MathVerse image-cutoff timing
 
-- **Created:** 2026-12-08 · **Status:** ☐ ready to run · **Gate:** G14 · **Resolves:** Q20 (with the loop check)
+- **Created:** 2026-12-08 · **Status:** ✓ ran 2026-12-08, recorded 2026-12-14 (G14 passed; verdict `spread`, noise flag raised) · **Gate:** G14 · **Resolves:** Q20 (with the loop check)
 - **Decision record:** [research/decisions/0011](../../research/decisions/0011-after-g12-timing-on-mathverse.md) · **Provenance:** [provenance.yaml](provenance.yaml)
 - **Tiers:** gate only ([config.gate.yaml](config.gate.yaml)). Run: `./ck run E013`; analysis: `./ck analyze E013` (also run by `./ck run` at the end).
 
@@ -204,12 +204,142 @@ adds a secondary readout.
 
 ## Runs
 
+All seven conditions ran in one `./ck run E013` on 2026-12-08, 14:01–21:54 (7.9 h), on one H100 with torch
+2.11.0+cu130 and transformers 5.23.0. Commit `4f99348`, with local server changes (`git_dirty`); the config
+matches the repo's. Each condition finished in its first attempt. The folders are
+`runs/E013-mathverse-image-cutoff-timing/<condition>/`; curated copies are in [results/](results/).
+
 | Run dir | Condition | Date | Notes |
 |---|---|---|---|
-| | | | |
+| `full` | full rerun | 2026-12-08 | **Counted.** 83 problems, 3.0 h |
+| `img-f0` | image hidden from 0 | 2026-12-08 | **Counted.** 83, 5.9 h |
+| `img-f25` | from 0.25 | 2026-12-08 | **Counted.** 83, 4.2 h |
+| `img-f50` | from 0.5 | 2026-12-08 | **Counted.** 83, 3.9 h |
+| `img-f75` | from 0.75 | 2026-12-08 | **Counted.** 83, 3.5 h |
+| `vo-img-f0` | Vision Only, from 0 | 2026-12-08 | **Counted.** 85, 3.9 h |
+| `fastv33` | FastV, keep 0.333 | 2026-12-08 | **Counted.** 83, 3.7 h |
+| `analysis` | G14 analysis and loop check | 2026-12-08 | **Counted.** `gate/verdict: spread` |
+
+**What came back** (an `encode_dir.sh` archive of the run folder, decoded 2026-12-14):
+- **Included:** results, summaries, meta and logs of every condition, and the analysis's `summary.json` and
+  `loops.jsonl`.
+- **Not included:**
+  - each condition's `config.yaml` and `run_config.json`, so `./ck analyze` cannot find the runs on the laptop;
+  - the analysis's `analysis.md`;
+  - the `.gz` files;
+  - a `./ck smoke` folder.
+
+**Checking the analysis.** [results/analysis.md](results/analysis.md) was recomputed on the laptop with the
+same code. It matches the server's `summary.json` on all 125 values outside the loop check. The loop check
+needs the token ids, which stay on the server, so its numbers are the server's.
 
 ## Results
 
+**Pre-registered readout** (Vision Dominant, n = 83; "changed" = the answer differs from G11's full answer,
+and a capped trace counts as changed):
+
+| Condition | Changed % [95% CI] | Changed, not capped % | Accuracy % | Hit cap % | Median tokens |
+|---|---|---|---|---|---|
+| full (rerun) | 13.3 [7.6, 22.2] | 8.9 | 56.6 | 4.8 | 2,356 |
+| image hidden from 0 | 65.1 [54.3, 74.4] | 56.1 | 28.9 | 20.5 | 3,311 |
+| from 0.25 | 15.7 [9.4, 25.0] | 6.7 | 49.4 | 9.6 | 2,281 |
+| from 0.5 | 14.5 [8.5, 23.6] | 6.6 | 53.0 | 8.4 | 2,309 |
+| from 0.75 | 13.3 [7.6, 22.2] | 5.3 | 55.4 | 8.4 | 2,531 |
+| fastv33 | 43.4 [33.2, 54.1] | 34.7 | 37.3 | 13.3 | 2,599 |
+| Vision Only, from 0 (n = 85) | 88.2 [79.7, 93.5] | 87.2 | 11.8 | 8.2 | 3,658 |
+
+- **Verdict:** `spread`, because from 0.5 is 14.5 % (> 10 %). From 0 is 65.1 % (> 20 %).
+- **`gate/pass` is true:** from 0 ≥ 20 %, so Vision Dominant can be read on its own (`gate/needs_vo_f0` false).
+- **`gate/flag_noise` is raised.** The full rerun changes 13.3 % of G11's answers, above 5 %. The
+  pre-registration says the human weighs this.
+- **The full rerun's change rate is as high as the late masks'.**
+  - From 0.75 changes exactly as many answers as the unmasked rerun (13.3 %).
+  - From 0.5 and from 0.25 change one and two problems more (14.5 %, 15.7 %).
+- **The prefix check barely applies.** Only 2.4 % of the full rerun's traces match G11's token for token
+  (Amendment 2: G11 ran on torch 2.15.0+cu132).
+  - Few traces keep G11's tokens up to the mask's start: 16 problems for from 0.25, 7 for from 0.5, and 1
+    for from 0.75.
+  - None of these traces changed its answer.
+- **Hiding the image from the first generated token is costly.** It changes 65 % of answers and halves
+  accuracy (57 → 29 %). On Vision Only, where the question is in the image, it changes 88 %.
+
+**Secondary readout: forced close** (Amendment 1; not deciding). See the full table in
+[results/analysis.md](results/analysis.md).
+- **Every capped trace was closed and answered.**
+  - The scorer parsed every forced answer except one: a FastV multiple-choice trace that used the whole
+    1,024-token budget without giving a letter.
+  - About a third of forced answers ran to the budget (17 of 61).
+- **Change rate with forced answers counted:**
+  - full rerun 9.6 %;
+  - from 0: 56.6 %; from 0.25: 9.6 %; from 0.5: 8.4 %; from 0.75: 7.2 %;
+  - fastv33: 39.8 %.
+- **The rule on forced answers gives `intermediate`** (from 0: 56.6 %, from 0.5: 8.4 %). The pre-registered
+  reading (primary `spread`, forced `front_loaded`) does not apply.
+- **The late masks again match the rerun.** On this readout too, the late masks change no more than the full
+  rerun (9.6 %).
+
+**Loop check** (reported, not deciding; the server's numbers):
+
+| Run | Capped | Loops (share ≥ 0.5) | Median share, capped | Forced answer right |
+|---|---|---|---|---|
+| G11 full | 17 | 5 | 0.13 | — |
+| G11 fastv33 | 26 | 9 | 0.14 | — |
+| G11 dstp | 19 | 6 | 0.30 | — |
+| G11 blank (gray image) | 14 | 5 | 0.45 | — |
+| E013 full | 4 | 1 | 0.11 | 2 of 4 |
+| E013 image hidden from 0 | 17 | 10 | 0.53 | 6 of 17 |
+| E013 fastv33 | 11 | 2 | 0.12 | 3 of 11 (ongoing 2/9, loops 1/2) |
+
+- **Q20: most capped FastV traces are unfinished reasoning, not loops.** In G11, 17 of FastV's 26 capped
+  traces are below the loop cut, and their median share (0.14) is close to full's (0.13).
+- **Loops come with losing the image.** They are most common when the image is gone from decoding: hidden
+  from 0, 10 of 17; G11's gray image, median share 0.45.
+- **Forced answers on FastV's capped traces** are right on 3 of 11, so most of those problems stay lost.
+- **Reference.** Finished traces have a median share of 0.06–0.07 in every run.
+
+**Exploratory follow-ups** (decided 2026-12-14, after seeing the results; not pre-registered; they decide
+nothing). These pair each condition with E013's full rerun on the same problems. Script:
+[exploratory.py](exploratory.py); output: [results/exploratory.md](results/exploratory.md).
+
+| Condition | Changed vs G11: only here / only in rerun (McNemar p) | Accuracy: rerun right & this wrong / reverse (p) |
+|---|---|---|
+| from 0 | 44 / 1 (p ≈ 3e-12) | 24 / 1 (p ≈ 2e-6) |
+| from 0.25 | 8 / 6 (p = 0.79) | 7 / 1 (p = 0.07) |
+| from 0.5 | 6 / 5 (p = 1) | 5 / 2 (p = 0.45) |
+| from 0.75 | 3 / 3 (p = 1) | 2 / 1 (p = 1) |
+| fastv33 | 29 / 4 (p ≈ 1e-5) | 19 / 3 (p ≈ 9e-4) |
+
+- **Paired with the rerun:**
+  - The late masks change about as many answers as the unmasked rerun does, and not the same ones.
+  - Hiding the image from 0, and FastV, change far more.
+- **Accuracy falls step by step as the mask starts earlier:** 56.6 (rerun) → 55.4 → 53.0 → 49.4 → 28.9 %.
+  After 0.25 the losses are 1–6 problems, and none is significant at n = 83.
+- **Against E013's own full rerun,** the change rates are from 0.25: 21.7 %, from 0.5: 18.1 %, from 0.75:
+  12.0 %. There is no same-environment noise floor (only one rerun), so these cannot be read on their own.
+
 ## Gate decision
 
+**G14: passed** (recorded 2026-12-14 with `scripts/gate.py`), from `gate/pass: true`. As pre-registered, this
+means that the Vision Dominant result can be read without Vision Only.
+- **The verdict is `spread`.**
+- **The noise flag is raised:** the unmasked rerun changes 13.3 % of G11's answers. Both thresholds, 5 % and
+  10 %, are inside that noise. Paired with the rerun, the late masks are indistinguishable from it.
+- **The human weighs it.** As pre-registered, the human weighs the noise flag and decides what the result
+  means for the direction.
+
 ## Conclusion
+
+- **Supported:**
+  - The model needs the image during decoding, not only at prefill. Hiding it from the first generated token
+    changes 65 % of answers and halves accuracy, although the question's text tokens read the image during
+    prefill.
+  - FastV 33 % changes 43 % of answers.
+- **Not resolved:** whether the reasoning still needs the image after the first quarter of the trace.
+  - On the pre-registered metric, hiding it from 0.25, 0.5 or 0.75 changes no more answers than rerunning the
+    unmasked model. The noise is about 13 %, largely from the torch change (Amendment 2).
+  - Accuracy falls a little as the mask starts earlier, but within noise at n = 83.
+  - The rule's `spread` comes from that noise. It is not evidence of late dependence.
+- **Truncation (Q20):** most of FastV's capped traces are unfinished reasoning, not loops. Loops are common
+  when the image is gone from decoding.
+- **The step logs** (DSTP score, image attention mass, entropy at layers 1/18/35, every condition) are on the
+  server for roadmap C and D.

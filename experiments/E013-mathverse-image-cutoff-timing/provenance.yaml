@@ -7,28 +7,32 @@ repro_lock: null
 repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per run in runs/E013-mathverse-image-cutoff-timing/<condition>/ (meta.json lists every attempt)."
 planned_vs_executed:
   - planned: "full rerun and img-f0/f25/f50/f75 on the 83 Vision Dominant problems G11's full run finished (415 generations)"
-    executed: false
-    skip_reason: "not yet run"
+    executed: true
+    result_file: "experiments/E013-mathverse-image-cutoff-timing/results/analysis.md"
   - planned: "fastv33 rerun with saved traces on the same 83 problems (loop check; reported, not deciding)"
-    executed: false
-    skip_reason: "not yet run"
+    executed: true
+    result_file: "experiments/E013-mathverse-image-cutoff-timing/results/analysis.md"
   - planned: "vo-img-f0 on the 85 Vision Only problems G11's full run finished (read when Vision Dominant f0 changes < 20 % of answers)"
-    executed: false
-    skip_reason: "not yet run"
+    executed: true
+    result_file: "experiments/E013-mathverse-image-cutoff-timing/results/vo-img-f0/summary.json"
   - planned: "loop check (repeated 8-grams in the last 1,000 tokens) on every capped trace, here and in G11's Vision Dominant runs"
-    executed: false
-    skip_reason: "not yet run"
+    executed: true
+    result_file: "experiments/E013-mathverse-image-cutoff-timing/results/analysis.loops.jsonl"
   - planned: "amendment 1 (2026-12-08, before any run): forced close of every capped trace (Qwen's stop phrase and </think>, then up to 1,024 answer tokens, the condition still active); 2x2 vs G11 full and the decision rule on forced answers, secondary and not deciding"
-    executed: false
-    skip_reason: "not yet run"
+    executed: true
+    result_file: "experiments/E013-mathverse-image-cutoff-timing/results/analysis.md"
   - planned: "amendment 1: ./ck smoke E013 on the real model before the run (img-f0 and fastv33, 3 problems, 768-token cap): every forced answer parsed and within budget"
     executed: false
-    skip_reason: "not yet run"
-negative_results: []
+    skip_reason: "no smoke folder came back with the runs; the main run's forced closes were parsed in 60 of 61 traces"
+negative_results:
+  - "G14's pre-registered verdict is spread, but the noise flag is raised: the unmasked full rerun changes 13.3 % of G11's answers, above both thresholds (5 %, 10 %). Hiding the image from 0.25/0.5/0.75 of the trace changes 15.7/14.5/13.3 %, which (paired with the rerun, exploratory) does not differ from rerun noise. The design could not resolve late dependence."
+  - "Forced-close readout: verdict intermediate (from 0: 56.6 %, from 0.5: 8.4 %); the pre-registered reading (primary spread, forced front_loaded) did not occur."
+  - "./ck smoke E013 was not reported back (no _smoke folder in the archive)."
 known_limitations:
   - "Masking is simulated in attention (KV entries hidden from queries); prefill is untouched, so the prompt's text tokens still carry what they read from the image."
   - "Only the 83 problems on which G11's full trace finished are used; the 17 that hit the cap are excluded by design."
   - "Free-form MathVerse answers are scored by rule (a lower bound on accuracy); the change metric compares extracted answers, numeric within 1 %."
   - "bf16 decoding on a shared GPU is not bit-reproducible across runs; the full rerun measures how many answers change between identical runs."
+  - "Exploratory follow-ups (paired comparisons with the full rerun, results/exploratory.md) were decided after the results and decide nothing."
   - "Software (amendment 2): E013 runs on torch 2.11.0+cu130, while its reference G11 ran on 2.15.0+cu132; the full rerun's change rate includes the version change."
   - "Forced answers (amendment 1) come from traces that had not chosen to stop, so their accuracy is a lower bound; the forced close re-prefills prompt and trace, which in bf16 can differ in the last bits from continuing the decode."

@@ -1,0 +1,21 @@
+{
+  "condition": "fastv33",
+  "kind": "fastv",
+  "keep_ratio": 0.333,
+  "n": 83,
+  "accuracy": 0.37349397590361444,
+  "hit_cap_rate": 0.13253012048192772,
+  "think_closed_rate": 0.891566265060241,
+  "mean_output_tokens": 3530.0843373493976,
+  "mean_visible_visual_frac": 0.3332027710843374,
+  "generation_hours": 3.4810619444444444,
+  "wall_clock_hours_this_attempt": 3.6908104445536933,
+  "attempts": [
+    1
+  ],
+  "source_run": "runs/E010-no-image-control/20261127-131231-vd-full",
+  "source_items": 100,
+  "items_selected": 83,
+  "ref_tokens_available": true,
+  "arm": "vd"
+}
