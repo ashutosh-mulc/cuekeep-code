@@ -1,6 +1,6 @@
 # Results so far
 
-_Last updated: 2026-12-08, from the server runs decoded up to that date._
+_Last updated: 2026-12-14, from the server runs decoded up to that date._
 
 This is the one place to read what has run and what it showed. It aims to answer without re-decoding or
 re-analysing anything.
@@ -21,9 +21,9 @@ re-analysing anything.
 | [E010](../experiments/E010-no-image-control/) | G11 | Does MathVerse need the image, or does the model answer from priors? | ✓ **Pass, exactly on the threshold**; truncation flagged | Recorded 2026-12-03 |
 | [E011](../experiments/E011-counterfactual-chart-pairs/) | G12 | When accuracy looks fine, does pruning still lose the specific evidence? | ✗ **Fail** (`no_gap`): the full model is at ceiling with ~120-token traces | Recorded 2026-12-08 |
 | [E012](../experiments/E012-evidence-mask-timing/) | G13 | When in the trace does the answer depend on the key region? | — | Held: the question moved to G14 (decisions/0011) |
-| [E013](../experiments/E013-mathverse-image-cutoff-timing/) | G14 | When does the reasoning need the image? (MathVerse, image hidden from part of the trace) | — | **Next on the server** |
+| [E013](../experiments/E013-mathverse-image-cutoff-timing/) | G14 | When does the reasoning need the image? (MathVerse, image hidden from part of the trace) | ✓ **Pass; verdict `spread`, but inside rerun noise** (noise flag raised) | Recorded 2026-12-14 |
 | E001, E002, E004, E006 | G2, G6, G4, G7 | Paging fidelity, full-model reference, paging pilot | — | Dropped (0009); never run on real data |
-| E007 | G8, G9 | Attention vs causal reliance per decode step | — | Not built; candidate after G13 |
+| E007 | G8, G9 | Attention vs causal reliance per decode step | — | Not built; candidate after G14 |
 
 Server runs that only checked code (`pytest`, `tiny-*`, `cuda-dryrun-*`, `pt…` tags) are not listed.
 
@@ -255,6 +255,57 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
 
 ---
 
+## E013: MathVerse image cutoff (G14) ✓, verdict inside the noise
+
+- **Used to:** ask when the reasoning needs the image. On MathVerse Vision Dominant, the whole image is
+  hidden from a fraction f of G11's trace length on, with prefill untouched. The answer is compared with
+  G11's full answer.
+- **Setup:**
+  - Problems: the 83 that G11's full run finished. Greedy decoding, 8,192-token cap.
+  - Conditions: a full rerun, f ∈ {0, 0.25, 0.5, 0.75}, FastV 33 %, and Vision Only from 0 (85 problems).
+  - Amendment 1: capped traces are closed by force. Amendment 2: the run used torch 2.11.0+cu130.
+- **Decision rule:**
+  - front-loaded if from 0 > 20 % and from 0.5 < 5 %;
+  - spread if from 0.5 > 10 %;
+  - otherwise intermediate.
+  - The full rerun's change rate is the noise floor, flagged above 5 %.
+- **Runs:** `runs/E013-mathverse-image-cutoff-timing/<condition>/` on 2026-12-08, commit `4f99348` with local
+  changes, 7.9 h on one H100.
+
+| Condition | Changed % [CI] | Accuracy % | Hit cap % | Median tokens |
+|---|---|---|---|---|
+| full (rerun) | 13.3 [7.6, 22.2] | 56.6 | 4.8 | 2,356 |
+| image hidden from 0 | 65.1 [54.3, 74.4] | 28.9 | 20.5 | 3,311 |
+| from 0.25 | 15.7 [9.4, 25.0] | 49.4 | 9.6 | 2,281 |
+| from 0.5 | 14.5 [8.5, 23.6] | 53.0 | 8.4 | 2,309 |
+| from 0.75 | 13.3 [7.6, 22.2] | 55.4 | 8.4 | 2,531 |
+| fastv33 | 43.4 [33.2, 54.1] | 37.3 | 13.3 | 2,599 |
+| Vision Only, from 0 | 88.2 [79.7, 93.5] | 11.8 | 8.2 | 3,658 |
+
+- **Verdict: `spread`; `gate/pass` true; G14 recorded as passed on 2026-12-14.**
+- **The noise flag is raised.** The unmasked rerun changes 13.3 % of G11's answers, so both thresholds are
+  inside the noise. Most of this noise comes from the torch change: only 2.4 % of the rerun's traces match
+  G11's token for token.
+- **Paired with the rerun** (exploratory, after the data):
+  - Hiding the image from 0.25, 0.5 or 0.75 changes as many answers as the rerun does (McNemar p = 0.79, 1,
+    1).
+  - Hiding it from 0 changes far more (p ≈ 3e-12), and so does FastV (p ≈ 1e-5).
+- **Accuracy falls step by step as the mask starts earlier:** 56.6 → 55.4 → 53.0 → 49.4 → 28.9 %. After
+  0.25 the losses are within noise at n = 83.
+- **Forced close (secondary).** 60 of 61 capped traces gave a parseable answer. The rule on forced answers
+  gives `intermediate` (from 0.5: 8.4 %, rerun: 9.6 %).
+- **Loop check (Q20).** In G11, 17 of FastV's 26 capped traces are ongoing reasoning, not loops. Loops are
+  common when the image is gone from decoding (hidden from 0: 10 of 17 capped traces).
+- **Reading:**
+  - The image is needed during decoding: hiding it from the first generated token is costly even though
+    prefill read it.
+  - Whether it is still needed after the first quarter of the trace is below what this design could
+    detect. The `spread` verdict is not evidence of late dependence.
+- **Files:** `experiments/E013-mathverse-image-cutoff-timing/results/` (analysis, loop list, exploratory
+  table, the seven runs).
+
+---
+
 ## What the results say about the current questions
 
 1. **Does the thinking trace need the image?** On MathVerse Vision Dominant, yes, though only just by the
@@ -262,6 +313,11 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
    - a gray image costs 30 points;
    - pruning to a third of the image tokens costs 15;
    - about two thirds of that pruning loss shows up as traces that never finish.
+
+   **When it needs it (G14):** at the start of decoding, clearly. Hiding the image from the first generated
+   token changes 65 % of answers, although prefill had read it. From a quarter of the trace on, hiding it
+   changes no more answers than rerunning the unmasked model (about 13 %). So late dependence, if any, is
+   below what E013 could detect.
 2. **Does attention move during decoding?** Somewhat: by about 5–8 points of attention mass at a 10 %
    budget (E003), and the runs are not consistent. That limits how much any re-admission scheme can recover.
 3. **Is DSTP's detector robust?** Not yet tested properly.
@@ -269,11 +325,23 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
      hurts (AUROC 0.65–0.77); it does not predict its own failures.
    - Budget-matched FastV (G12): on chart pairs, DSTP's edge is explained by its extra budget. On
      MathVerse this is still untested.
-   - The detection score under a known evidence removal (G13's per-step logs) is held with G13.
+   - The detection score under a known evidence removal now has data: E013's per-step logs (DSTP score,
+     attention mass on the image, entropy, under each mask) are on the server, not yet analysed.
 4. **Does pruning hide failures that accuracy misses?** Not on synthetic chart pairs (G12 `no_gap`): the
    task is too easy, with ~120-token traces, so it could not show a gap there.
 
 ## Open decisions (human)
+
+- **G14: how to read `spread` with the noise flag raised** (pre-registered as the human's call). The late masks
+  do not differ from the unmasked rerun, and the noise (13 %) is above both thresholds. Options:
+  - **(a) Read it as front-loaded within this design's resolution,** and go on to the analyses of E013's step
+    logs (roadmap C, D), which need no new generation.
+  - **(b) First measure noise in the same environment.**
+    - Run a second full rerun on torch 2.11 (about 3 h).
+    - If decoding repeats exactly within an environment, comparing each mask with E013's own rerun measures
+      the mask alone. That comparison was not pre-registered.
+  - **(c) Build a null perturbation into a new gate,** for example hiding as many random non-image tokens
+    from the same step. "Answer changed" then counts only beyond what any perturbation does (Q25).
 
 - **G12 `no_gap`: decided 2026-12-08 by the human** ([decisions/0011](decisions/0011-after-g12-timing-on-mathverse.md)).
   - The timing question moves to MathVerse Vision Dominant as G14 (E013), next on the server.
@@ -285,4 +353,5 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
 - **DSTP comparability (Q17).** Compare our signal layer and head averaging with the earlier harness
   before interpreting any DSTP result further (G12's verdict does not depend on it).
 - **Vision Dominant as the deciding arm (Q18):** confirmed by the human on 2026-12-08.
-- **After G14:** design the DSTP-detector analysis and G8/G9 (E007) from E013's logs.
+- **After G14:** design the DSTP-detector analysis and G8/G9 (E007) from E013's logs (the logs are on the
+  server; the analyses run there).

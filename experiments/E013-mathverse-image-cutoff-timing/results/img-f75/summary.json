@@ -1,0 +1,21 @@
+{
+  "condition": "img-f75",
+  "kind": "region_mask",
+  "keep_ratio": null,
+  "n": 83,
+  "accuracy": 0.5542168674698795,
+  "hit_cap_rate": 0.08433734939759036,
+  "think_closed_rate": 0.9156626506024096,
+  "mean_output_tokens": 3057.4939759036147,
+  "mean_visible_visual_frac": 0.7269353012048193,
+  "generation_hours": 3.364170833333333,
+  "wall_clock_hours_this_attempt": 3.4769002486599816,
+  "attempts": [
+    1
+  ],
+  "source_run": "runs/E010-no-image-control/20261127-131231-vd-full",
+  "source_items": 100,
+  "items_selected": 83,
+  "ref_tokens_available": true,
+  "arm": "vd"
+}

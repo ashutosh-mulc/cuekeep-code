@@ -172,4 +172,12 @@ gates:
     unlocks:
     - direction decision (human)
     - DSTP-detector and per-step reliance analyses (from its step logs)
-    status: pending
+    status: passed
+    evidence: runs/E013-mathverse-image-cutoff-timing/analysis
+    note: '2026-12-14 from gate/pass true (Vision Dominant readable on its own: from 0 changed 65.1 %
+      > 20 %). gate/verdict spread (from 0.5 14.5 % > 10 %), but gate/flag_noise raised: the full rerun
+      changes 13.3 % of G11''s answers, and the late masks (0.25/0.5/0.75: 15.7/14.5/13.3 %) do not differ
+      from it (paired, exploratory). Forced readout: intermediate. Run on torch 2.11.0+cu130 vs G11''s
+      2.15.0+cu132. Human weighs the noise flag and the direction.'
+    decided_by: agent
+    decided: '2026-12-14'

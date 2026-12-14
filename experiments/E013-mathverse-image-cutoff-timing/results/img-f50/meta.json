@@ -1,0 +1,41 @@
+{
+  "exp_id": "E013-mathverse-image-cutoff-timing",
+  "name": "img-f50",
+  "tag": null,
+  "started": "2026-12-08T14:01:58",
+  "attempts": [
+    {
+      "n": 1,
+      "started": "2026-12-08T14:01:58",
+      "host": "run209323-e013-g14",
+      "pid": 2167,
+      "argv": [
+        "/group-volume/a.mulchandan/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "/group-volume/a.mulchandan/Research/ICML2027/cuekeep-code/experiments/E013-mathverse-image-cutoff-timing/config.gate.yaml",
+        "img-f50",
+        "--prefix",
+        ""
+      ],
+      "git_sha": "4f99348e6b38450ddfae9e036b39ff925fab2080",
+      "git_dirty": true,
+      "status": "ok",
+      "loaded": "2026-12-08T14:02:14",
+      "ended": "2026-12-08T17:54:05",
+      "seconds": 13927.0
+    }
+  ],
+  "git_sha": "4f99348e6b38450ddfae9e036b39ff925fab2080",
+  "git_dirty": true,
+  "argv": [
+    "/group-volume/a.mulchandan/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+    "worker",
+    "/group-volume/a.mulchandan/Research/ICML2027/cuekeep-code/experiments/E013-mathverse-image-cutoff-timing/config.gate.yaml",
+    "img-f50",
+    "--prefix",
+    ""
+  ],
+  "status": "ok",
+  "ended": "2026-12-08T17:54:05",
+  "seconds": 13927.0
+}

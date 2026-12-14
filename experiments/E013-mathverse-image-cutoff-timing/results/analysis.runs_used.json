@@ -1,0 +1,9 @@
+{
+  "vd/fastv33": "runs/E013-mathverse-image-cutoff-timing/fastv33",
+  "vd/full": "runs/E013-mathverse-image-cutoff-timing/full",
+  "vd/img-f0": "runs/E013-mathverse-image-cutoff-timing/img-f0",
+  "vd/img-f25": "runs/E013-mathverse-image-cutoff-timing/img-f25",
+  "vd/img-f50": "runs/E013-mathverse-image-cutoff-timing/img-f50",
+  "vd/img-f75": "runs/E013-mathverse-image-cutoff-timing/img-f75",
+  "vo/vo-img-f0": "runs/E013-mathverse-image-cutoff-timing/vo-img-f0"
+}

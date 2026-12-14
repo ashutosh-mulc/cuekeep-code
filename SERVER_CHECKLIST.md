@@ -1,10 +1,11 @@
 # Server checklist (GPU agent)
 
-Rewritten 2026-12-03; commands changed to `./ck` on 2026-12-08; this round set on 2026-12-08 (smoke check
-added the same day, with E013's amendment 1).
+Rewritten 2026-12-03; commands changed to `./ck` on 2026-12-08; G14's round done on 2026-12-08 and recorded
+on 2026-12-14.
 
-**This round: G14 (E013), MathVerse image cutoff:** a 10-minute check on the real model, then one run of
-about 7–9 h. Do not rerun E011 or E012: G12 is decided, and G13 is held.
+**Nothing to run right now.** G14 (E013) ran and is recorded. The human decides how to read it before the
+next round (research/results.md, Open decisions). Do not rerun E011, E012 or E013. Keep every `.gz` file in
+`runs/E013-mathverse-image-cutoff-timing/`: the next analyses read the step logs and token ids there.
 
 Read this file before doing anything on the server.
 - **How `./ck` works, and what to do when something fails:** [RUNNING.md](RUNNING.md).
@@ -20,10 +21,10 @@ Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
 
 | | Step | Status |
 |---|---|---|
-| ☐ | Step 0: `git pull`, `uv sync`, `./ck check` | **Next** |
-| ☐ | Step 1: `./ck smoke E013 --gpus 0`: the forced close on the real model (about 10 min) | |
-| ☐ | Step 2: `./ck run E013 --gpus 0`: seven conditions and the analysis (about 7–9 h) | |
-| ☐ | Step 3: `./ck report E013` | |
+| ☑ | Step 0: `git pull`, `uv sync`, `./ck check` | done: torch 2.11.0+cu130 on an H100, commit `4f99348` |
+| ? | Step 1: `./ck smoke E013 --gpus 0`: the forced close on the real model (about 10 min) | not reported; the main run's forced closes parsed in 60 of 61 traces |
+| ☑ | Step 2: `./ck run E013 --gpus 0`: seven conditions and the analysis (about 7–9 h) | done 2026-12-08, 7.9 h; all seven conditions complete |
+| ☑ | Step 3: report | sent as an `encode_dir.sh` archive of the run folder; decoded 2026-12-14. **Next time use `./ck report E013`**: the archive left out each condition's `config.yaml` and `run_config.json`, `analysis.md` and the full texts |
 
 ### Done in earlier rounds (do not rerun)
 
@@ -38,6 +39,7 @@ Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
 | ☑ | G11 | E010, Vision Only arm (4 conditions) | 2026-11-27/28, 5.0 h | `runs/E010-no-image-control/20261127-202754-vo-*` | done |
 | ☑ | G11 | E010 analysis | 2026-11-28 | `runs/E010-no-image-control/20261128-012946-analysis` | **passed**, exactly on the threshold, with truncation flagged (recorded 2026-12-03) |
 | ☑ | G12 | E011, chart pairs (4 conditions + analysis) | 2026-11-27, 33 min | `runs/E011-counterfactual-chart-pairs/20261127-194228-*`, `20261127-201548-fastv-matched`, `20261127-202749-analysis` | **failed** (`no_gap`; full at ceiling), recorded 2026-12-08 |
+| ☑ | G14 | E013, MathVerse image cutoff (7 conditions + analysis) | 2026-12-08, 7.9 h | `runs/E013-mathverse-image-cutoff-timing/{full,img-f0,img-f25,img-f50,img-f75,vo-img-f0,fastv33,analysis}` | **passed**, verdict `spread` with the noise flag raised (recorded 2026-12-14) |
 | ☑ | G12 | E011, two repeats of the same config | 2026-12-07 | `runs/E011-counterfactual-chart-pairs/20261207-105647-*`, `20261207-121534-*`, `20261207-181029-fastv-matched` | same verdict; not needed |
 | ✗ | G13 | E012, evidence-mask timing on chart pairs | — | — | held after G12's `no_gap`; the question moved to G14 ([decisions/0011](research/decisions/0011-after-g12-timing-on-mathverse.md)). Do not run |
 
@@ -76,6 +78,9 @@ Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
     this round runs it.
 
 ---
+
+> **G14's round is done.** Steps 0–3 below are kept for reference. Do not run them again: `./ck run E013`
+> would only find every condition finished.
 
 ## Step 0: sync, install, check (about 20 minutes)
 
