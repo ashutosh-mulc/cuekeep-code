@@ -363,4 +363,5 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
   before interpreting any DSTP result further (G12's verdict does not depend on it).
 - **Vision Dominant as the deciding arm (Q18):** confirmed by the human on 2026-12-08.
 - **After G14:** design the DSTP-detector analysis and G8/G9 (E007) from E013's logs (the logs are on the
-  server; the analyses run there).
+  server; the analyses run there). 2026-12-15: the DSTP-detector analysis is pre-registered as E014 (G15). It
+  is ready for the server (CPU, about a minute) once the human has reviewed its thresholds.

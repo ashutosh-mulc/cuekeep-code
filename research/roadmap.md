@@ -1,6 +1,6 @@
 # Roadmap
 
-_Last updated: 2026-12-08 · Target: ICML 2027 submission (late Jan 2027; confirm the exact date when the call is out)_
+_Last updated: 2026-12-15 · Target: ICML 2027 submission (late Jan 2027; confirm the exact date when the call is out)_
 
 **Direction (2026-12-03, [decisions/0009](decisions/0009-drop-paging-focus-attention-and-dstp.md)):**
 paging and inference optimisation are dropped. The paper asks two questions:
@@ -58,7 +58,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
   - From 0.25 on, a mask changes no more answers than an unmasked rerun (13 %).
   - How to read it is the human's call: see results.md, Open decisions (options a–c), and Q25.
 
-### C. DSTP's detector (proposed E014) ☐ (pre-register after B, from E013's step logs)
+### C. DSTP's detector (E014, gate G15) ◐ (pre-registered 2026-12-15; runs on the server's CPU, minutes)
 - **C1, budget.** Does DSTP beat FastV at the same budget? On chart pairs, no: G12's `fastv-matched`
   matches DSTP. On MathVerse it is untested (G11 had no budget-matched condition).
 - **C2, reaction to evidence removal.** In E013's step logs, does DSTP's score cross its threshold soon after
@@ -70,6 +70,13 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
     of steps inside a re-admission window.
   - Its per-item rate separates the items FastV damages (AUROC 0.65–0.77), but not its own errors.
 - **Before reading any DSTP rows:** check our signal layer and head averaging against the earlier harness (Q17).
+- **2026-12-15: E014 pre-registered (G15).** It tests C2 and reports C3, from E013's step logs, without new
+  generation. Each masked trace is compared with itself before its mask step, against the unmasked rerun's own change
+  at the same step (Q26).
+  - Decided on DSTP's score at layer 1, unpruned: AUROC of masked vs unmasked changes; ≥ 0.70 with a positive CI is
+    `reacts` (pass). Layers 18 and 35, the attention mass on the image and entropy are reported.
+  - C1 is left out: at n = 83 with 13 % rerun noise, a 5-point accuracy difference cannot be resolved.
+  - Server: `./ck run E014` where E013's condition folders and their `.gz` files are, then `./ck report E014`.
 
 ### D. Attention vs causal reliance per decoding step (G8/G9, E007) ☐ (after B; needs building)
 - At sampled decoding steps, hide image areas from that step's query alone, then compare the effect on the
@@ -91,7 +98,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
 - Main tiers only for the gates that pass in C and D, on the test split.
 - Then the ARS pipeline (`paper/`), with provenance from `scripts/export_provenance.py`.
 
-**What can happen now:** the human reads G14 (results.md, Open decisions). Nothing is queued on the server until then. On the laptop, the pre-registrations for C and D can be drafted from E013's logs. 2026-12-15: greedy reruns on the server do not reproduce each other (Q26), so C and D should compare signals within a trace, before vs after its mask step, not across conditions at the same step.
+**What can happen now:** the human reads G14 (results.md, Open decisions). E014 (C) is ready for the server once the human has reviewed its thresholds; it needs no GPU. On the laptop, the pre-registrations for C and D can be drafted from E013's logs. 2026-12-15: greedy reruns on the server do not reproduce each other (Q26), so C and D should compare signals within a trace, before vs after its mask step, not across conditions at the same step.
 
 ---
 

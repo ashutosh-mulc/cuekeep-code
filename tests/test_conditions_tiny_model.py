@@ -347,6 +347,58 @@ def test_e013_dry_run_end_to_end(tiny_dir, tmp_path):
     assert "Smoke check" in out.read_text()
 
 
+def test_e014_dry_run_end_to_end(tiny_dir, tmp_path):
+    """`./ck dryrun E014`: E010 and E013 on the tiny model, then E014's summary of E013's step logs and the G15
+    analysis. Before t a masked trace is the unmasked rerun (same code, same inputs), so its window before t and its
+    profile bins before t must equal the unmasked ones, and only steps from t on can differ: this checks that step t
+    in the logs is the first masked step. The report brings back the unit rows and trace summaries, not the logs."""
+    pytest.importorskip("datasets")
+    import base64
+    import io
+    import lzma
+    import tarfile
+
+    from cuekeep.tracking.records import read_jsonl
+    root = tmp_path / "dry"
+    env = {**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")}
+    r = subprocess.run([sys.executable, "-m", "cuekeep.cli", "dryrun", "E014", "--root", str(root)], cwd=REPO_ROOT,
+                       capture_output=True, text=True, timeout=900, env=env)
+    assert r.returncode == 0 and "DRY RUN OK: E014" in r.stdout, r.stdout[-4000:] + r.stderr[-4000:]
+    e14 = root / "runs" / "E014-dstp-detector-under-image-removal"
+    units = read_jsonl(e14 / "summary" / "results.jsonl")[0]
+    assert len(units) == 9 and all(u["eligible"] for u in units)              # 3 problems × 3 fractions
+    assert sorted({u["t"] for u in units}) == [4, 8, 12]                       # floor(f × 16)
+    # bf16 on CUDA (the server's `./ck check`), float32 on the CPU: same-input runs agree to that precision
+    same = (lambda a, b: a == pytest.approx(b, abs=1e-2)) if torch.cuda.is_available() else (lambda a, b: a == b)
+    for u in units:
+        assert u["steps_len_mask"] == u["T_mask"] == 16 and u["steps_len_null"] == u["T_null"] == 16
+        assert set(u["signals"]) == {"rvis_cos/1", "key_mass/1", "entropy"}  # the tiny model has 4 layers
+        k = u["profile_span"] // u["profile_bin"]                              # bins before t
+        for d in u["signals"].values():
+            assert same(d["mask"]["before"], d["null"]["before"])
+            assert all(a is None and b is None or same(a, b) for a, b in zip(d["mask"]["profile"][:k],
+                                                                              d["null"]["profile"][:k]))
+    assert any(u["signals"]["rvis_cos/1"]["mask"]["after"] != u["signals"]["rvis_cos/1"]["null"]["after"]
+               for u in units)                                                  # the mask does change the step
+    traces = read_jsonl(e14 / "summary" / "traces.jsonl")[0]
+    assert len(traces) == 7 * 3 and all(t["steps_len"] == t["T"] for t in traces)
+    rc = json.loads((e14 / "summary" / "run_config.json").read_text())
+    assert len(rc["files"]) == 7 and all(len(f["steps.jsonl.gz"]) == 64 for f in rc["files"].values())
+    s = json.loads((e14 / "analysis" / "summary.json").read_text())
+    assert s["gate/verdict"] in ("reacts", "weak", "no_reaction", "reacts_opposite") and isinstance(s["gate/pass"], bool)
+    assert s["gate/flag_steps_length_mismatch"] == 0 and s["gate/n_units"] == 9
+
+    out = tmp_path / "report.txt"
+    r = subprocess.run([sys.executable, "-m", "cuekeep.cli", "report", "E014", "--out", str(out)], cwd=REPO_ROOT,
+                       capture_output=True, text=True, timeout=300, env={**env, "CUEKEEP_RUNS": str(root / "runs")})
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    payload = "".join(line for line in out.read_text().splitlines() if not line.startswith("#"))
+    names = tarfile.open(fileobj=io.BytesIO(lzma.decompress(base64.b64decode(payload)))).getnames()
+    base = "runs/E014-dstp-detector-under-image-removal"
+    assert {f"{base}/summary/results.jsonl", f"{base}/summary/traces.jsonl", f"{base}/analysis/analysis.md"} <= set(names)
+    assert not any(n.endswith(".gz") for n in names)
+
+
 def _gen_n(adapter, inp, n, policy=None):
     from cuekeep.conditions import VisualKeyMasking
     with torch.inference_mode(), VisualKeyMasking(adapter.model, policy):

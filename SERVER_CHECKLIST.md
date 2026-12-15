@@ -1,11 +1,12 @@
 # Server checklist (GPU agent)
 
 Rewritten 2026-12-03; commands changed to `./ck` on 2026-12-08; G14's round done on 2026-12-08 and recorded
-on 2026-12-14.
+on 2026-12-14; G15 (E014) added 2026-12-15.
 
-**Nothing to run right now.** G14 (E013) ran and is recorded. The human decides how to read it before the
-next round (research/results.md, Open decisions). Do not rerun E011, E012 or E013. Keep every `.gz` file in
-`runs/E013-mathverse-image-cutoff-timing/`: the next analyses read the step logs and token ids there.
+**Next round: G15 (E014), when the human says go.** E014 is pre-registered (2026-12-15). Its thresholds wait for
+the human's review; start only when told. It needs no GPU: it summarises E013's step logs on the CPU in about a
+minute. Do not rerun E011, E012 or E013. Keep every `.gz` file in `runs/E013-mathverse-image-cutoff-timing/`:
+E014 reads the step logs and token ids there.
 
 Read this file before doing anything on the server.
 - **How `./ck` works, and what to do when something fails:** [RUNNING.md](RUNNING.md).
@@ -17,7 +18,15 @@ Read this file before doing anything on the server.
 The laptop ticks these from the decoded reports; the server cannot push, so it does not tick them.
 Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
 
-### This round (G14)
+### Next round (G15, E014): start when the human says go
+
+| | Step | Status |
+|---|---|---|
+| ☐ | Step 0: `git pull`, then `./ck check` (tests and dry runs, now with E014) | |
+| ☐ | Step 1: `./ck run E014`, on the machine whose `runs/E013-mathverse-image-cutoff-timing/<condition>/` folders have their `.gz` files. The workstation's copy very likely does: its `.gz` files total 4–6 MB per condition, far more than the texts (0.2 MB) and token ids. CPU only, about a minute. If it says `steps.jsonl.gz is missing`, run it on the job host instead | |
+| ☐ | Step 2: `./ck report E014`, and paste the file back (about 4,000 lines, so one part) | |
+
+### Last round (G14)
 
 | | Step | Status |
 |---|---|---|

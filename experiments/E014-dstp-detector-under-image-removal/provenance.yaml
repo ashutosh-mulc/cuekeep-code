@@ -1,0 +1,27 @@
+# ARS Material Passport `experiment_provenance[]` entry (schema: ARS shared/contracts/passport/experiment_provenance_entry.schema.json).
+# Exported with `python scripts/export_provenance.py`. Keep it honest: ARS integrity gates check claims against it.
+experiment_id: "E014"
+title: "DSTP's detector under image removal (gate G15)"
+description: "No generation. From E013's per-step logs, for each of the 83 MathVerse Vision Dominant problems and each mask fraction f in {0.25, 0.5, 0.75}: the change of DSTP's detection score (unpruned RVIS, layer 1) from the 128 steps before the image is hidden to the 128 steps after, in the masked trace, against the same change at the same step in E013's unmasked rerun. Decided by the AUROC of masked vs unmasked changes, with problem-level bootstrap CIs. Reported: the same for RVIS at layers 18/35, attention mass on the image and entropy; DSTP's trigger simulated on the scores (hits vs false alarms); trigger rates over whole traces in all seven E013 conditions."
+repro_lock: null
+repro_lock_reason: "Analysis of GPU-run logs, outside ARS, with no ARS prompts to hash. Config, git SHA, environment and the SHA-256 of every E013 file read are recorded in runs/E014-dstp-detector-under-image-removal/summary/ (run_config.json, meta.json)."
+planned_vs_executed:
+  - planned: "G15: AUROC and paired difference of the rvis_cos/1 response (after - before the mask step, 128-step windows), masked vs unmasked, on up to 249 units (83 problems x 3 fractions)"
+    executed: false
+    skip_reason: "pre-registered 2026-12-15; not yet run on the server"
+  - planned: "reported: the same for rvis_cos/18, rvis_cos/35, key_mass/1, key_mass/18, key_mass/35 and entropy"
+    executed: false
+    skip_reason: "not yet run"
+  - planned: "reported: DSTP's trigger simulated on the primary score (tau 0.75, L 20): hits in masked vs false alarms in unmasked traces within 128 steps of t"
+    executed: false
+    skip_reason: "not yet run"
+  - planned: "reported: trigger rate per 1,000 steps and share of steps below tau over whole traces, all seven E013 conditions; per-problem AUROC against img-f0's answer changes"
+    executed: false
+    skip_reason: "not yet run"
+negative_results: []
+known_limitations:
+  - "The logged score is DSTP's RVIS over all visual tokens (unpruned), not DSTP's run-time score over FastV's retained tokens (Eq. 4-5); E013's masked traces are not pruned."
+  - "Hiding the whole image is a removal of evidence, not a measure of need: after a quarter of the trace it changes answers no more than a rerun (G14). A reaction shows the score registers the image's absence, not that the trace needed it."
+  - "E013's conditions diverge from each other before their mask steps (Q26), so every comparison is within a trace (before vs after t), with the unmasked rerun's own change at t as the null; the masked and unmasked windows are different texts."
+  - "One window size (128 steps) and one primary layer (1), fixed before the run; the other layers and signals are reported, not deciding."
+  - "Q17 (comparison with the earlier DSTP harness's code) is still open."
