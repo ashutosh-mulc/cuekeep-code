@@ -22,9 +22,9 @@ Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
 | | Step | Status |
 |---|---|---|
 | ☑ | Step 0: `git pull`, `uv sync`, `./ck check` | done: torch 2.11.0+cu130 on an H100, commit `4f99348` |
-| ? | Step 1: `./ck smoke E013 --gpus 0`: the forced close on the real model (about 10 min) | not reported; the main run's forced closes parsed in 60 of 61 traces |
+| ? | Step 1: `./ck smoke E013 --gpus 0`: the forced close on the real model (about 10 min) | not reported (no `_smoke` folder in either archive); no longer needed: the main run's forced closes parsed in 60 of 61 traces |
 | ☑ | Step 2: `./ck run E013 --gpus 0`: seven conditions and the analysis (about 7–9 h) | done 2026-12-08, 7.9 h; all seven conditions complete |
-| ☑ | Step 3: report | sent as an `encode_dir.sh` archive of the run folder; decoded 2026-12-14. **Next time use `./ck report E013`**: the archive left out each condition's `config.yaml` and `run_config.json`, `analysis.md` and the full texts |
+| ☑ | Step 3: report | sent as an `encode_dir.sh` archive of the run folder (decoded 2026-12-14), then as `./ck report E013` with the full texts (merged from three parts and decoded 2026-12-15). Both came from the workstation's copy of the runs, which lacks each condition's `config.yaml` and `run_config.json`, and any `_smoke` folder. **Next time, copy whole condition folders** (or run `./ck report` where the runs were made) |
 
 ### Done in earlier rounds (do not rerun)
 
