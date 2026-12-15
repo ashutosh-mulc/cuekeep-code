@@ -181,3 +181,11 @@ gates:
       2.15.0+cu132. Human weighs the noise flag and the direction.'
     decided_by: agent
     decided: '2026-12-14'
+  G15:
+    title: Does DSTP's detection score react when the image is hidden? (E013's step logs)
+    experiment: E014-dstp-detector-under-image-removal
+    unlocks:
+    - need-specific detector test or per-step reliance probe (human)
+    - DSTP-detector main tier (human)
+    status: pending
+    note: Pre-registered 2026-12-15 in E014's README. No generation; runs on the CPU where E013's step logs are.

@@ -43,4 +43,5 @@ All results so far, with the numbers and caveats, are collected in [research/res
 | [E011](E011-counterfactual-chart-pairs/) | Counterfactual chart pairs under pruning (plan gate 2) | G12 | — (gate only) | ✗ G12 failed (`no_gap`; full at ceiling), 2026-12-08 | — | 2026-11-26 |
 | [E012](E012-evidence-mask-timing/) | Evidence-mask timing (plan gate 3) | G13 | — (gate only) | ☐ held: G12 failed; question moved to E013 (G14) | — | 2026-11-26 |
 | [E013](E013-mathverse-image-cutoff-timing/) | MathVerse image-cutoff timing (when the reasoning needs the image) | G14 | — (gate only) | ✓ G14 passed: verdict `spread`, but inside rerun noise (13 %); image needed from the first decode step (65 % changed) | Hiding the image from 0 changes 65 % of answers; from 0.25 on, no more than an unmasked rerun | 2026-12-08 |
+| [E014](E014-dstp-detector-under-image-removal/) | DSTP's detector under image removal (from E013's step logs; no generation) | G15 | — (gate only) | ☐ pre-registered; runs on the server's CPU where E013's logs are | — | 2026-12-15 |
 <!-- index:end -->

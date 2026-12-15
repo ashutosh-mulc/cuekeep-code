@@ -1,4 +1,4 @@
-"""Gate verdicts for G11–G14, computed from the condition runs (`./ck analyze`).
+"""Gate verdicts for G11–G15, computed from the condition runs (`./ck analyze`).
 
 Each gate reads the finished run of every condition it needs (runs/<E###>/<condition>/, or the runs given
 explicitly), pairs
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from pathlib import Path
 from statistics import median
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
@@ -641,4 +642,194 @@ def forced_by_loop(details: List[Dict[str, Any]], out: Dict[str, Any]) -> List[s
     return md + [""]
 
 
-ANALYZERS = {"G11": analyze_g11, "G12": analyze_g12, "G13": analyze_g13, "G14": analyze_g14}
+# ----------------------------------------------------------------------------- G15: DSTP's detector under evidence removal
+
+def g15_verdict(a: float, lo: float, hi: float, g: Dict[str, Any]) -> str:
+    """The pre-registered rule on one signal: AUROC of the masked vs unmasked response, and the CI of the paired
+    mean difference (masked − unmasked)."""
+    if a != a:
+        return "incomplete"
+    a = _r(a)
+    if a >= g["reacts_auroc_min"] and lo > 0:
+        return "reacts"
+    if a <= g["opposite_auroc_max"] and hi < 0:
+        return "reacts_opposite"
+    if _r(abs(a - 0.5)) < g["no_reaction_band"]:
+        return "no_reaction"
+    return "weak"
+
+
+def _signal_order(name: str) -> Tuple[int, int]:
+    kind, _, layer = name.partition("/")
+    return ({"rvis_cos": 0, "key_mass": 1, "entropy": 2}.get(kind, 3), int(layer) if layer.isdigit() else 0)
+
+
+def _fmt(x: Optional[float], nd: int = 3) -> str:
+    return "—" if x is None or x != x else f"{x:.{nd}f}"
+
+
+def analyze_g15(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[str, Path]] = None,
+                **_: Any) -> Tuple[str, Dict[str, Any]]:
+    """G15 (E014): does DSTP's detection score react when the image is hidden, within a trace? Units are
+    (problem, mask fraction); each compares the masked trace with E013's unmasked rerun at the same step t."""
+    import numpy as np
+
+    from .step_signals import auroc, cluster_bootstrap
+
+    name = g.get("run", "summary")
+    rows = runs.get(name, [])
+    units = [r for r in rows if r.get("eligible")]
+    primary, dirn = g["primary"], g["direction"]
+    n_boot, seed = int(g.get("n_boot", 2000)), int(g.get("seed", 0))
+    st = units[0] if units else {}              # the summariser's settings, stored on every unit row
+    w, tau, L = st.get("window"), st.get("tau"), st.get("dstp_window")
+    out: Dict[str, Any] = {"gate/n_units": len(units), "gate/n_problems": len({u["id"] for u in units}),
+                           "gate/units_not_used": dict(sorted(Counter(str(r.get("why")) for r in rows
+                                                                      if not r.get("eligible")).items()))}
+    md = ["## G15: does DSTP's detection score react when the image is hidden? (E013's step logs)", "",
+          f"Unit = one problem at one mask fraction (0.25, 0.5, 0.75): the trace with the image hidden from step t, "
+          f"and E013's unmasked rerun (`full`) at the same t. Response = direction × (mean over [t, t+{w}) − mean "
+          f"over [t−{w}, t)), within each trace; direction −1 for the RVIS score (DSTP fires when it falls), +1 for "
+          "the attention mass on the image and for entropy. AUROC = P(masked response > unmasked response) over all "
+          f"pairs of units; CIs resample problems ({n_boot:,} times).", "",
+          f"Units used: {len(units)} on {out['gate/n_problems']} problems; not used: "
+          + (", ".join(f"{k} {v}" for k, v in out["gate/units_not_used"].items()) or "none") + ".", "",
+          "| signal | n | AUROC [95% CI] | mean response, masked | unmasked | paired difference [95% CI] | reading |",
+          "|---|---|---|---|---|---|---|"]
+
+    def side(u, sig, which):
+        d = u["signals"][sig][which]
+        return None if d.get("before") is None or d.get("after") is None else d["after"] - d["before"]
+
+    per: Dict[str, Dict[str, Any]] = {}
+    sigs = sorted({s for u in units for s in u["signals"]}, key=_signal_order)
+    for sig in sigs:
+        sgn = float(dirn[sig.split("/")[0]])
+        us = [u for u in units if sig in u["signals"] and side(u, sig, "mask") is not None
+              and side(u, sig, "null") is not None]
+        if not us:
+            continue
+        rm = np.array([sgn * side(u, sig, "mask") for u in us])
+        rn = np.array([sgn * side(u, sig, "null") for u in us])
+        cl = [u["id"] for u in us]
+        a = auroc(rm, rn)
+        a_lo, a_hi = cluster_bootstrap(cl, lambda ix: auroc(rm[ix], rn[ix]), n_boot, seed)
+        e_lo, e_hi = cluster_bootstrap(cl, lambda ix: float((rm[ix] - rn[ix]).mean()), n_boot, seed)
+        v = g15_verdict(a, e_lo, e_hi, g)
+        per[sig] = {"n": len(us), "auroc": a, "auroc_ci": [a_lo, a_hi], "mean_masked": float(rm.mean()),
+                    "mean_null": float(rn.mean()), "effect": float((rm - rn).mean()), "effect_ci": [e_lo, e_hi],
+                    "reading": v, "units": us, "rm": rm, "rn": rn}
+        md.append(f"| {sig}{' (primary)' if sig == primary else ''} | {len(us)} | {a:.3f} [{a_lo:.3f}, {a_hi:.3f}] "
+                  f"| {rm.mean():+.4f} | {rn.mean():+.4f} | {(rm - rn).mean():+.4f} [{e_lo:+.4f}, {e_hi:+.4f}] | {v} |")
+        out[f"signal/{sig}/auroc"] = a
+        out[f"signal/{sig}/auroc_ci"] = [a_lo, a_hi]
+        out[f"signal/{sig}/effect"] = float((rm - rn).mean())
+        out[f"signal/{sig}/effect_ci"] = [e_lo, e_hi]
+        out[f"signal/{sig}/reading"] = v
+        out[f"signal/{sig}/n"] = len(us)
+
+    p = per.get(primary)
+    if p is None or p["n"] < int(g["min_units"]):
+        out.update({"gate/verdict": "incomplete", "gate/pass": False})
+        md += ["", f"**Verdict: incomplete** ({primary}: {p['n'] if p else 0} usable units; at least {g['min_units']} "
+               "are needed)."]
+        return "\n".join(md), out
+    verdict = p["reading"]
+    out.update({"gate/primary": primary, "gate/primary_auroc": p["auroc"], "gate/primary_auroc_ci": p["auroc_ci"],
+                "gate/primary_effect": p["effect"], "gate/primary_effect_ci": p["effect_ci"],
+                "gate/verdict": verdict, "gate/pass": verdict == "reacts",
+                "gate/readings": {s: v["reading"] for s, v in per.items()}})
+    md += ["", f"Rule (pre-registered, on {primary}): AUROC ≥ {g['reacts_auroc_min']} and the paired difference's CI "
+           f"above 0 → reacts; AUROC ≤ {g['opposite_auroc_max']} and the CI below 0 → reacts_opposite; "
+           f"|AUROC − 0.5| < {g['no_reaction_band']} → no_reaction; otherwise weak. **Verdict: {verdict}** "
+           f"(AUROC {p['auroc']:.3f}). `gate/pass` = reacts. The other rows are reported, not deciding."]
+
+    # Secondary (reported): DSTP's simulated trigger in [t, t + W), masked (hit) vs unmasked (false alarm)
+    us, cl = p["units"], [u["id"] for u in p["units"]]
+    if "trig_after" in us[0]["signals"][primary]["mask"]:
+        hit = np.array([float(u["signals"][primary]["mask"]["trig_after"] > 0) for u in us])
+        fa = np.array([float(u["signals"][primary]["null"]["trig_after"] > 0) for u in us])
+        lo, hi = cluster_bootstrap(cl, lambda ix: float(hit[ix].mean() - fa[ix].mean()), n_boot, seed)
+        below = {k: np.array([(u["signals"][primary][k]["below_after"] or 0) - (u["signals"][primary][k]["below_before"]
+                                                                               or 0) for u in us]) for k in ("mask", "null")}
+        out.update({"secondary/hit_rate": float(hit.mean()), "secondary/false_alarm_rate": float(fa.mean()),
+                    "secondary/hit_minus_false_alarm": float(hit.mean() - fa.mean()),
+                    "secondary/hit_minus_false_alarm_ci": [lo, hi],
+                    "secondary/below_tau_change_masked": float(below["mask"].mean()),
+                    "secondary/below_tau_change_null": float(below["null"].mean())})
+        md += ["", f"**Secondary (reported):** DSTP's trigger simulated on {primary} (τ {tau}, L {L}) fires in "
+               f"[t, t+{w}) in {fmt_pct(hit.mean())} % of masked traces (hits) and {fmt_pct(fa.mean())} % of "
+               f"unmasked ones (false alarms): difference {100 * (hit.mean() - fa.mean()):+.1f} points {fmt_ci(lo, hi)}. Share of steps below τ, after − before: masked "
+               f"{100 * below['mask'].mean():+.1f} points, unmasked {100 * below['null'].mean():+.1f}."]
+
+    # By mask fraction, and inside thinking only (reported)
+    md += ["", "| subset | n | AUROC (primary) |", "|---|---|---|"]
+    for frac in sorted({u["frac"] for u in us}):
+        ix = np.array([i for i, u in enumerate(us) if u["frac"] == frac])
+        a = auroc(p["rm"][ix], p["rn"][ix])
+        out[f"by_frac/{frac:g}/auroc"] = a
+        out[f"by_frac/{frac:g}/n"] = len(ix)
+        md.append(f"| mask from {frac:g} | {len(ix)} | {_fmt(a)} |")
+    if us[0].get("think_close_known"):         # think_end None: no </think> in the trace, so all of it is thinking
+        ix = np.array([i for i, u in enumerate(us) if all(e is None or u["t"] + w <= e for e in
+                                                          (u.get("think_end_mask"), u.get("think_end_null")))], dtype=int)
+        a = auroc(p["rm"][ix], p["rn"][ix]) if len(ix) else float("nan")
+        out["thinking_only/auroc"], out["thinking_only/n"] = a, len(ix)
+        md.append(f"| both windows inside thinking (before `</think>`) | {len(ix)} | {_fmt(a)} |")
+    else:
+        md.append("| both windows inside thinking | — | not computed (no tokenizer on the server) |")
+
+    # Profile around t (reported): the primary signal's mean in bins, masked vs unmasked
+    prof = [(u["signals"][primary]["mask"].get("profile") or [], u["signals"][primary]["null"].get("profile") or [])
+            for u in us]
+    nb = max((len(a) for a, _ in prof), default=0)
+    span, bin_ = st.get("profile_span"), st.get("profile_bin")
+    if nb and span and bin_:
+        md += ["", f"Profile of {primary} around t (mean over units; bins of {bin_} steps):", "",
+               "| steps from t | masked | unmasked | n |", "|---|---|---|---|"]
+        for k in range(nb):
+            mv = [a[k] for a, _ in prof if k < len(a) and a[k] is not None]
+            nv = [b[k] for _, b in prof if k < len(b) and b[k] is not None]
+            lo_ = -span + k * bin_
+            md.append(f"| [{lo_:+d}, {lo_ + bin_:+d}) | {_fmt(float(np.mean(mv)) if mv else None, 4)} "
+                      f"| {_fmt(float(np.mean(nv)) if nv else None, 4)} | {min(len(mv), len(nv))} |")
+
+    # Selectivity (reported): DSTP's simulated trigger rate per trace, by condition (traces.jsonl)
+    tr_file = Path(dirs[name]) / "traces.jsonl" if dirs and name in dirs else None
+    if tr_file is not None and tr_file.exists():
+        traces = [json.loads(line) for line in tr_file.read_text().splitlines() if line.strip()]
+        md += ["", f"**Selectivity (reported):** DSTP's trigger simulated on {primary} over whole traces. G11's DSTP "
+               "(score over FastV's retained tokens) fired 15 times per 1,000 tokens on Vision Dominant (median).", "",
+               "| condition | traces | triggers per 1,000 steps, median | steps below τ, median % "
+               "| traces with a trigger % |",
+               "|---|---|---|---|---|"]
+        for c in dict.fromkeys(t["condition"] for t in traces):
+            ds = [t["dstp"][primary] for t in traces if t["condition"] == c and primary in (t.get("dstp") or {})]
+            if not ds:
+                continue
+            rate = median(d["per_1000"] for d in ds)
+            bel = median(d["below_tau_share"] for d in ds if d["below_tau_share"] is not None)
+            anyt = sum(d["triggers"] > 0 for d in ds) / len(ds)
+            out[f"selectivity/{c}/per_1000_median"] = rate
+            out[f"selectivity/{c}/below_tau_median"] = bel
+            out[f"selectivity/{c}/any_trigger_rate"] = anyt
+            md.append(f"| {c} | {len(ds)} | {rate:.1f} | {fmt_pct(bel)} | {fmt_pct(anyt)} |")
+        f0 = {t["id"]: t["changed"] for t in traces if t["condition"] == g.get("f0", "img-f0")}
+        full = {t["id"]: t["dstp"][primary]["per_1000"] for t in traces
+                if t["condition"] == st.get("null_condition", "full") and primary in (t.get("dstp") or {})}
+        pos = [full[i] for i in full if f0.get(i) is True]
+        neg = [full[i] for i in full if f0.get(i) is False]
+        if pos and neg:
+            a = auroc(pos, neg)
+            out["selectivity/item_auroc_f0_changed"] = a
+            md += ["", f"Per problem: the unmasked trace's trigger rate separates the problems whose answer the image "
+                   f"cut from 0 changes ({len(pos)}) from the rest ({len(neg)}) with AUROC {a:.3f} (0.5 = chance)."]
+        lens = [t for t in traces if t.get("steps_len") is not None and t["steps_len"] != t["T"]]
+        out["gate/flag_steps_length_mismatch"] = len(lens)
+        if lens:
+            md += ["", f"**Flag:** {len(lens)} traces have a step log whose length differs from the trace length "
+                   "(windows use the shorter)."]
+    return "\n".join(md), out
+
+
+ANALYZERS = {"G11": analyze_g11, "G12": analyze_g12, "G13": analyze_g13, "G14": analyze_g14, "G15": analyze_g15}

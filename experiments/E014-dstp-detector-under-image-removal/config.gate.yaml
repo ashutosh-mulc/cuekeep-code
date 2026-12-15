@@ -1,0 +1,54 @@
+# E014 / gate G15: does DSTP's detection score react when the image is hidden, within a trace? No generation: it
+# summarises E013's per-step logs (steps.jsonl.gz) on the server, on the CPU, in minutes. Pre-registered in
+# README.md (2026-12-15).
+#
+#   ./ck run E014        # where E013's condition folders are (with their .gz files); then the analysis
+#   ./ck report E014
+extends:
+  - configs/base.yaml
+  - configs/model/qwen3_vl_4b_thinking.yaml   # only its tokenizer is loaded: where </think> is in each trace
+
+tier: gate
+requires_gates: [G14]
+seed: 0
+device: cpu                   # no model is loaded; the step logs are summarised on the CPU
+allow_cpu: true
+
+source: runs/E013-mathverse-image-cutoff-timing   # E013's condition folders: results.jsonl, steps.jsonl.gz, tokens.jsonl.gz
+unmasked: full                # the unmasked rerun: the same step t, no mask
+masked: {0.25: img-f25, 0.5: img-f50, 0.75: img-f75}   # Vision Dominant; t = the row's mask_from_step
+also_summarise: [img-f0, fastv33, vo-img-f0]           # per-trace levels and trigger rates only (selectivity)
+signals: [rvis_cos/1, rvis_cos/18, rvis_cos/35, key_mass/1, key_mass/18, key_mass/35, entropy]
+window: 128                   # W: the response compares [t, t+W) with [t-W, t) in the same trace
+profile: {span: 256, bin: 32} # reported: mean per 32-step bin from t-256 to t+256
+dstp: {tau: 0.75, window: 20} # G11's DSTP settings (τ, L) for the simulated trigger
+numeric_rel_tol: 0.01         # "changed" as in G14: vs G11's answer, |a-b| <= 0.01 x max(1, |G11's|); capped = changed
+
+condition: summary
+conditions:
+  summary: {kind: step_summary}
+run_conditions: [summary]
+jobs: 1
+
+dryrun:                       # ./ck dryrun E014: E013's dry run first (16-token traces, masks at t = 4, 8, 12)
+  needs: [E013]
+  set:
+    - "window=4"
+    - "profile.span=8"
+    - "profile.bin=2"
+    - "gate.min_units=3"
+    - "gate.n_boot=200"
+  jobs: 1
+
+gate:
+  id: G15
+  run: summary
+  primary: rvis_cos/1         # DSTP's signal as G11 ran it: layer K-1 = 1, heads averaged after the softmax
+  direction: {rvis_cos: -1, key_mass: 1, entropy: 1}   # response = direction x (after - before)
+  reacts_auroc_min: 0.70      # reacts: AUROC >= 0.70 and the paired difference's CI above 0
+  opposite_auroc_max: 0.30    # reacts_opposite: AUROC <= 0.30 and the CI below 0
+  no_reaction_band: 0.10      # no_reaction: |AUROC - 0.5| < 0.10; otherwise weak
+  min_units: 60               # fewer usable units: incomplete
+  n_boot: 2000
+  seed: 0
+  f0: img-f0                  # selectivity: does the unmasked trigger rate mark the problems this mask changes?
