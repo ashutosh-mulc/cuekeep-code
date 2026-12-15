@@ -11,5 +11,20 @@ n = 83 Vision Dominant problems; reference for A is G11's full answer, for B and
 | fastv33 | 29 / 4 / 7 (p = 1.1e-05) | 47.0 | 37.3 | 19 / 3 (p = 0.00086) |
 
 Full rerun accuracy: 56.6 %.
-B has no same-environment noise floor (there is one full rerun), so it cannot be read on its own.
+B has no same-environment noise floor (there is one full rerun), so it cannot be read on its own; D shows that one exists.
+
+## D. Same-environment reproducibility (from the texts)
+
+Pairs that run identical code on identical inputs, greedily, until the earlier mask step t. "Split before t": the two traces already differ before either mask fired.
+
+| pair | n | split before t | median split step | median t |
+|---|---|---|---|---|
+| full vs img-f25 | 83 | 64 (77 %) | 196 | 558 |
+| full vs img-f50 | 83 | 76 (92 %) | 186 | 1116 |
+| full vs img-f75 | 83 | 82 (99 %) | 199 | 1674 |
+| img-f25 vs img-f50 | 83 | 67 (81 %) | 178 | 558 |
+| img-f25 vs img-f75 | 83 | 69 (83 %) | 183 | 558 |
+| img-f50 vs img-f75 | 83 | 77 (93 %) | 185 | 1116 |
+
+Late masks that never fired (trace ended before t, so a pure rerun of full): 17 runs on 14 problems; the answer differs from full in 1 (img-f75 mathverse-1089). These are short traces, so they say little about the floor on long ones.
 

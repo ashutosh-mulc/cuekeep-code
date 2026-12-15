@@ -23,16 +23,17 @@ planned_vs_executed:
     result_file: "experiments/E013-mathverse-image-cutoff-timing/results/analysis.md"
   - planned: "amendment 1: ./ck smoke E013 on the real model before the run (img-f0 and fastv33, 3 problems, 768-token cap): every forced answer parsed and within budget"
     executed: false
-    skip_reason: "no smoke folder came back with the runs; the main run's forced closes were parsed in 60 of 61 traces"
+    skip_reason: "no _smoke folder in the archive (2026-12-14) or in ./ck report E013 (2026-12-15), so whether it ran is unknown; the main run's forced closes were parsed in 60 of 61 traces"
 negative_results:
   - "G14's pre-registered verdict is spread, but the noise flag is raised: the unmasked full rerun changes 13.3 % of G11's answers, above both thresholds (5 %, 10 %). Hiding the image from 0.25/0.5/0.75 of the trace changes 15.7/14.5/13.3 %, which (paired with the rerun, exploratory) does not differ from rerun noise. The design could not resolve late dependence."
   - "Forced-close readout: verdict intermediate (from 0: 56.6 %, from 0.5: 8.4 %); the pre-registered reading (primary spread, forced front_loaded) did not occur."
-  - "./ck smoke E013 was not reported back (no _smoke folder in the archive)."
+  - "./ck smoke E013 was not reported back (no _smoke folder in the archive or in ./ck report E013)."
 known_limitations:
   - "Masking is simulated in attention (KV entries hidden from queries); prefill is untouched, so the prompt's text tokens still carry what they read from the image."
   - "Only the 83 problems on which G11's full trace finished are used; the 17 that hit the cap are excluded by design."
   - "Free-form MathVerse answers are scored by rule (a lower bound on accuracy); the change metric compares extracted answers, numeric within 1 %."
-  - "bf16 decoding on a shared GPU is not bit-reproducible across runs; the full rerun measures how many answers change between identical runs."
+  - "bf16 decoding on a shared GPU is not bit-reproducible across runs; the full rerun measures how many answers change between identical runs. Measured 2026-12-15 from the texts (exploratory D): conditions that run identical code until their mask step split before it in 77-99 % of problems, a median of about 190 tokens in (Q26)."
   - "Exploratory follow-ups (paired comparisons with the full rerun, results/exploratory.md) were decided after the results and decide nothing."
-  - "Software (amendment 2): E013 runs on torch 2.11.0+cu130, while its reference G11 ran on 2.15.0+cu132; the full rerun's change rate includes the version change."
+  - "Software (amendment 2): E013 runs on torch 2.11.0+cu130, while its reference G11 ran on 2.15.0+cu132; the full rerun's change rate includes the version change, and also run-to-run divergence within one environment (exploratory D)."
   - "Forced answers (amendment 1) come from traces that had not chosen to stop, so their accuracy is a lower bound; the forced close re-prefills prompt and trace, which in bf16 can differ in the last bits from continuing the decode."
+  - "The workstation's copy of the runs (from which both archives were made) lacks each condition's run_config.json and config.yaml, so ./ck analyze cannot load the runs on the laptop; the analysis was recomputed by calling analyze_g14 on the rows. The server's analysis (on the job host, 2026-12-08) had them."

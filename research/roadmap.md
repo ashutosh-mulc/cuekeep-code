@@ -91,7 +91,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
 - Main tiers only for the gates that pass in C and D, on the test split.
 - Then the ARS pipeline (`paper/`), with provenance from `scripts/export_provenance.py`.
 
-**What can happen now:** the human reads G14 (results.md, Open decisions). Nothing is queued on the server until then. On the laptop, the pre-registrations for C and D can be drafted from E013's logs.
+**What can happen now:** the human reads G14 (results.md, Open decisions). Nothing is queued on the server until then. On the laptop, the pre-registrations for C and D can be drafted from E013's logs. 2026-12-15: greedy reruns on the server do not reproduce each other (Q26), so C and D should compare signals within a trace, before vs after its mask step, not across conditions at the same step.
 
 ---
 

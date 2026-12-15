@@ -1,6 +1,6 @@
 # Results so far
 
-_Last updated: 2026-12-14, from the server runs decoded up to that date._
+_Last updated: 2026-12-15, from the server runs decoded up to that date._
 
 This is the one place to read what has run and what it showed. It aims to answer without re-decoding or
 re-analysing anything.
@@ -284,8 +284,13 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
 
 - **Verdict: `spread`; `gate/pass` true; G14 recorded as passed on 2026-12-14.**
 - **The noise flag is raised.** The unmasked rerun changes 13.3 % of G11's answers, so both thresholds are
-  inside the noise. Most of this noise comes from the torch change: only 2.4 % of the rerun's traces match
-  G11's token for token.
+  inside the noise. Only 2.4 % of the rerun's traces match G11's token for token. (Corrected 2026-12-15: this
+  said "most of this noise comes from the torch change"; the next bullet shows otherwise.)
+- **Greedy decoding does not reproduce itself on the server** (exploratory, from the texts, 2026-12-15).
+  - Conditions that run identical code on identical inputs until their mask step split before it in 77–99 %
+    of problems, a median of about 190 tokens in, at near-ties (Q26).
+  - So a second rerun on the same build would not reproduce the first one either.
+  - The late masks are mostly reruns plus a mask, and their change rates include this divergence.
 - **Paired with the rerun** (exploratory, after the data):
   - Hiding the image from 0.25, 0.5 or 0.75 changes as many answers as the rerun does (McNemar p = 0.79, 1,
     1).
@@ -302,7 +307,7 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
   - Whether it is still needed after the first quarter of the trace is below what this design could
     detect. The `spread` verdict is not evidence of late dependence.
 - **Files:** `experiments/E013-mathverse-image-cutoff-timing/results/` (analysis, loop list, exploratory
-  table, the seven runs).
+  table, the seven runs and, from 2026-12-15, their full texts).
 
 ---
 
@@ -336,12 +341,16 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
   do not differ from the unmasked rerun, and the noise (13 %) is above both thresholds. Options:
   - **(a) Read it as front-loaded within this design's resolution,** and go on to the analyses of E013's step
     logs (roadmap C, D), which need no new generation.
+    - Because traces split early (Q26), those analyses should compare signals within a trace, before vs
+      after its own mask step. Comparing conditions at the same step index would compare different texts.
   - **(b) First measure noise in the same environment.**
     - Run a second full rerun on torch 2.11 (about 3 h).
-    - If decoding repeats exactly within an environment, comparing each mask with E013's own rerun measures
-      the mask alone. That comparison was not pre-registered.
+    - 2026-12-15: decoding does not repeat within an environment (Q26). So this rerun would measure a real
+      floor for "changed vs E013's own rerun", but with one rerun at n = 83 its interval is about ±7 points.
   - **(c) Build a null perturbation into a new gate,** for example hiding as many random non-image tokens
     from the same step. "Answer changed" then counts only beyond what any perturbation does (Q25).
+    - A short server check first (Q26): whether one job per GPU, or deterministic settings, makes reruns
+      reproduce. If so, masked and unmasked runs can share their prefix exactly up to the mask step.
 
 - **G12 `no_gap`: decided 2026-12-08 by the human** ([decisions/0011](decisions/0011-after-g12-timing-on-mathverse.md)).
   - The timing question moves to MathVerse Vision Dominant as G14 (E013), next on the server.

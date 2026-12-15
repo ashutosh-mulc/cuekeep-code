@@ -231,7 +231,26 @@ matches the repo's. Each condition finished in its first attempt. The folders ar
 
 **Checking the analysis.** [results/analysis.md](results/analysis.md) was recomputed on the laptop with the
 same code. It matches the server's `summary.json` on all 125 values outside the loop check. The loop check
-needs the token ids, which stay on the server, so its numbers are the server's.
+needs the token ids, which stay on the server, so its numbers are the server's. (2026-12-15: recomputed from
+the texts as well; identical, see below.)
+
+**2026-12-15: `./ck report E013`** (written on the workstation `ws2030077354` on 2026-12-14 at 21:54, pasted in
+three parts and merged here):
+- **What is new:** each condition's `outputs.jsonl.gz` (the full texts, as `report.include_gz` asks), now in
+  [results/](results/). The other 42 files are byte for byte the ones decoded on 2026-12-14.
+- **Still missing:** `run_config.json` and `config.yaml` in the condition folders.
+  - `./ck report` packs every file it finds, so they are missing from the workstation's copy of the runs.
+  - The runs were made on the job host (`run209323-e013-g14`, under `/group-volume/...`), where the analysis
+    found them on 2026-12-08.
+- **No `_smoke` folder in the copy either.** Whether `./ck smoke` ran is still unknown; it no longer matters,
+  because the forced answers of the real run parsed.
+- **The workstation checkout:** commit `4f99348`, empty `git diff`, and only the untracked `output.txt`.
+- **Checks on the texts:**
+  - Re-scoring the 583 traces and 61 forced answers reproduces every extracted answer and correctness flag in
+    `results.jsonl`.
+  - Retokenizing the texts and rerunning the loop check reproduces the server's 61 E013 labels and shares
+    exactly.
+  - Prompt and image token counts agree across conditions on every problem.
 
 ## Results
 
@@ -256,7 +275,8 @@ and a capped trace counts as changed):
   - From 0.75 changes exactly as many answers as the unmasked rerun (13.3 %).
   - From 0.5 and from 0.25 change one and two problems more (14.5 %, 15.7 %).
 - **The prefix check barely applies.** Only 2.4 % of the full rerun's traces match G11's token for token
-  (Amendment 2: G11 ran on torch 2.15.0+cu132).
+  (Amendment 2: G11 ran on torch 2.15.0+cu132; 2026-12-15: traces also diverge within one environment, see D
+  below).
   - Few traces keep G11's tokens up to the mask's start: 16 problems for from 0.25, 7 for from 0.5, and 1
     for from 0.75.
   - None of these traces changed its answer.
@@ -316,6 +336,44 @@ nothing). These pair each condition with E013's full rerun on the same problems.
   After 0.25 the losses are 1–6 problems, and none is significant at n = 83.
 - **Against E013's own full rerun,** the change rates are from 0.25: 21.7 %, from 0.5: 18.1 %, from 0.75:
   12.0 %. There is no same-environment noise floor (only one rerun), so these cannot be read on their own.
+  (2026-12-15: D shows that the floor is not zero.)
+
+**D. Same-environment reproducibility** (added 2026-12-15, when the texts arrived; exploratory, decides
+nothing). Before its mask step t, a late-mask condition runs exactly the code of `full`, on the same inputs,
+greedily. The mask hides nothing yet, so every attention call goes to the model's own kernel; on the laptop that
+path is bit-exact (tested). Two such runs should therefore produce the same tokens up to the earlier mask step.
+
+| Pair | Split before the earlier mask step | Median split step | Median mask step |
+|---|---|---|---|
+| full vs from 0.25 | 64 of 83 (77 %) | 196 | 558 |
+| full vs from 0.5 | 76 (92 %) | 186 | 1,116 |
+| full vs from 0.75 | 82 (99 %) | 199 | 1,674 |
+| from 0.25 vs from 0.5 | 67 (81 %) | 178 | 558 |
+| from 0.25 vs from 0.75 | 69 (83 %) | 183 | 558 |
+| from 0.5 vs from 0.75 | 77 (93 %) | 185 | 1,116 |
+
+- **Greedy decoding did not reproduce itself on the server.**
+  - Nearly every trace split from its twin before any mask fired, typically about 190 tokens in.
+  - The splits fall at near-ties, e.g. "The problem says" vs "The problem states".
+  - The split steps come from retokenized texts. Retokenizing reproduces the server's token ids (the loop
+    check above matches exactly), so they are exact to within a token.
+- **So the late-mask conditions are mostly reruns plus a mask.** Their traces already differ from `full`
+  before the image is hidden, so their change rates mix run-to-run noise with any effect of the mask.
+- **The 13.3 % rerun noise is not mainly the torch change.**
+  - A second rerun on torch 2.11 would not reproduce the first one either.
+  - Once two traces have split, how often they end at different answers is the floor that every "answer
+    changed" rate here sits on, whatever caused the split.
+- **The design's "bit for bit" holds for the mask, not across runs.**
+  - The pre-registration says steps before t match the unmasked model bit for bit on the same hardware.
+  - The test behind that compares masked and unmasked generation in one process, on the laptop's CPU, with
+    the tiny model. Across separate processes on the server, identical computations do not reproduce.
+  - The provenance already listed this as a limitation ("not bit-reproducible across runs"); D measures it.
+- **The cause is unknown.**
+  - Four conditions shared one H100 (`jobs: 4`, as in G11), and no deterministic-algorithm settings were used.
+  - Whether one job per GPU or `torch.use_deterministic_algorithms` restores reproducibility is untested
+    ([Q26](../../research/open_questions.md)).
+- **Pure reruns give too little to set a floor.** Late masks that never fired are pure reruns of `full`
+  (17 runs on 14 problems, all short traces). One answer differs, and only because `full` hit the cap.
 
 ## Gate decision
 
@@ -336,7 +394,9 @@ means that the Vision Dominant result can be read without Vision Only.
   - FastV 33 % changes 43 % of answers.
 - **Not resolved:** whether the reasoning still needs the image after the first quarter of the trace.
   - On the pre-registered metric, hiding it from 0.25, 0.5 or 0.75 changes no more answers than rerunning the
-    unmasked model. The noise is about 13 %, largely from the torch change (Amendment 2).
+    unmasked model. The noise is about 13 %. (Corrected 2026-12-15: on 2026-12-14 this said "largely from the
+    torch change". The texts show that traces also diverge within one environment, so the torch change is not
+    needed to explain it; see D.)
   - Accuracy falls a little as the mask starts earlier, but within noise at n = 83.
   - The rule's `spread` comes from that noise. It is not evidence of late dependence.
 - **Truncation (Q20):** most of FastV's capped traces are unfinished reasoning, not loops. Loops are common
