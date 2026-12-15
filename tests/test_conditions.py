@@ -109,6 +109,17 @@ def test_dstp_never_triggers_below_threshold():
     assert pol.triggers == [] and torch.equal(pol.active(), pol.keep) and len(pol.scores) == 5
 
 
+def test_dstp_with_forced_close_is_refused_when_resolved():
+    from cuekeep.conditions.runner import resolve_condition, unsupported
+    cfg = {"condition": "dstp", "forced_close": {"budget": 8},
+           "conditions": {"dstp": {"kind": "dstp", "keep_ratio": 0.33}, "fastv": {"kind": "fastv", "keep_ratio": 0.33}}}
+    with pytest.raises(ValueError, match="forced_close does not support DSTP"):
+        resolve_condition(cfg)
+    assert resolve_condition({**cfg, "condition": "fastv"})["kind"] == "fastv"
+    assert resolve_condition({**cfg, "forced_close": None})["kind"] == "dstp"
+    assert unsupported({}, {"kind": "dstp"}) is None
+
+
 def test_region_mask_rows_and_visible_fraction():
     pol = RegionMask((2, 12), prompt_len=20, positions=[3, 4, 5], from_step=4)
     assert pol.row_from == 23
@@ -209,6 +220,26 @@ def test_score_mathverse():
     assert not score_mathverse("</think> \\boxed{12}", "13", "free-form")["correct"]
 
 
+def test_score_mathverse_letter_case_and_odd_numbers():
+    from cuekeep.eval.scoring import score_mathverse
+    # the keyword in any case, the letter upper case only: a lower-case word is not an option
+    r = score_mathverse("</think> The answer is a right angle", "A", "multi-choice")
+    assert r["pred"] is None and not r["correct"] and not r["parsed"]
+    for text in ("</think> ANSWER IS B", "</think> Answer: **B**", "</think> the option is (B)", "</think> \\boxed{B}"):
+        assert score_mathverse(text, "B", "multi-choice")["correct"], text
+    # text that only looks numeric, or a zero denominator, is no number (it used to raise and stop the run)
+    for pred in ("\\boxed{3/0}", "\\boxed{\\frac{1}{0}}", "\\boxed{.}", "\\boxed{1.2.3}", "\\boxed{.\\pi}",
+                 "\\boxed{\\sqrt{.}}"):
+        assert score_mathverse("</think> " + pred, "7", "free-form")["correct"] is False, pred
+    assert score_mathverse("</think> 2", ".", "free-form")["correct"] is False
+    # tolerance: 1e-2 × max(1, |gold|), i.e. 1 % relative from 1 up and 0.01 absolute below 1
+    assert score_mathverse("</think> 1.009", "1", "free-form")["correct"]
+    assert not score_mathverse("</think> 1.011", "1", "free-form")["correct"]
+    assert score_mathverse("</think> 0.009", "0.001", "free-form")["correct"]
+    assert score_mathverse("</think> 1009", "1000", "free-form")["correct"]
+    assert not score_mathverse("</think> 1011", "1000", "free-form")["correct"]
+
+
 def test_mathverse_selection_is_paired_across_versions():
     from PIL import Image
     from cuekeep.data.mathverse import load_mathverse
@@ -269,6 +300,9 @@ def test_g11_rule_boundaries(blank_right, verdict):
     assert s["gate/verdict"] == verdict and s["gate/pass"] == (verdict == "image_matters")
     assert s["gate/fastv_minus_blank_points"] == pytest.approx(60 - blank_right)
     assert s["gate/flag_truncation"] is False
+    assert "within the 15 % limit" in md
+    md, s = analyze_g11(runs, {**g, "max_hit_cap_rate": 0.2})
+    assert "within the 20 % limit" in md
 
 
 def test_g12_hidden_failure_and_budget_check():
@@ -321,6 +355,23 @@ def test_g13_rules():
     assert s["gate/verdict"] == "mapping_or_task_wrong" and s["gate/pass"] is False
 
 
+def test_g13_prefix_rate_counts_only_known_prefixes():
+    from cuekeep.eval.gate_analysis import analyze_g13
+    g = {"full": "full", "late_frac": 0.5, "front_early_min": 0.2, "front_late_max": 0.05, "spread_late_min": 0.1}
+
+    def rm(region, frac, prefix):
+        return [_row(f"i{i}", f"{region}-{frac}", True, "A", kind="region_mask", region=region, mask_from_frac=frac,
+                     ref_answer="A", prefix_match=prefix(i)) for i in range(10)]
+
+    runs = {"key-f0": rm("key", 0.0, lambda i: None),                       # reference token ids missing
+            "rand-f0": rm("random", 0.0, lambda i: None if i < 5 else i < 8),  # 3 of the 5 known are intact
+            "full": [_row(f"i{i}", "full", True, "A", kind="full", ref_answer="A", prefix_match=None) for i in range(10)]}
+    md, s = analyze_g13(runs, g)
+    assert s["key/f0/prefix_intact_rate"] is None and s["random/f0/prefix_intact_rate"] == pytest.approx(0.6)
+    assert s["gate/full_rerun_identical_trace_rate"] is None
+    assert "| key-f0 | key | 0 | 10 | 0.0 [0.0, 27.8] | — |" in md and "token ids were missing" in md
+
+
 # ----------------------------------------------------------------------------- G14 (E013): image cutoff on MathVerse
 
 G14 = {"full": "full", "by_frac": {0.0: "img-f0", 0.25: "img-f25", 0.5: "img-f50", 0.75: "img-f75"},
@@ -362,7 +413,10 @@ def test_g14_noise_flag_vo_followup_and_incomplete():
     assert s["gate/full_rerun_changed_rate"] == pytest.approx(0.05) and s["gate/flag_noise"] is False
     assert s["gate/needs_vo_f0"] and s["gate/vo_changed_at_0"] == pytest.approx(0.4)
     md, s = analyze_g14(_g14_runs(10, 0, full_changed=6), G14)
-    assert s["gate/flag_noise"] is True and "--only vo-img-f0" in md
+    assert s["gate/flag_noise"] is True and "--only vo-img-f0" in md and "above 5 %" in md
+    md, s = analyze_g14(_g14_runs(10, 0, full_changed=6), {**G14, "noise_flag_above": 0.10})
+    noise_line = next(line for line in md.splitlines() if "run-to-run noise" in line)
+    assert s["gate/flag_noise"] is False and noise_line.endswith("Not above 10 %.") and "5 %" not in noise_line
     runs = _g14_runs(30, 0)
     del runs["vd/img-f50"]
     assert analyze_g14(runs, G14)[1]["gate/verdict"] == "incomplete"
@@ -373,7 +427,8 @@ def test_g14_changed_counts_caps_and_numeric_tolerance():
     assert same_answer(2.0, 2.01) and same_answer("2.0", 2) and not same_answer(2.0, 2.03)
     assert same_answer(" B", "b") and not same_answer("B", "C")
     assert same_answer(None, None) and not same_answer(None, "A") and not same_answer(0.0, None)
-    assert same_answer(1000.0, 1009.0) and not same_answer(1000.0, 1011.0)       # 1 % relative
+    assert same_answer(1000.0, 1009.0) and not same_answer(1000.0, 1011.0)       # 1 % relative from 1 up
+    assert same_answer(0.001, 0.009) and not same_answer(0.001, 0.0111)         # 0.01 absolute below 1
     runs = _g14_runs(0, 0, n=10)
     runs["vd/img-f0"][0].update(extracted_answer=None, hit_cap=True)               # capped: changed
     runs["vd/img-f0"][1].update(extracted_answer="A", hit_cap=True)                # capped with the same answer: changed

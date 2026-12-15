@@ -14,7 +14,9 @@ from typing import Any, Dict, List, Optional
 _NUM = re.compile(r"-?\d+(?:,\d{3})*(?:\.\d+)?")
 _LETTER_PATTERNS = [
     re.compile(r"\\boxed\{\s*\(?([A-H])\)?\s*\}"),
-    re.compile(r"(?:answer|option|choice)\s*(?:is|:)?\s*\(?\**\s*([A-H])\b", re.IGNORECASE),
+    # The keyword is matched in any case, the option letter only in upper case: "the answer is a right angle"
+    # must not read as option "a" (which could never equal an upper-case gold letter anyway).
+    re.compile(r"(?i:answer|option|choice)\s*(?:(?i:is)|:)?\s*\(?\**\s*([A-H])\b"),
     re.compile(r"\(([A-H])\)"),
     re.compile(r"\b([A-H])\b"),
 ]
@@ -115,7 +117,15 @@ def _norm_math(s: str) -> str:
 
 
 def _math_value(s: str) -> Optional[float]:
-    """A number from a normalised answer: 3, -2.5, 3/4, \\frac{a}{b}, k\\sqrt{n}, \\sqrt{n}, kπ. None otherwise."""
+    """A number from a normalised answer: 3, -2.5, 3/4, \\frac{a}{b}, k\\sqrt{n}, \\sqrt{n}, kπ. None otherwise,
+    including text that only looks numeric (".", "1.2.3") and a zero denominator ("3/0")."""
+    try:
+        return _math_value_unchecked(s)
+    except (ValueError, ZeroDivisionError, OverflowError):
+        return None
+
+
+def _math_value_unchecked(s: str) -> Optional[float]:
     import math
 
     s = s.replace("{", "(").replace("}", ")")
@@ -144,8 +154,9 @@ def score_mathverse(text: str, answer: str, question_type: str) -> Dict[str, Any
     """MathVerse by rule (the official protocol uses a GPT judge, so free-form accuracy here is a lower
     bound; the gates compare conditions on the same items, so the scorer's bias is shared).
 
-    Multiple choice: the option letter after </think> (\\boxed{} first). Free form: numeric equality within
-    1e-2 relative after removing units, degrees and LaTeX wrappers, else normalised string equality.
+    Multiple choice: the upper-case option letter after </think> (\\boxed{} first). Free form: numeric equality
+    within 1e-2 × max(1, |gold|) after removing units, degrees and LaTeX wrappers (1 % relative for |gold| ≥ 1,
+    0.01 absolute below 1), else normalised string equality.
     A trace without </think> (cut by the token cap) has no answer.
     """
     if "</think>" not in text:

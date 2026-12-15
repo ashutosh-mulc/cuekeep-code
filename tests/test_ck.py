@@ -93,6 +93,16 @@ def test_failure_then_fix_resumes_in_the_same_folders(exp):
     assert not (exp["dir"] / "b" / ".lock").exists()
 
 
+def test_a_config_the_runner_cannot_run_is_refused_before_anything_starts(exp):
+    cfg = yaml.safe_load(exp["cfg"].read_text())
+    cfg["conditions"]["b"] = {"kind": "dstp", "keep_ratio": 0.33}
+    cfg["forced_close"] = {"budget": 8}
+    exp["cfg"].write_text(yaml.safe_dump(cfg))
+    r = ck(exp, "run", str(exp["cfg"]), "--foreground", check=2)
+    assert "forced_close does not support DSTP" in r.stderr and "nothing was started" in r.stderr
+    assert not exp["dir"].exists() or not any(p.name in ("a", "b", "c") for p in exp["dir"].iterdir())
+
+
 def test_changed_config_is_refused_until_fresh(exp):
     ck(exp, "run", str(exp["cfg"]), "--foreground", check=1)                 # b stops at i2
     r = ck(exp, "run", str(exp["cfg"]), "--foreground", "--only", "b", "--set", "sleep_s=0.01", check=1)
