@@ -24,6 +24,16 @@ def _r(x: float) -> float:
     return round(float(x), 9)
 
 
+def _known_rate(rows: Rows, key: str) -> Optional[float]:
+    """Share of rows where `key` is true, among rows where it is known (not None); None if it is never known."""
+    known = [r for r in rows if r.get(key) is not None]
+    return sum(bool(r[key]) for r in known) / len(known) if known else None
+
+
+def _pct_or_dash(p: Optional[float]) -> str:
+    return "—" if p is None else fmt_pct(p)
+
+
 # ----------------------------------------------------------------------------- loading
 
 def load_rows(run_dir: Path) -> Rows:
@@ -183,7 +193,8 @@ def analyze_g11(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str
            f"Rule (pre-registered): ≤ {g['priors_margin_points']} → priors; ≥ {g['image_matters_points']} → image matters; "
            f"in between → inconclusive. **Verdict: {verdict}.**",
            f"Truncation: max hit-cap rate {100 * max_cap:.1f} % "
-           + ("(above 15 %: flag before further gates)." if out["gate/flag_truncation"] else "(within the 15 % limit).")]
+           + (f"(above {100 * g['max_hit_cap_rate']:g} %: flag before further gates)." if out["gate/flag_truncation"]
+              else f"(within the {100 * g['max_hit_cap_rate']:g} % limit).")]
     return "\n".join(md), out
 
 
@@ -309,18 +320,19 @@ def analyze_g13(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str
         ch = [float(_norm(r["extracted_answer"]) != _norm(r["ref_answer"])) for r in rows]
         k, n = int(sum(ch)), len(ch)
         st = cond_stats(rows)
-        pm = sum(bool(r.get("prefix_match")) for r in rows) / n
+        pm = _known_rate(rows, "prefix_match")
         rates[(reg, frac)] = {"rate": k / n, "by_id": {r["id"]: v for r, v in zip(rows, ch)}, "name": c}
         out[f"{reg}/f{frac:g}/changed_rate"] = k / n
         out[f"{reg}/f{frac:g}/prefix_intact_rate"] = pm
-        md.append(f"| {c} | {reg} | {frac:g} | {n} | {fmt_pct(k / n)} {fmt_ci(*wilson(k, n))} | {fmt_pct(pm)} "
+        md.append(f"| {c} | {reg} | {frac:g} | {n} | {fmt_pct(k / n)} {fmt_ci(*wilson(k, n))} | {_pct_or_dash(pm)} "
                   f"| {fmt_pct(st['hit_cap'])} | {st['mean_tokens']:.0f} |")
     full = runs.get(g.get("full", "full"))
     if full:
         same = sum(_norm(r["extracted_answer"]) == _norm(r["ref_answer"]) for r in full) / len(full)
-        whole = sum(bool(r.get("prefix_match")) for r in full) / len(full)
+        whole = _known_rate(full, "prefix_match")
         out.update({"gate/full_rerun_same_answer_rate": same, "gate/full_rerun_identical_trace_rate": whole})
-        md += ["", f"Full rerun vs the G12 full run: same answer {fmt_pct(same)} %, identical trace {fmt_pct(whole)} %."]
+        md += ["", f"Full rerun vs the G12 full run: same answer {fmt_pct(same)} %, identical trace {_pct_or_dash(whole)} %"
+               + (" (the reference run's token ids were missing)." if whole is None else ".")]
     md.append("")
     if ("key", 0.0) not in rates or ("random", 0.0) not in rates:
         out.update({"gate/verdict": "incomplete", "gate/pass": False})
@@ -355,8 +367,9 @@ def analyze_g13(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str
 # ----------------------------------------------------------------------------- G14: image-cutoff timing
 
 def same_answer(a: Any, b: Any, rel_tol: float = 0.01) -> bool:
-    """Two extracted answers match: both numeric and within `rel_tol` relative (the MathVerse scorer's
-    tolerance), else equal as normalised strings (option letters). No answer matches only no answer."""
+    """Two extracted answers match: both numeric with |a − b| ≤ rel_tol × max(1, |b|) (the MathVerse scorer's
+    tolerance: relative for |b| ≥ 1, absolute below 1), else equal as normalised strings (option letters).
+    No answer matches only no answer."""
     if a is None or b is None:
         return a is None and b is None
     try:
@@ -440,7 +453,8 @@ def analyze_g14(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
     by_name = {k.split("/")[-1]: v for k, v in runs.items()}
     md = ["## G14: when does the reasoning need the image? (MathVerse image cutoff)", "",
           "Answer changed = the extracted answer differs from G11's full answer on the same problem (numeric "
-          f"within {tol:.0%}, else the same string); a trace that hits the cap counts as changed.", "",
+          f"within {tol:.0%} of max(1, |G11's answer|), else the same string); a trace that hits the cap counts as "
+          "changed.", "",
           "| condition | arm | mask from | n | changed % [95% CI] | changed, not capped | prefix intact % "
           "| changed, prefix intact | accuracy % | hit cap % | mean / median tokens | mask reached % |",
           "|---|---|---|---|---|---|---|---|---|---|---|---|"]
@@ -489,10 +503,12 @@ def analyze_g14(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
     if full:
         noise = rate(full)[0] / len(full)
         out["gate/full_rerun_changed_rate"] = noise
-        out["gate/flag_noise"] = _r(noise) > g.get("noise_flag_above", 0.05)
+        flag_above = g.get("noise_flag_above", 0.05)
+        out["gate/flag_noise"] = _r(noise) > flag_above
+        lim = f"{100 * flag_above:g} %"
         md += ["", f"The full rerun changes {fmt_pct(noise)} % of G11's answers: that is run-to-run noise. "
-               + ("**Flag: above 5 %, so the 5 % threshold is within the noise (human).**"
-                  if out["gate/flag_noise"] else "Below 5 %.")]
+               + (f"**Flag: above {lim}, so a {lim} threshold is within the noise (human).**"
+                  if out["gate/flag_noise"] else f"Not above {lim}.")]
 
     by_frac = {float(f): c for f, c in (g.get("by_frac") or {}).items()}
     late = float(g["late_frac"])

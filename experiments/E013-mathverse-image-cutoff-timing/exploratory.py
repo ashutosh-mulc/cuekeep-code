@@ -14,9 +14,14 @@ Added 2026-12-15, when the full texts (outputs.jsonl.gz) arrived with `./ck repo
      `full` (RegionMask hides nothing, so every attention call goes to the model's own kernel), on the same
      inputs, greedily. So two conditions should produce the same tokens up to the earlier of their mask steps.
      D counts the problems whose traces split before that step, per pair, from the retokenized texts (the token
-     ids stay on the server; retokenizing a shared text prefix gives the same ids, so the split step is exact
-     to within a token). It also lists the problems where a late mask never fired (the trace ended before t):
-     those are pure reruns of `full`.
+     ids stay on the server). Retokenizing a decoded text need not give back the generated ids, so D also
+     reports how many retokenized traces have the generated length (`output_tokens`, less the end-of-sequence
+     token that decoding drops from a finished trace), and counts the
+     splits again with a margin: at least MARGIN tokens before t, so that a split step off by a few tokens
+     cannot move a split from after the mask to before it. It also lists the problems where a late mask never
+     fired (the trace ended before t): those are pure reruns of `full`.
+     (Corrected 2026-12-15, after a code review: this said the split step was "exact to within a token", which
+     retokenizing does not guarantee; the length check and the margin column replace that claim.)
 
 Usage (from the repo root): python experiments/E013-mathverse-image-cutoff-timing/exploratory.py [runs_dir]
 D needs each condition's outputs.jsonl.gz and the Qwen3-VL tokenizer (Hugging Face cache); it is skipped otherwise.
@@ -39,6 +44,7 @@ CONDS = ["img-f0", "img-f25", "img-f50", "img-f75", "fastv33"]
 LATE = ["img-f25", "img-f50", "img-f75"]
 TOL = 0.01                                                   # the pre-registered numeric tolerance
 MODEL_ID = "Qwen/Qwen3-VL-4B-Thinking"
+MARGIN = 20               # D: a split counted again only if it falls at least this many tokens before t
 
 
 def mcnemar_exact(b: int, c: int) -> float:
@@ -101,9 +107,14 @@ def reproducibility(runs: Path, rows: dict) -> str:
     except Exception as e:                                   # no cache and no network
         return f"\nD skipped: no tokenizer ({type(e).__name__}).\n"
     ids_of = {}
+    same_len = total = 0
     for c in conds:
         with gzip.open(runs / c / "outputs.jsonl.gz", "rt") as f:
             ids_of[c] = {o["id"]: tok.encode(o["text"], add_special_tokens=False) for o in map(json.loads, f)}
+        for i, ids in ids_of[c].items():
+            total += 1
+            r = rows[c][i]
+            same_len += len(ids) == r["output_tokens"] - (0 if r["hit_cap"] else 1)   # decoding drops the end token
 
     def t(c, i):
         return rows[c][i].get("mask_from_step", math.inf) if c in rows else math.inf
@@ -111,19 +122,24 @@ def reproducibility(runs: Path, rows: dict) -> str:
     keys = list(rows["full"])
     md = ["", "## D. Same-environment reproducibility (from the texts)", "",
           "Pairs that run identical code on identical inputs, greedily, until the earlier mask step t. "
-          "\"Split before t\": the two traces already differ before either mask fired.", "",
-          "| pair | n | split before t | median split step | median t |", "|---|---|---|---|---|"]
+          "\"Split before t\": the two traces already differ before either mask fired.",
+          f"Retokenized traces with the generated length (less the end token a finished trace drops): {same_len} of "
+          f"{total}.", "",
+          f"| pair | n | split before t | split ≥ {MARGIN} tokens before t | median split step | median t |",
+          "|---|---|---|---|---|---|"]
     for a_i, a in enumerate(conds):
         for b in conds[a_i + 1:]:
-            splits, ts = [], []
+            splits, ts, early = [], [], 0
             for i in keys:
                 tm = min(t(a, i), t(b, i))
                 L = lcp(ids_of[a][i], ids_of[b][i])
                 ts.append(tm)
                 if L < tm - 1 and L < min(len(ids_of[a][i]), len(ids_of[b][i])):
                     splits.append(L)
+                    early += L <= tm - MARGIN
             med = f"{statistics.median(splits):.0f}" if splits else "-"
-            md.append(f"| {a} vs {b} | {len(keys)} | {len(splits)} ({100 * len(splits) / len(keys):.0f} %) | {med} "
+            md.append(f"| {a} vs {b} | {len(keys)} | {len(splits)} ({100 * len(splits) / len(keys):.0f} %) "
+                      f"| {early} ({100 * early / len(keys):.0f} %) | {med} "
                       f"| {statistics.median(ts):.0f} |")
     full = rows["full"]
     never = [(c, r) for c in LATE for r in rows[c].values() if r["output_tokens"] <= r["mask_from_step"]]

@@ -76,6 +76,15 @@ def mean_visible_fraction(run_dir: Path) -> float:
     return sum(vals) / len(vals)
 
 
+def unsupported(cfg: Dict[str, Any], spec: Dict[str, Any]) -> Optional[str]:
+    """Why the runner cannot run this condition under this config, or None. Checked before any model is loaded
+    (`resolve_condition`, and `./ck run` for every condition before it starts one), not mid-run."""
+    if cfg.get("forced_close") and spec.get("kind") == "dstp":
+        return (f"condition {spec.get('name')}: forced_close does not support DSTP (its trigger state does not replay "
+                "under teacher forcing); drop forced_close from the config or the DSTP condition from the run")
+    return None
+
+
 def resolve_condition(cfg: Dict[str, Any], run_dir: Optional[Path] = None) -> Dict[str, Any]:
     """The condition preset named by cfg['condition'], from cfg['conditions'], checked."""
     name = cfg.get("condition")
@@ -87,6 +96,9 @@ def resolve_condition(cfg: Dict[str, Any], run_dir: Optional[Path] = None) -> Di
     kind = spec.get("kind")
     if kind not in KINDS:
         raise ValueError(f"condition {name}: kind must be one of {KINDS}, got {kind!r}")
+    problem = unsupported(cfg, spec)
+    if problem:
+        raise ValueError(problem)
     if kind in ("fastv", "dstp"):
         src = spec.get("keep_ratio_from_run")
         if src:

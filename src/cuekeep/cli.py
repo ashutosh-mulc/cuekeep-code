@@ -219,6 +219,10 @@ def cmd_run(a) -> None:
     bad = [c for c in conds if c not in defined]
     if not conds or bad:
         die(f"unknown conditions {bad}; {exp} defines: {', '.join(defined)}")
+    from .conditions.runner import unsupported
+    problems = [p for c in conds if (p := unsupported(cfg, {**(defined[c] or {}), "name": c}))]
+    if problems:
+        die("this config cannot run as it is (nothing was started):\n  " + "\n  ".join(problems))
     live = [x for x in schedulers(exp) if x.get("pid") != os.getpid()]
     if live:
         die(f"{exp} is already being run by ./ck (pid {', '.join(str(x['pid']) for x in live)}, started "

@@ -343,20 +343,22 @@ nothing). Before its mask step t, a late-mask condition runs exactly the code of
 greedily. The mask hides nothing yet, so every attention call goes to the model's own kernel; on the laptop that
 path is bit-exact (tested). Two such runs should therefore produce the same tokens up to the earlier mask step.
 
-| Pair | Split before the earlier mask step | Median split step | Median mask step |
-|---|---|---|---|
-| full vs from 0.25 | 64 of 83 (77 %) | 196 | 558 |
-| full vs from 0.5 | 76 (92 %) | 186 | 1,116 |
-| full vs from 0.75 | 82 (99 %) | 199 | 1,674 |
-| from 0.25 vs from 0.5 | 67 (81 %) | 178 | 558 |
-| from 0.25 vs from 0.75 | 69 (83 %) | 183 | 558 |
-| from 0.5 vs from 0.75 | 77 (93 %) | 185 | 1,116 |
+| Pair | Split before the earlier mask step | … at least 20 tokens before it | Median split step | Median mask step |
+|---|---|---|---|---|
+| full vs from 0.25 | 64 of 83 (77 %) | 64 (77 %) | 196 | 558 |
+| full vs from 0.5 | 76 (92 %) | 75 (90 %) | 186 | 1,116 |
+| full vs from 0.75 | 82 (99 %) | 81 (98 %) | 199 | 1,674 |
+| from 0.25 vs from 0.5 | 67 (81 %) | 66 (80 %) | 178 | 558 |
+| from 0.25 vs from 0.75 | 69 (83 %) | 68 (82 %) | 183 | 558 |
+| from 0.5 vs from 0.75 | 77 (93 %) | 77 (93 %) | 185 | 1,116 |
 
 - **Greedy decoding did not reproduce itself on the server.**
   - Nearly every trace split from its twin before any mask fired, typically about 190 tokens in.
   - The splits fall at near-ties, e.g. "The problem says" vs "The problem states".
-  - The split steps come from retokenized texts. Retokenizing reproduces the server's token ids (the loop
-    check above matches exactly), so they are exact to within a token.
+  - The split steps come from retokenized texts. (Corrected 2026-12-15 after a code review: this said they are
+    "exact to within a token", which retokenizing does not guarantee.) Two checks back them instead: all 332
+    retokenized traces have the generated length (less the end token a finished trace drops), and requiring a
+    split to fall at least 20 tokens before the mask step changes each count by at most one (third column).
 - **So the late-mask conditions are mostly reruns plus a mask.** Their traces already differ from `full`
   before the image is hidden, so their change rates mix run-to-run noise with any effect of the mask.
 - **The 13.3 % rerun noise is not mainly the torch change.**
@@ -374,6 +376,15 @@ path is bit-exact (tested). Two such runs should therefore produce the same toke
     ([Q26](../../research/open_questions.md)).
 - **Pure reruns give too little to set a floor.** Late masks that never fired are pure reruns of `full`
   (17 runs on 14 problems, all short traces). One answer differs, and only because `full` hit the cap.
+
+**Code review, 2026-12-15** (after the results; nothing above changes).
+- **"Same answer" is absolute below 1.** The pre-registration and `numeric_rel_tol` say "within 1 % relative";
+  the code (here and in the scorer) uses |a − b| ≤ 0.01 × max(1, |G11's answer|), so below 1 the tolerance is
+  0.01 absolute. In E013 no answer pair judged "same" differs by more than 1 % relative, and no answer is scored
+  correct only because of the absolute part. The docstrings now say what the code does; the code is unchanged.
+- **The scorer could read a lower-case word as an option letter** ("the answer is a …"), and could stop a run
+  on answers like "3/0". Both are fixed. Rescoring all 644 E013 answers from the texts with the fixed scorer
+  changes none, and no stored multiple-choice answer in E010 or E013 is a lower-case letter.
 
 ## Gate decision
 

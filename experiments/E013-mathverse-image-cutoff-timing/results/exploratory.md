@@ -16,15 +16,16 @@ B has no same-environment noise floor (there is one full rerun), so it cannot be
 ## D. Same-environment reproducibility (from the texts)
 
 Pairs that run identical code on identical inputs, greedily, until the earlier mask step t. "Split before t": the two traces already differ before either mask fired.
+Retokenized traces with the generated length (less the end token a finished trace drops): 332 of 332.
 
-| pair | n | split before t | median split step | median t |
-|---|---|---|---|---|
-| full vs img-f25 | 83 | 64 (77 %) | 196 | 558 |
-| full vs img-f50 | 83 | 76 (92 %) | 186 | 1116 |
-| full vs img-f75 | 83 | 82 (99 %) | 199 | 1674 |
-| img-f25 vs img-f50 | 83 | 67 (81 %) | 178 | 558 |
-| img-f25 vs img-f75 | 83 | 69 (83 %) | 183 | 558 |
-| img-f50 vs img-f75 | 83 | 77 (93 %) | 185 | 1116 |
+| pair | n | split before t | split ≥ 20 tokens before t | median split step | median t |
+|---|---|---|---|---|---|
+| full vs img-f25 | 83 | 64 (77 %) | 64 (77 %) | 196 | 558 |
+| full vs img-f50 | 83 | 76 (92 %) | 75 (90 %) | 186 | 1116 |
+| full vs img-f75 | 83 | 82 (99 %) | 81 (98 %) | 199 | 1674 |
+| img-f25 vs img-f50 | 83 | 67 (81 %) | 66 (80 %) | 178 | 558 |
+| img-f25 vs img-f75 | 83 | 69 (83 %) | 68 (82 %) | 183 | 558 |
+| img-f50 vs img-f75 | 83 | 77 (93 %) | 77 (93 %) | 185 | 1116 |
 
 Late masks that never fired (trace ended before t, so a pure rerun of full): 17 runs on 14 problems; the answer differs from full in 1 (img-f75 mathverse-1089). These are short traces, so they say little about the floor on long ones.
 
