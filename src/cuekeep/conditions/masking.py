@@ -32,7 +32,16 @@ Policies:
               extends it. The same set applies to every layer ≥ K (Appendix N).
               Choices the paper leaves open (recorded in decisions/0008): the signal is read at layer
               `signal_layer` (default K−1, FastV's ranking layer), and heads are averaged after the softmax.
-  RegionMask  Hides a fixed set of visual tokens from every query at position ≥ P−1+t, in all layers.
+  RegionMask  Hides a fixed set of visual tokens from every query at position ≥ P−1+t, in all layers or only in
+              the given `layers`.
+  NullMask    Hides nothing, but sends the rows from step t through the boolean-mask path: the kernel round-off
+              floor of a masked pass (E015).
+  TeacherForcedDSTP
+              DSTP's schedule replayed along a fixed trace in one teacher-forced pass (E015). Its signal layer is
+              K−1 and nothing is masked below layer K, so the signal-layer queries of a fixed trace do not depend
+              on the masking: the whole schedule (scores, triggers, re-admitted tokens) is computed from that one
+              call, then applied per query row in the layers ≥ K. Variants keep only some of DSTP's windows
+              (early / late), or place the same number of windows at random steps.
 """
 from __future__ import annotations
 
@@ -44,7 +53,8 @@ from torch import Tensor
 
 from ..analysis.capture import _text_attention_modules
 
-HiddenSpec = Tuple[int, Tensor, int]      # (first affected row position, hidden keys bool [L], first hidden key position)
+HiddenSpec = Tuple[int, Tensor, int]      # (first affected row position, hidden keys: bool [L], or bool [rows, n_vis] per
+                                         # query row from that position on; first hidden key position)
 
 
 def head_softmax(q: Tensor, k: Tensor, scale: float) -> Tensor:
@@ -57,6 +67,15 @@ def head_softmax(q: Tensor, k: Tensor, scale: float) -> Tensor:
     grp = H // kvh
     logits = scale * torch.einsum("gid,gnd->gin", q.float().reshape(kvh, grp, d), k.float())
     return torch.softmax(logits.reshape(H, n), dim=-1)
+
+
+def multi_head_softmax(q: Tensor, k: Tensor, scale: float) -> Tensor:
+    """`head_softmax` for many queries at once: q [H, m, d]; k [kvh, n, d] → [H, m, n], float32."""
+    H, m, d = q.shape
+    kvh, n, _ = k.shape
+    grp = H // kvh
+    logits = scale * torch.einsum("gimd,gnd->gimn", q.float().reshape(kvh, grp, m, d), k.float())
+    return torch.softmax(logits.reshape(H, m, n), dim=-1)
 
 
 def _scale(module, query: Tensor) -> float:
@@ -102,8 +121,14 @@ class MaskPolicy:
 class FastV(MaskPolicy):
     name = "fastv"
 
-    def __init__(self, visual: Tuple[int, int], prompt_len: int, keep_ratio: float, k_layer: int = 2):
+    def __init__(self, visual: Tuple[int, int], prompt_len: int, keep_ratio: float, k_layer: int = 2,
+                 from_step: Optional[int] = None):
         super().__init__(visual, prompt_len)
+        if from_step is not None and int(from_step) < 0:
+            raise ValueError("from_step must be >= 0")
+        # None: FastV as published (every query from layer K on, the prompt included). A step N: the prompt and
+        # decode steps < N see the whole image, and FastV's set applies from step N on (E015's schedule baseline).
+        self.row_from = 0 if from_step is None else self.P - 1 + int(from_step)
         if not 0.0 < float(keep_ratio) <= 1.0:
             raise ValueError(f"keep_ratio must be in (0, 1], got {keep_ratio}")
         if int(k_layer) < 1:
@@ -142,9 +167,11 @@ class FastV(MaskPolicy):
         act = self.active()
         if self._first_hidden is None:
             return None
-        return 0, self._hidden_vector(L, device, ~act), self._first_hidden
+        return self.row_from, self._hidden_vector(L, device, ~act), self._first_hidden
 
     def visible_fraction(self, step: int) -> float:
+        if step < self.row_from - (self.P - 1):
+            return 1.0
         return float(self.active().sum()) / self.n_vis
 
 
@@ -215,8 +242,10 @@ class RegionMask(MaskPolicy):
     name = "region_mask"
     count_layer = 0
 
-    def __init__(self, visual: Tuple[int, int], prompt_len: int, positions: Iterable[int], from_step: int):
+    def __init__(self, visual: Tuple[int, int], prompt_len: int, positions: Iterable[int], from_step: int,
+                 layers: Optional[Iterable[int]] = None):
         super().__init__(visual, prompt_len)
+        self.layers = None if layers is None else frozenset(int(l) for l in layers)   # None: every layer
         pos = sorted({int(p) for p in positions})
         if not pos:
             raise ValueError("RegionMask needs at least one token position")
@@ -230,7 +259,7 @@ class RegionMask(MaskPolicy):
         self._vis_hidden: Optional[Tensor] = None
 
     def hidden(self, layer, pos0, n, L, device):
-        if pos0 + n - 1 < self.row_from:
+        if pos0 + n - 1 < self.row_from or (self.layers is not None and layer not in self.layers):
             return None
         if self._vis_hidden is None or self._vis_hidden.device != torch.device(device):
             h = torch.zeros(self.n_vis, dtype=torch.bool, device=device)
@@ -239,7 +268,145 @@ class RegionMask(MaskPolicy):
         return self.row_from, self._hidden_vector(L, device, self._vis_hidden), self.positions[0]
 
     def visible_fraction(self, step: int) -> float:
+        if self.layers is not None and self.count_layer not in self.layers:
+            return 1.0
         return 1.0 - len(self.positions) / self.n_vis if step >= self.from_step else 1.0
+
+
+class NullMask(MaskPolicy):
+    """Hides nothing, but recomputes the rows from step `from_step` on through the boolean-mask kernel, as a
+    masked pass does. Its difference from the unmasked pass is the kernel's round-off: the floor of E015's KL."""
+    name = "null_mask"
+
+    def __init__(self, visual: Tuple[int, int], prompt_len: int, from_step: int = 0):
+        super().__init__(visual, prompt_len)
+        self.row_from = self.P - 1 + int(from_step)
+
+    def hidden(self, layer, pos0, n, L, device):
+        if pos0 + n - 1 < self.row_from:
+            return None
+        return self.row_from, self._hidden_vector(L, device, torch.zeros(self.n_vis, dtype=torch.bool,
+                                                                          device=device)), self.vs
+
+
+def random_windows(n_windows: int, n_steps: int, window: int, gen: torch.Generator, first: int = 1) -> List[int]:
+    """`n_windows` window starts in [first, n_steps), uniformly at random among placements whose starts are at
+    least window + 1 apart, as DSTP's own triggers are (detection resumes window + 1 steps after a trigger).
+    Fewer are returned when that many do not fit.
+
+    With u_k = s_k − first − k·window, the starts s_k map one to one onto sorted distinct u_k in [0, room), where
+    room = n_steps − first − (m − 1)·window; so a uniform m-subset of range(room) gives a uniform placement."""
+    gap = window + 1
+    m = max(0, min(int(n_windows), (n_steps - first + window) // gap))
+    if m == 0:
+        return []
+    room = n_steps - first - (m - 1) * window
+    u = sorted(torch.randperm(room, generator=gen)[:m].tolist())
+    return [first + uk + k * window for k, uk in enumerate(u)]
+
+
+class TeacherForcedDSTP(FastV):
+    """DSTP's schedule replayed along a fixed trace, in one teacher-forced pass over prompt + trace[:T−1]
+    (rows P−1 … P+T−2 are decode steps 0 … T−1). See the module docstring; tested against `DSTP`.
+
+    windows   "all": DSTP's own windows. "early" / "late": only the windows whose trigger step is < / ≥ `split`
+              (the two add up to "all"). "random": as many windows as DSTP opened, at random starts
+              (`random_windows`, seeded by `seed`); each re-admits the top-k of its own step's attention, as a
+              real trigger would. Only the timing is random.
+    """
+    name = "dstp_tf"
+
+    def __init__(self, visual: Tuple[int, int], prompt_len: int, keep_ratio: float, k_layer: int = 2,
+                 tau: float = 0.75, window: int = 20, signal_layer: Optional[int] = None, windows: str = "all",
+                 split: Optional[int] = None, seed: int = 0, chunk: int = 512):
+        super().__init__(visual, prompt_len, keep_ratio, k_layer)
+        if windows not in ("all", "early", "late", "random"):
+            raise ValueError(f"windows must be all, early, late or random, got {windows!r}")
+        if windows in ("early", "late") and split is None:
+            raise ValueError(f"windows={windows!r} needs a split step")
+        if int(window) < 1:
+            raise ValueError("window (L) must be >= 1")
+        self.tau, self.window = float(tau), int(window)
+        self.signal_layer = self.k_layer - 1 if signal_layer is None else int(signal_layer)
+        if self.signal_layer >= self.k_layer:
+            raise ValueError("the signal layer must be below K: the schedule is read before any masking")
+        self.windows, self.split, self.seed, self.chunk = windows, split, int(seed), int(chunk)
+        self.scores: List[float] = []                # per step (step 0 is the anchor, score 1)
+        self.dstp_triggers: List[int] = []           # DSTP's own trigger steps on this trace
+        self.triggers: List[int] = []                # the window starts this variant applies
+        self.readmitted: List[int] = []
+        self._rows_hidden: Optional[Tensor] = None   # bool [n_rows, n_vis], row r = query position r
+        self._first_vis_hidden: Optional[int] = None
+        self._T = 0
+
+    def observe(self, layer, module, query, key, pos0):
+        FastV.observe(self, layer, module, query, key, pos0)
+        if layer != self.signal_layer:
+            return
+        n = query.shape[2]
+        if pos0 != 0 or n < self.P:
+            raise ValueError("TeacherForcedDSTP runs one teacher-forced pass over prompt + trace")
+        if self.keep is None:
+            raise RuntimeError("TeacherForcedDSTP: no FastV ranking (the signal layer must not come before K-1)")
+        from ..eval.step_signals import dstp_triggers
+
+        T = n - self.P + 1
+        scale = _scale(module, query)
+        kv = key[0, :, self.vs:self.ve]
+        keep = self.keep
+        kept = []
+        for a in range(0, T, self.chunk):                            # Eq. 4 for every step, in chunks
+            q = query[0, :, self.P - 1 + a:self.P - 1 + min(T, a + self.chunk)]
+            kept.append(multi_head_softmax(q, kv[:, keep], scale).mean(0))
+        att = torch.cat(kept)                                        # [T, n_keep]
+        anchor = att[0]
+        sc = F.cosine_similarity(att, anchor[None], dim=1)           # Eq. 5
+        self.scores = [float(v) for v in sc.cpu()]
+        self.dstp_triggers = dstp_triggers(self.scores, self.tau, self.window, first=1)
+        if self.windows == "all":
+            starts = list(self.dstp_triggers)
+        elif self.windows == "early":
+            starts = [s for s in self.dstp_triggers if s < int(self.split)]
+        elif self.windows == "late":
+            starts = [s for s in self.dstp_triggers if s >= int(self.split)]
+        else:
+            gen = torch.Generator().manual_seed(self.seed)
+            starts = random_windows(len(self.dstp_triggers), T, self.window, gen)
+        active = keep[None, :].repeat(n, 1)                          # rows before step 0: the prefill set
+        for s in starts:                                             # Eq. 1/6/7 at each window start
+            full = head_softmax(query[0, :, self.P - 1 + s], kv, scale).mean(0)
+            new = torch.zeros_like(keep)
+            new[torch.topk(full, self.keep_n).indices] = True
+            r0 = self.P - 1 + s
+            active[r0:min(n, r0 + self.window)] |= new
+            self.readmitted.append(int((new & ~keep).sum()))
+        self.triggers = starts
+        self._T = T
+        hid = ~active
+        self._rows_hidden = hid
+        cols = torch.nonzero(hid.any(0))
+        self._first_vis_hidden = self.vs + int(cols[0]) if cols.numel() else None
+
+    def hidden(self, layer, pos0, n, L, device):
+        if layer < self.k_layer:
+            return None
+        if self._rows_hidden is None:
+            raise RuntimeError("TeacherForcedDSTP: the signal layer has not run")
+        if self._first_vis_hidden is None:
+            return None
+        return 0, self._rows_hidden, self._first_vis_hidden
+
+    def visible_fraction(self, step: int) -> float:
+        if self._rows_hidden is None:
+            return 1.0
+        return 1.0 - float(self._rows_hidden[self.P - 1 + step].sum()) / self.n_vis
+
+    def summary(self):
+        out = super().summary()
+        out.update(dstp_triggers=len(self.dstp_triggers), windows=self.windows, windows_applied=len(self.triggers),
+                   window_starts=self.triggers[:200],
+                   dstp_readmitted_mean=(sum(self.readmitted) / len(self.readmitted)) if self.readmitted else 0.0)
+        return out
 
 
 class StepProbe:
@@ -351,11 +518,19 @@ class VisualKeyMasking:
             return base(module, query, key, value, attention_mask, **kwargs)
         out, weights = (base(module, query, key, value, attention_mask, **kwargs) if a0 > 0 else (None, None))
         kpos = torch.arange(L, device=key.device)
+        per_row = hidden.dim() == 2           # [rows, n_vis]: row r is query position row_from + r (TeacherForcedDSTP)
+        if per_row and pos0 + n - int(row_from) > hidden.shape[0]:
+            raise ValueError(f"per-row hidden set covers {hidden.shape[0]} rows, the call needs {pos0 + n - row_from}")
         parts = []
         for a in range(a0, n, self.chunk):
             b = min(n, a + self.chunk)
             qpos = pos0 + torch.arange(a, b, device=key.device)
-            allowed = (kpos[None, :] <= qpos[:, None]) & ~hidden[None, :]
+            if per_row:
+                hid = torch.zeros(b - a, L, dtype=torch.bool, device=key.device)
+                hid[:, pol.vs:pol.ve] = hidden[(qpos - int(row_from)).to(hidden.device)].to(key.device)
+                allowed = (kpos[None, :] <= qpos[:, None]) & ~hid
+            else:
+                allowed = (kpos[None, :] <= qpos[:, None]) & ~hidden[None, :]
             if attention_mask is not None:
                 am = attention_mask
                 if am.shape[-1] != L:

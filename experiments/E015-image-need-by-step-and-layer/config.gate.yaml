@@ -1,0 +1,79 @@
+# E015 / gate G16: when (decode step) and where (layers) the thinking model needs the image, and where DSTP's repair of
+# FastV comes from. Teacher-forced passes over E013's unmasked traces on the GPU: nothing is generated, so the rerun
+# divergence of Q26 does not enter. Pre-registered in README.md (2026-12-17).
+#
+#   ./ck run E015        # where E013 ran (its full/tokens.jsonl.gz); then the analysis
+#   ./ck report E015
+extends:
+  - configs/base.yaml
+  - configs/model/qwen3_vl_4b_thinking.yaml
+
+tier: gate
+requires_gates: [G14]
+seed: 0
+
+source: runs/E013-mathverse-image-cutoff-timing/full   # E013's unmasked rerun: token ids, lengths, G11's problems
+
+# --- map: the image hidden from decode step t on, in one layer set (decode only; the prompt still reads it)
+times: [0, 16, 32, 64, 128, 256, 512, 1024]   # plus "answer": from the first token after </think> (finished traces)
+layer_sets:                   # fractions of depth → layers [round(lo·n), round(hi·n)); 36 layers: low 0-11, mid 12-23,
+  all: [0, 1]                 # high 24-35, top-half 18-35, top-sixth 30-35
+  low: [0, 0.3333]
+  mid: [0.3333, 0.6667]
+  high: [0.6667, 1]
+  top-half: [0.5, 1]
+  top-sixth: [0.8333, 1]
+local_window: 128             # kl_local: mean KL over [t, t+128)
+
+# --- dstp: FastV / DSTP as G11 ran them, replayed on the trace
+dstp: {keep_ratio: 0.333, k_layer: 2, tau: 0.75, window: 20, split: 256, random_seeds: 5}
+schedule: [128, 256, 512]     # sched N: the whole image for the prompt and steps < N, FastV's 1/3 from step N on
+
+profile_bin: 32               # profiles.jsonl.gz: per-step KL in 32-step bins (stays on the server)
+profile_passes: [null, fastv33, dstp, dstp-early, dstp-late, dstp-random0, fastv-matched, sched128, sched256, sched512]
+min_steps: 2
+
+condition: map
+conditions:
+  map:  {kind: tf_map}
+  dstp: {kind: tf_dstp}
+run_conditions: [map, dstp]
+jobs: 2                       # two condition processes on one GPU
+
+dryrun:                       # ./ck dryrun E015: E013's dry run first (16-token traces on the tiny model)
+  needs: [E013]
+  set:
+    - "times=[0, 4, 8, 12]"
+    - "local_window=4"
+    - "dstp.split=8"
+    - "dstp.random_seeds=2"
+    - "schedule=[4, 8]"
+    - "profile_passes=[null, fastv33, dstp, sched4, sched8]"
+    - "profile_bin=4"
+    - "gate.schedule_for_pass=8"
+    - "gate.min_problems=2"
+    - "gate.n_boot=200"
+  jobs: 2
+
+smoke:                        # ./ck smoke E015: the real model on the first 2 traces, before the long run
+  set: ["item_limit=2"]       # (per-problem time × 83 = the run's time; see README, Cost)
+  show: [id, T, P, n_vis, seconds, argmax_agreement]
+  expect: {eligible: true}
+
+gate:                         # times, layer sets, split and schedule are read from the rows (stored by run.py)
+  id: G16
+  map: map
+  dstp: dstp
+  top_sets: [top-half, high, top-sixth]      # A2: most layers first
+  bands: [low, mid, high]                    # A3
+  min_problems: 60            # answered problems for A; traces for B. Fewer: incomplete
+  n_boot: 2000
+  seed: 0
+  floor_max: 0.02             # null pass / from-0 answer KL above this: flag_floor (the map sits on round-off)
+  negligible_ratio: 0.10      # A: hiding the image keeps ≤ 10 % of the from-0 effect on the answer
+  early_by: 256               # A1: early if that holds from some t ≤ 256; gradual if from some t ≤ 1024; else late
+  gradual_by: 1024
+  margin: 0.05                # B1, B2, B4: differences in repair smaller than 0.05 count as the same
+  min_repair: 0.05            # B1-B3 are read only when DSTP repairs ≥ 5 % of FastV's departure
+  early_share: 0.80           # B3: early (late) when DSTP's early (late) windows alone keep ≥ 80 % of its repair
+  schedule_for_pass: 256      # B4: sched256 against DSTP

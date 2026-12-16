@@ -1,4 +1,4 @@
-# Experiment design: go/no-go gates on pruning and visual evidence (G11–G15)
+# Experiment design: go/no-go gates on pruning and visual evidence (G11–G16)
 
 _Last updated: 2026-11-26 · Decision: [decisions/0008](decisions/0008-pruning-faithfulness-gates.md) ·
 Ledger: [experiments/gates.yaml](../experiments/gates.yaml) · Active plan (supersedes the order in
@@ -24,6 +24,7 @@ Thresholds are the human's (the plan of 2026-11-26). Each experiment README hold
 | **G13** (plan gate 3) | When in the trace does the model depend on the evidence? | [E012](../experiments/E012-evidence-mask-timing/): 30 pairs right on both images (edited image); key or random region masked from 0, 25, 50 or 75 % of the trace | Key ≤ random at 0 → fix the mapping or the task. Key at 0 > 20 % and at 0.5 < 5 % → front-loaded. At 0.5 > 10 % → spread (supports decoding-time detection) | The direction (human) |
 | **G14** (added 2026-12-08) | When does the reasoning need the image? | [E013](../experiments/E013-mathverse-image-cutoff-timing/): the 83 MathVerse Vision Dominant problems G11's full run finished; whole image hidden from 0, 25, 50 or 75 % of G11's trace (prefill untouched); full and FastV reruns; Vision Only from 0 | From 0 > 20 % and from 0.5 < 5 % → front-loaded. From 0.5 > 10 % → spread. Otherwise intermediate. From 0 < 20 % → read Vision Only first | The direction (human); C and D analyses from its logs |
 | **G15** (added 2026-12-15) | Does DSTP's detection score react when the image is hidden, within a trace? | [E014](../experiments/E014-dstp-detector-under-image-removal/): E013's step logs, no generation; 83 Vision Dominant problems × masks from 0.25/0.5/0.75; the score's change from the 128 steps before t to the 128 after, masked vs E013's unmasked rerun at the same t | On `rvis_cos/1`: AUROC ≥ 0.70 with the paired CI above 0 → reacts (pass). ≤ 0.30 with the CI below 0 → reacts_opposite. Within 0.10 of 0.5 → no_reaction. Otherwise weak | A need-specific test or roadmap D; a DSTP-detector main tier (human) |
+| **G16** (added 2026-12-17) | When (decode step) and where (layers) does the model need the image, given its own text? Where does DSTP's repair of FastV come from? | [E015](../experiments/E015-image-need-by-step-and-layer/): teacher-forced passes over E013's 83 unmasked Vision Dominant traces; image hidden from t ∈ {0…1,024, answer} in 6 layer sets; FastV, DSTP replayed, DSTP early/late/random-timing, FastV at DSTP's budget, whole-image-for-N-steps schedules | Answer-KL ratio vs hiding from 0: first t ≤ 0.10 → early (≤ 256) / gradual (≤ 1,024) / late. Repair of FastV: timing, budget, early/late, schedule (margin 0.05). Pass: ≥ 60 answered, floor ≤ 0.02, A1 early or gradual, schedule within 0.05 of DSTP | Free-generation schedule vs DSTP vs FastV (main tier, human) |
 
 ## Order and stop points
 
@@ -33,6 +34,7 @@ G11 (MathVerse arms)        G12 (chart pairs) ──► gap? ──► G13 (mask
    └─ priors: no further MathVerse experiments
 G12: no gap (2026-12-08) ──► G14 (MathVerse image cutoff; replaces G13 for the timing question)
 G14 (step logs) ──► G15 (DSTP's score under image removal; no generation)
+G14 (E013's traces) ──► G16 (teacher-forced map and DSTP decomposition; GPU)
 ```
 
 G12 runs whatever G11 shows. G13 runs only if G12 shows a pair-accuracy or collapse gap.

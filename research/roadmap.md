@@ -1,6 +1,6 @@
 # Roadmap
 
-_Last updated: 2026-12-15 · Target: ICML 2027 submission (late Jan 2027; confirm the exact date when the call is out)_
+_Last updated: 2026-12-17 · Target: ICML 2027 submission (late Jan 2027; confirm the exact date when the call is out)_
 
 **Direction (2026-12-03, [decisions/0009](decisions/0009-drop-paging-focus-attention-and-dstp.md)):**
 paging and inference optimisation are dropped. The paper asks two questions:
@@ -78,7 +78,19 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
   - C1 is left out: at n = 83 with 13 % rerun noise, a 5-point accuracy difference cannot be resolved.
   - Server: `./ck run E014` where E013's condition folders and their `.gz` files are, then `./ck report E014`.
 
-### D. Attention vs causal reliance per decoding step (G8/G9, E007) ☐ (after B; needs building)
+### C2. Image need by step and layer; where DSTP's repair comes from (E015, gate G16) ◐ (pre-registered 2026-12-17)
+- Chosen after the step back ([stepback_2026-12-16.md](stepback_2026-12-16.md), options a + b), by the human.
+- Teacher-forced passes over E013's 83 unmasked traces, on the GPU (about 1 h). There is no generation, so the rerun
+  noise (Q25/Q26) does not enter.
+  - **A:** the image hidden from decode step t on, in six layer sets. KL of the answer's next-token predictions
+    vs hiding it from step 0.
+  - **B:** DSTP replayed on the trace, split into trigger timing (vs random), budget (vs FastV at the same
+    budget), and early vs late windows. Compared with a schedule: the whole image for N steps, then FastV.
+- Pass unlocks a free-generation test of that schedule vs DSTP and FastV (main tier, not built).
+- It covers most of D's question on MathVerse (KL of hiding the image per step, with the text fixed). D's
+  region-level, attention-vs-reliance part remains.
+
+### D. Attention vs causal reliance per decoding step (G8/G9, E007) ☐ (after B; needs building; partly covered by C2)
 - At sampled decoding steps, hide image areas from that step's query alone, then compare the effect on the
   next token (KL divergence) with the attention on those areas.
   - Does attention show what the step actually relies on?
@@ -98,7 +110,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
 - Main tiers only for the gates that pass in C and D, on the test split.
 - Then the ARS pipeline (`paper/`), with provenance from `scripts/export_provenance.py`.
 
-**What can happen now:** the human reads G14 (results.md, Open decisions). E014 (C) is ready for the server once the human has reviewed its thresholds; it needs no GPU. On the laptop, the pre-registrations for C and D can be drafted from E013's logs. 2026-12-15: greedy reruns on the server do not reproduce each other (Q26), so C and D should compare signals within a trace, before vs after its mask step, not across conditions at the same step.
+**What can happen now (2026-12-17):** the human reviews the thresholds of E014 (G15) and E015 (G16); then one server round runs both (SERVER_CHECKLIST.md). Earlier: the human reads G14 (results.md, Open decisions). E014 (C) is ready for the server once the human has reviewed its thresholds; it needs no GPU. On the laptop, the pre-registrations for C and D can be drafted from E013's logs. 2026-12-15: greedy reruns on the server do not reproduce each other (Q26), so C and D should compare signals within a trace, before vs after its mask step, not across conditions at the same step.
 
 ---
 
