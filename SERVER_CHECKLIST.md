@@ -1,12 +1,16 @@
 # Server checklist (GPU agent)
 
 Rewritten 2026-12-03; commands changed to `./ck` on 2026-12-08; G14's round done on 2026-12-08 and recorded
-on 2026-12-14; G15 (E014) added 2026-12-15.
+on 2026-12-14; G15 (E014) added 2026-12-15; G16 (E015) added 2026-12-17.
 
-**Next round: G15 (E014), when the human says go.** E014 is pre-registered (2026-12-15). Its thresholds wait for
-the human's review; start only when told. It needs no GPU: it summarises E013's step logs on the CPU in about a
-minute. Do not rerun E011, E012 or E013. Keep every `.gz` file in `runs/E013-mathverse-image-cutoff-timing/`:
-E014 reads the step logs and token ids there.
+**Next round: G15 (E014) and G16 (E015), when the human says go.** Both are pre-registered (E014 on 2026-12-15,
+E015 on 2026-12-17); their thresholds wait for the human's review; start only when told. Neither generates text:
+- E014 summarises E013's step logs on the CPU in about a minute.
+- E015 replays E013's unmasked traces on the GPU (teacher forcing; about 1 h, measured first by its smoke).
+
+Both need the machine where E013 ran: E014 reads `runs/E013-mathverse-image-cutoff-timing/<condition>/steps.jsonl.gz`;
+E015 reads `full/tokens.jsonl.gz` and `full/run_config.json`. Do not rerun E011, E012 or E013, and keep every file
+in E013's folders.
 
 Read this file before doing anything on the server.
 - **How `./ck` works, and what to do when something fails:** [RUNNING.md](RUNNING.md).
@@ -18,13 +22,15 @@ Read this file before doing anything on the server.
 The laptop ticks these from the decoded reports; the server cannot push, so it does not tick them.
 Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
 
-### Next round (G15, E014): start when the human says go
+### Next round (G15, E014; G16, E015): start when the human says go
 
 | | Step | Status |
 |---|---|---|
-| ☐ | Step 0: `git pull`, then `./ck check` (tests and dry runs, now with E014) | |
-| ☐ | Step 1: `./ck run E014`, on the machine whose `runs/E013-mathverse-image-cutoff-timing/<condition>/` folders have their `.gz` files. The workstation's copy very likely does: its `.gz` files total 4–6 MB per condition, far more than the texts (0.2 MB) and token ids. CPU only, about a minute. If it says `steps.jsonl.gz is missing`, run it on the job host instead | |
-| ☐ | Step 2: `./ck report E014`, and paste the file back (about 4,000 lines, so one part) | |
+| ☐ | Step 0: `git pull`, then `./ck check` (tests and dry runs, now with E014 and E015) | |
+| ☐ | Step 1: `./ck run E014`, on the machine whose `runs/E013-mathverse-image-cutoff-timing/<condition>/` folders have their `.gz` files (where E013 ran). CPU only, about a minute. If it says `steps.jsonl.gz is missing`, you are on a copy: go to the machine where E013 ran | |
+| ☐ | Step 2: `./ck smoke E015 --gpus 0`: 2 traces on the real model. Note its time per problem (`seconds`) and `argmax_agreement` (should be close to 1). If seconds × 83 is above 6 hours, stop and report the smoke instead of running Step 3 | |
+| ☐ | Step 3: `./ck run E015 --gpus 0`: conditions `map` and `dstp` side by side, then the G16 analysis (about 1 h; the smoke's estimate is better). If it says `tokens.jsonl.gz` or `run_config.json is missing`, run it where E013 ran | |
+| ☐ | Step 4: `./ck report E014` and `./ck report E015`, and paste both files back (each a few thousand lines) | |
 
 ### Last round (G14)
 

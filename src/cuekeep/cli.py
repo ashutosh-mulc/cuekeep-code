@@ -758,6 +758,8 @@ def cmd_smoke(a) -> None:
     out.mkdir(parents=True)
     conds = list(sm.get("only") or cfg.get("run_conditions") or [])
     sets = [f"source_runs.{k}={resolve_path(v)}" for k, v in (cfg.get("source_runs") or {}).items()]
+    if cfg.get("source"):                                            # E014/E015: one source folder
+        sets.append(f"source={resolve_path(cfg['source'])}")
     sets += ["gate=null", *(sm.get("set") or []), *a.set]          # gate=null: no gate analysis of a smoke run
     cmd = [sys.executable, "-m", "cuekeep.cli", "run", str(cfg_path), "--foreground", "--only", *conds,
            "--jobs", str(sm.get("jobs", 1)), *[x for s in sets for x in ("--set", s)]]

@@ -1,0 +1,27 @@
+# ARS Material Passport `experiment_provenance[]` entry (schema: ARS shared/contracts/passport/experiment_provenance_entry.schema.json).
+# Exported with `python scripts/export_provenance.py`. Keep it honest: ARS integrity gates check claims against it.
+experiment_id: "E015"
+title: "Image need by step and layer, and where DSTP's repair comes from"
+description: "Teacher-forced passes over E013's unmasked MathVerse Vision Dominant traces (Qwen3-VL-4B-Thinking): the image hidden from decode step t on in chosen layers (KL of next-token predictions, answer and trace), and DSTP's repair of FastV split into trigger timing, budget, early vs late windows, against a fixed early-image schedule. Gate G16."
+repro_lock: null
+repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA, environment and the SHA-256 of the replayed traces are recorded per run in runs/E015-image-need-by-step-and-layer/<condition>/."
+planned_vs_executed:
+  - planned: "A1: answer-KL ratio of hiding the image from step t (all layers) vs from step 0; first t at or below 0.10 (gate/time_verdict)"
+    executed: false
+    skip_reason: "not yet run"
+  - planned: "A2/A3: answer-KL ratio by layer set (top half, top third, top sixth; low/mid/high thirds) from step 0, and the full step × layer map"
+    executed: false
+    skip_reason: "not yet run"
+  - planned: "B1/B2: DSTP's repair of FastV vs random trigger timing (5 seeds) and vs FastV at DSTP's per-problem budget"
+    executed: false
+    skip_reason: "not yet run"
+  - planned: "B3/B4: share of DSTP's repair from windows before / after step 256; schedule (whole image for N steps, then FastV) vs DSTP, N in 128/256/512"
+    executed: false
+    skip_reason: "not yet run"
+negative_results: []
+known_limitations:
+  - "Teacher forcing on the unmasked trace measures how far predictions move given the same text, not how a free-running trace would diverge; accuracy under free generation is the held main tier."
+  - "The prompt's text tokens read the image during prefill in every condition (decode-only masking, as E013)."
+  - "One model (Qwen3-VL-4B-Thinking), one benchmark arm (MathVerse Vision Dominant, 83 dev problems; 79 with answers)."
+  - "DSTP's signal layer and head aggregation are our choices (decisions/0008, Q17); the replay equals our decode-time DSTP, not necessarily the paper's."
+  - "Layer sets are fixed thirds/halves/sixths; finer layer effects are not resolved."

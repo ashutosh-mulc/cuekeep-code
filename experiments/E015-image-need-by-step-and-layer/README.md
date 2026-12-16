@@ -1,0 +1,175 @@
+# E015: Image need by step and layer, and where DSTP's repair comes from
+
+- **Created:** 2026-12-17 · **Status:** ☐ pre-registered; thresholds await the human's review · **Gate:** G16
+- **Provenance:** [provenance.yaml](provenance.yaml) · **Background:** [research/stepback_2026-12-16.md](../../research/stepback_2026-12-16.md)
+- **Tiers:** gate only ([config.gate.yaml](config.gate.yaml)). Run: `./ck smoke E015`, then `./ck run E015`, where E013 ran.
+  The main tier (free generation, below) is held by G16 and not built.
+
+## Pre-registration (written 2026-12-17, before any run; do not edit afterwards)
+
+**Question.** Two parts, on the same traces:
+- **A. When and where does the thinking model need the image?**
+  - Given its own reasoning text so far, does hiding the image from decode step t on still move the model's
+    predictions for its final answer?
+  - In which layers (all, thirds, the top half, the top sixth)?
+- **B. Where does DSTP's repair of FastV come from?** Possible sources:
+  - its trigger's timing;
+  - its larger image budget;
+  - early windows vs late ones.
+
+  And does a plain schedule match it: the whole image for the first N steps, FastV's third after.
+
+**Why.** The step back (2026-12-16) left two findings and one puzzle:
+- Our E013 and four outside papers agree that the image is read early in the trace and in the middle layers.
+  - E013 found this only at the answer level, inside a 13 % rerun noise floor (Q25, Q26).
+  - Sammani & Deligiannis 2026 measured time and depth separately, on models with a reasoning prompt, not
+    thinking variants.
+- DSTP's trigger looked busy and unselective in G11 and G12.
+- The puzzle: if late reasoning barely uses the image, how does DSTP gain 20 points over FastV in its own paper?
+
+Teacher forcing removes the noise floor: every pass reads the same text, so a difference is the mask's alone.
+
+**Hypotheses** (stated before data; the decision rules below do not depend on them):
+- A: the image is needed **early** (most of its effect on the answer is gone by step 256) and in the **middle**
+  layers. Only the top few layers can give it up from step 0.
+- B: DSTP's repair comes mostly from its **early** windows. Its trigger timing is no better than random timing
+  with the same number of windows. A schedule with the whole image for 256 steps matches it.
+
+### Design
+
+- **Traces.** E013's unmasked rerun (`runs/E013-mathverse-image-cutoff-timing/full`): the 83 MathVerse Vision
+  Dominant problems.
+  - The token ids are in `tokens.jsonl.gz` on the job host. The problems and prompts come from G11's run
+    through E013's `run_config.json`.
+  - Answer readouts use the 79 traces that finished (did not hit the cap) and close `</think>`. Part B uses
+    all 83.
+  - Each trace is replayed as one teacher-forced pass over prompt + trace. Row P−1+s is decode step s, as in
+    `masking.py`.
+- **Model and precision:** Qwen3-VL-4B-Thinking, bf16, SDPA, one GPU, as in E013. No sampling.
+- **Measure.** At every decode step: KL(p_unmasked ‖ p_masked) of the next-token distribution, and the
+  change in log-probability of the trace's own token (`analysis/teacher_forced.py`). Per pass these are
+  summarised by `eval/tf_measures.py`:
+  - over all steps;
+  - over the steps from t on;
+  - over the thinking segments 0–64, 64–256, 256–1,024 and 1,024–end;
+  - over the answer: the tokens after `</think>`.
+- **Condition `map` (A).** For each trace:
+  - **Grid cells:** the image (every visual token) is hidden from decode step t on, in one layer set.
+    - t ∈ {0, 16, 32, 64, 128, 256, 512, 1,024}, plus "answer" (from the first token after `</think>`).
+    - Layer sets of the 36: all; low 0–11; mid 12–23; high 24–35; top half 18–35; top sixth 30–35.
+    - Cells with t ≥ T are skipped.
+    - The prompt still reads the image during prefill, as in E013.
+  - **Controls:**
+    - a second unmasked pass (determinism);
+    - a null pass that hides nothing but runs the masked kernel path (the round-off floor).
+- **Condition `dstp` (B).** For each trace:
+  - FastV, keep 1/3, ranked at layer 1, masked from layer 2 on.
+  - DSTP (FastV plus trigger, τ 0.75, L 20, signal at layer 1, heads averaged after the softmax: G11's
+    settings), replayed on the trace.
+    - Its signal layer is below FastV's first masked layer, so the schedule of a fixed trace does not depend
+      on the masking.
+    - Tested equal to decode-time DSTP: same triggers, re-admitted tokens and predictions.
+  - DSTP with only its windows that start before step 256 (`dstp-early`), and with only those from step 256
+    on (`dstp-late`). The two add up to DSTP.
+  - DSTP's window count at random steps, 5 seeds (`dstp-random`). The same spacing rule applies, and each
+    window re-admits the top-k of its own step's attention, so only the timing is random.
+  - FastV at DSTP's own budget on that problem (`fastv-matched`).
+  - `schedN`: the whole image for the prompt and steps < N, FastV's third from step N on, for N ∈ {128, 256,
+    512}.
+- **Stored:**
+  - `results.jsonl`: one row per problem with every pass's summary (comes back with `./ck report`);
+  - `profiles.jsonl.gz`: per-step KL in 32-step bins for figures (stays on the server);
+  - `run_config.json`: the SHA-256 of the source files (Q24).
+
+### Decision rules (computed by `./ck analyze E015` into `gate/*`)
+
+Answer ratio of a cell = Σ over problems of the cell's mean answer KL ÷ Σ of the same with the image hidden from
+step 0 in all layers. It uses the problems whose thinking reaches t. CIs resample problems (2,000 times, seed 0).
+
+| Key | Rule |
+|---|---|
+| `gate/flag_floor` | the null pass's answer ratio > 0.02: the map sits on round-off; reported, and blocks the pass |
+| **A1** `gate/time_verdict` | the first grid t with all-layer ratio ≤ 0.10: `early` if t ≤ 256, `gradual` if t ≤ 1,024, else `late`. Fewer than 60 answered problems: `incomplete` |
+| **A2** `gate/layers_givable_from_0` | from step 0, the largest of top half, high (top third) and top sixth with ratio ≤ 0.10, or none |
+| **A3** `gate/reading_band` | of low, mid and high, the band whose loss from step 0 costs most (reported) |
+| repair | 1 − Σ KL(condition) ÷ Σ KL(FastV), over every decode step |
+| **B1** `gate/timing_verdict` | repair(DSTP) − repair(random timing), as below: `informative` / `no_better_than_random` / `worse_than_random` / `unclear` |
+| **B2** `gate/budget_verdict` | repair(DSTP) − repair(FastV at DSTP's budget): `beats_budget` / `budget` / `below_budget` / `unclear` |
+| **B3** `gate/early_late_verdict` | `early` if dstp-early keeps ≥ 80 % of DSTP's repair, `late` if dstp-late does, else `both` |
+| **B4** `gate/schedule_matches` | repair(sched256) − repair(DSTP) > −0.05 |
+
+- **B1 and B2 classes:**
+  - first class: Δ ≥ 0.05 with the CI above 0;
+  - second: |Δ| < 0.05;
+  - third: Δ ≤ −0.05 with the CI below 0;
+  - otherwise `unclear`.
+- **When B1–B3 are not read:** if DSTP's own repair is below 0.05, they read `no_repair`. Fewer than 60 traces:
+  `incomplete`.
+- **`gate/pass`:** 60 or more answered problems, floor not flagged, A1 `early` or `gradual`, and B4 true.
+
+**On pass.** Unlocks the main tier: free generation on the 100 MathVerse Vision Dominant dev problems at the
+8,192 cap, schedN vs DSTP vs FastV vs full. Accuracy and trace length show whether the schedule keeps DSTP's
+accuracy. N is the A1 step, or 256. It is not built yet; it is pre-registered separately after G16.
+
+**On fail.** The human decides:
+- A1 `late`: the image keeps mattering through the trace, the opposite of the outside reports. That is a
+  result about thinking models, and it changes the direction.
+- B4 false: DSTP's late windows or its trigger matter. B1 and B3 say which, and E014's reaction test becomes
+  more important.
+
+**Noise and sample size (noted before data).**
+- Teacher-forced KL has no rerun noise. What varies is the problem sample: 79 answered problems, with CIs from
+  resampling problems.
+- The null pass measures the round-off floor. The ratio threshold (0.10) is five times the floor flag (0.02).
+- The repair margins (0.05) are first proposals. Their CIs, from 83 problems, will show whether 0.05 is above
+  the sampling noise; if it is not, the verdicts read `unclear` rather than deciding wrongly.
+
+**Does not test.**
+- Accuracy under free generation: that is the main tier.
+- Hiding the image from the prompt's text tokens: the prompt always reads it, as in E013.
+- Whether the text that carries the image's information can be located. This is the step back's option (c),
+  e.g. the meta-tokens analysis.
+- Other models, or Vision Only.
+- Hiding at t is decode-only and in fixed layer sets. Hiding single regions, or by attention rank, is not
+  tested.
+
+### Cost (estimate; `./ck smoke E015` measures it on 2 problems first)
+
+- **Passes per trace:** `map` about 57 (fewer on short traces); `dstp` 13, plus one unmasked reference
+  pass each.
+- **Time per pass:** about 0.3–1 s for a pass over ~4,000 tokens (prompt plus a median 2,356-token trace)
+  on the 4B model on an H100. That gives:
+  - `map`: about 30–80 min;
+  - `dstp`: about 10–20 min;
+  - they run side by side (`jobs: 2`).
+- **Memory:** logits are never held for the whole trace (hidden states through the LM head, in chunks), so
+  memory is the model plus one pass.
+- **If the smoke's time per problem × 83 exceeds 6 GPU-hours,** stop and ask (human).
+
+### Checks before the run
+
+- [x] Teacher-forced passes reproduce masked generation step for step on the tiny model, for every policy used
+  (`tests/test_teacher_forced_tiny_model.py`):
+  - unmasked and null;
+  - the image from step 0 or from step 7;
+  - in some layers only;
+  - FastV and schedN;
+  - DSTP replayed, with the same triggers.
+- [x] Rows before a mask step are bit-exact (zero KL) on the CPU; KL and log-prob changes match a direct
+  computation.
+- [x] `./ck dryrun E015` (E010 → E013 → E015 on the tiny model) and its report: results and analysis come
+  back, the `.gz` profiles do not.
+- [ ] `./ck smoke E015` on the server: time per problem, prompt length, argmax agreement (should be near 1;
+  greedy traces from another process can differ at near-ties).
+
+## Runs
+
+| Run dir | Tier | Date | Overrides | Notes |
+|---|---|---|---|---|
+| | | | | |
+
+## Results
+
+## Gate decision
+
+## Conclusion

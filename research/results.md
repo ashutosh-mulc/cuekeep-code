@@ -365,3 +365,10 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
 - **After G14:** design the DSTP-detector analysis and G8/G9 (E007) from E013's logs (the logs are on the
   server; the analyses run there). 2026-12-15: the DSTP-detector analysis is pre-registered as E014 (G15). It
   is ready for the server (CPU, about a minute) once the human has reviewed its thresholds.
+- **Step back (2026-12-16) and E015 (2026-12-17).** A review of E000–E014 and a literature pass are in
+  [stepback_2026-12-16.md](stepback_2026-12-16.md). Outside work and E013 agree that the image is read early
+  and in the middle layers.
+  - E015 (G16) is pre-registered: teacher-forced passes over E013's traces on the GPU (about 1 h).
+    - It maps when and in which layers hiding the image still moves the answer.
+    - It splits DSTP's repair of FastV into trigger timing, budget, and early vs late windows.
+  - It is ready for the server with E014 once the human has reviewed both experiments' thresholds.

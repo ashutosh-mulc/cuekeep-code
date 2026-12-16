@@ -189,3 +189,10 @@ gates:
     - DSTP-detector main tier (human)
     status: pending
     note: Pre-registered 2026-12-15 in E014's README. No generation; runs on the CPU where E013's step logs are.
+  G16:
+    title: When and where does the thinking model need the image, and where does DSTP's repair come from? (teacher-forced, E013's traces)
+    experiment: E015-image-need-by-step-and-layer
+    unlocks:
+    - free-generation test of an early-image schedule vs DSTP and FastV on MathVerse Vision Dominant (main tier, not built)
+    status: pending
+    note: Pre-registered 2026-12-17 in E015's README; thresholds await the human's review. Teacher-forced passes on the GPU where E013's token ids are.
