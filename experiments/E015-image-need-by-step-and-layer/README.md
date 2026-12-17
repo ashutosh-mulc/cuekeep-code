@@ -1,6 +1,6 @@
 # E015: Image need by step and layer, and where DSTP's repair comes from
 
-- **Created:** 2026-12-17 · **Status:** ☐ pre-registered; thresholds await the human's review · **Gate:** G16
+- **Created:** 2026-12-17 · **Status:** ☐ pre-registered, amended once and approved (2026-12-17, before any run); ready for the server · **Gate:** G16
 - **Provenance:** [provenance.yaml](provenance.yaml) · **Background:** [research/stepback_2026-12-16.md](../../research/stepback_2026-12-16.md)
 - **Tiers:** gate only ([config.gate.yaml](config.gate.yaml)). Run: `./ck smoke E015`, then `./ck run E015`, where E013 ran.
   The main tier (free generation, below) is held by G16 and not built.
@@ -159,8 +159,62 @@ accuracy. N is the A1 step, or 256. It is not built yet; it is pre-registered se
   computation.
 - [x] `./ck dryrun E015` (E010 → E013 → E015 on the tiny model) and its report: results and analysis come
   back, the `.gz` profiles do not.
+- [x] Thresholds reviewed and approved (Amendment 1).
 - [ ] `./ck smoke E015` on the server: time per problem, prompt length, argmax agreement (should be near 1;
   greedy traces from another process can differ at near-ties).
+
+## Amendment 1 (2026-12-17, before any run): threshold review
+
+**Who.** The human delegated the review of the thresholds to Claude ("Just get it done"), and so approved the
+outcome. No E015 data existed. Nothing from E013 beyond what is cited above was looked at.
+
+**Change: A's deciding measure is the reasoning, not the answer.**
+- **Why.** Under teacher forcing the trace is fixed. Its last thinking steps state the conclusion ("…so the answer
+  is C"), and the answer restates it. Hiding the image would then barely move the answer, at any t, including
+  from step 0. The original answer ratio would divide one small number by another, and could make the image
+  look unneeded when it is.
+- **The new measure: the same-steps ratio.** For a cell (t, layers):
+  - **numerator:** the mean KL over thinking steps [t, end of thinking) with the image hidden from t in those
+    layers;
+  - **denominator:** the mean KL over the *same* steps with the image hidden from step 0 in every layer;
+  - each summed over problems.
+- **Reading.** Near 0: the text written before t carries what the image gave those steps. Near 1: they lose as
+  much as if the image had never been there. This is the "has the image's information moved into the text?"
+  question.
+- **What uses it:**
+  - every trace, the capped ones included, since thinking runs to T;
+  - the A1, A2 and A3 rules above, with the same thresholds;
+  - `min_problems` (60), which now counts traces.
+- The answer ratio is still computed and reported as a secondary readout.
+- `run.py` stores, for the passes that hide from step 0 and for the null pass, the mean KL from each grid step to
+  the end of thinking (`kl_from`). These give the denominators and the floor on the same steps.
+
+**Change: the round-off floor is per step and does not block the pass.**
+- It is now computed on the same steps, for each t, and flagged above 0.02 for t ≤ 1,024.
+- Round-off adds KL to the numerator, so it can only raise ratios. That makes the image look more needed, never
+  less. So it cannot produce `early` or `gradual`, and it no longer blocks the pass.
+
+**Added (reported, not deciding):** the first t whose all-layer ratio is ≤ 0.25 (`gate/first_t_at_loose_ratio`).
+This shows the shape of the decay when 0.10 is never reached.
+
+**Kept, after review:**
+- **0.10, by step 256 / by step 1,024.**
+  - 0.10 is strict: the text must carry 90 % of what the image gave the later steps.
+  - Step 256 is about a tenth of the median trace (2,356 tokens), and about where E013's earliest late mask
+    (from 0.25, median step 558) had already lost its effect. The outside reports put the peak within the first
+    few tens of tokens.
+  - Step 1,024 is under half the median trace.
+- **The repair margin 0.05, with CIs from resampling problems.** A difference inside the sampling noise reads
+  `unclear`, so the margin cannot decide on noise. DSTP's own ablation shows differences of 1–15 points between
+  trigger variants (FastV 32.2, random trigger 37.7, DSTP 52.5), so 5 % of FastV's departure is a small,
+  detectable share.
+- **min_repair 0.05, early_share 0.80, the schedule at N = 256:** as above.
+- **Pass:** ≥ 60 traces, A1 `early` or `gradual`, and B4.
+
+**Code and tests:** `gate_analysis.analyze_g16` and `tests/test_tf_measures.py`. The tiny-model test checks that the
+same-steps denominators are stored and that the null pass sits on round-off.
+
+E014's thresholds (G15) were approved unchanged in the same review.
 
 ## Runs
 

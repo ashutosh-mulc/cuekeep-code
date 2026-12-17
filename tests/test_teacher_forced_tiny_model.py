@@ -262,6 +262,10 @@ def test_e015_problem_with_an_answer(adapter, prompt):
     assert by["img@answer/all"]["kl_seg"] == {"0-64": 0.0}                       # thinking untouched
     assert by["img@0/all"]["kl_ans"] > 0 and by["img@0/all"]["dlogp_ans"] is not None
     assert all(v == 0.0 for v in prof["profiles"]["img@8/all"][:2])               # bins of steps 0-7
+    ref = by["img@0/all"]                                                         # G16's denominator, same steps
+    assert set(ref["kl_from"]) == {"0", "4", "8"} and set(by["null"]["kl_from"]) == {"0", "4", "8"}
+    assert ref["kl_from"]["0"] == ref["kl_think_after"] and "kl_from" not in by["img@4/all"]
+    assert by["img@4/all"]["kl_think_after"] > 0 and by["null"]["kl_from"]["4"] < 1e-6
     row, _ = e15.run_problem(adapter, cfg, "tf_dstp", tr, close, 0, ())
     names = [p["pass"] for p in row["passes"]]
     assert names == ["fastv33", "dstp", "fastv-matched", "dstp-early", "dstp-late", "dstp-random0", "dstp-random1",

@@ -371,4 +371,5 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
   - E015 (G16) is pre-registered: teacher-forced passes over E013's traces on the GPU (about 1 h).
     - It maps when and in which layers hiding the image still moves the answer.
     - It splits DSTP's repair of FastV into trigger timing, budget, and early vs late windows.
-  - It is ready for the server with E014 once the human has reviewed both experiments' thresholds.
+  - Its thresholds were approved on 2026-12-17 (review delegated; Amendment 1: A reads the reasoning
+    steps, not the answer). It is ready for the server with E014.

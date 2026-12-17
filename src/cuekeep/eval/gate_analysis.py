@@ -847,7 +847,8 @@ def _passes_by_problem(rows: Rows) -> Dict[str, Dict[str, Dict[str, Any]]]:
 def analyze_g16(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[str, Path]] = None,
                 **_: Any) -> Tuple[str, Dict[str, Any]]:
     """G16 (E015): teacher-forced passes over E013's unmasked traces. A: when (decode step) and where (layers) hiding
-    the image still moves the answer's next-token distribution. B: where DSTP's repair of FastV comes from."""
+    the image still moves the reasoning's next-token predictions, against never having it. B: where DSTP's repair of
+    FastV comes from."""
     import numpy as np
 
     from .step_signals import cluster_bootstrap
@@ -867,73 +868,117 @@ def analyze_g16(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
         return cluster_bootstrap(ids, lambda ix: stat(np.asarray(ix)), n_boot=n_boot, seed=seed)
 
     # ---------------- A: the map
-    ans_ids = [i for i, d in mp.items() if d["_row"].get("finished") and d.get("img@0/all", {}).get("kl_ans") is not None]
-    out["gate/n_map"] = len(mp)
-    out["gate/n_map_answer"] = len(ans_ids)
+    # Primary (revised 2026-12-17, before any run): the reasoning steps themselves. Ratio at (t, layers) = Σ mean KL over
+    # thinking steps [t, end) with the image hidden from t in those layers / Σ the same steps' mean KL with the image
+    # hidden from step 0 in every layer. 0: the text written before t carries what the image gave those steps; 1: they
+    # lose as much as if the image had never been there. The answer readout is secondary: under teacher forcing the
+    # answer mostly restates the reasoning's conclusion, so it barely moves whatever is hidden.
+    ref = "img@0/all"
     rows_m = [d["_row"] for d in mp.values()]
+    out["gate/n_map"] = len(mp)
     out["gate/argmax_agreement_mean"] = round(float(np.mean([r["argmax_agreement"] for r in rows_m])), 4) if rows_m else None
     again = [d["unmasked-again"]["kl_all"] for d in mp.values() if "unmasked-again" in d]
     out["gate/flag_nondeterministic"] = bool(again and max(again) > 0)
     st_m = next((d["_row"].get("settings") for d in mp.values() if d["_row"].get("settings")), None) or g
     st_d = next((d["_row"].get("settings") for d in dp.values() if d["_row"].get("settings")), None) or g
-    times = [str(t) for t in st_m.get("times", [])] + ["answer"]
+    times = [str(t) for t in st_m.get("times", [])]
     sets = list(st_m.get("layer_sets", []))
 
     def cell(t: str, ls: str) -> str:
         return f"img@{t}/{ls}"
 
-    def ans_ratio(name: str, ids: List[str]) -> Tuple[float, Tuple[float, float], int]:
-        use = [i for i in ids if name in mp[i] and mp[i][name].get("kl_ans") is not None
-               and (mp[i][name]["t"] <= (mp[i]["_row"]["think_end"] or 0) + 1)]
-        if not use:
-            return float("nan"), (float("nan"), float("nan")), 0
-        num = np.array([mp[i][name]["kl_ans"] for i in use])
-        den = np.array([mp[i]["img@0/all"]["kl_ans"] for i in use])
-        return ratio_of_sums(num, den), boot(use, lambda ix: ratio_of_sums(num, den, ix)), len(use)
+    def den_at(i: str, t: str) -> Optional[float]:
+        return ((mp[i].get(ref) or {}).get("kl_from") or {}).get(t)
 
-    null = [i for i in ans_ids if mp[i].get("null", {}).get("kl_ans") is not None]
-    floor = ratio_of_sums(np.array([mp[i]["null"]["kl_ans"] for i in null]),
-                          np.array([mp[i]["img@0/all"]["kl_ans"] for i in null])) if null else float("nan")
-    out["gate/floor_ratio"] = round(floor, 5) if floor == floor else None
-    out["gate/flag_floor"] = bool(floor != floor or floor > float(g["floor_max"]))
-    md += [f"### A. The map ({len(mp)} traces; {len(ans_ids)} finished with an answer)", "",
+    def ratio(pairs: List[Tuple[str, float, float]]) -> Tuple[float, Tuple[float, float], int]:
+        if not pairs:
+            return float("nan"), (float("nan"), float("nan")), 0
+        ids = [x[0] for x in pairs]
+        num, den = np.array([x[1] for x in pairs]), np.array([x[2] for x in pairs])
+        return ratio_of_sums(num, den), boot(ids, lambda ix: ratio_of_sums(num, den, ix)), len(pairs)
+
+    def think_ratio(t: str, ls: str):
+        name = cell(t, ls)
+        return ratio([(i, mp[i][name]["kl_think_after"], den_at(i, t)) for i in mp
+                      if name in mp[i] and mp[i][name].get("kl_think_after") is not None and den_at(i, t) is not None])
+
+    def floor_at(t: str) -> float:
+        pairs = [(i, ((mp[i].get("null") or {}).get("kl_from") or {}).get(t), den_at(i, t)) for i in mp]
+        pairs = [x for x in pairs if x[1] is not None and x[2] is not None]
+        return ratio_of_sums(np.array([x[1] for x in pairs]), np.array([x[2] for x in pairs])) if pairs else float("nan")
+
+    floors = {t: floor_at(t) for t in times}
+    used_floor = [v for t, v in floors.items() if int(t) <= int(g["gradual_by"])]
+    out["gate/floor_ratio"] = {t: (round(v, 5) if v == v else None) for t, v in floors.items()}
+    out["gate/flag_floor"] = bool(not used_floor or any(v != v or v > float(g["floor_max"]) for v in used_floor))
+    md += [f"### A. The map ({len(mp)} traces)", "",
            "Cell (t, layers): the image hidden from decode step t on, in those layers only (the prompt still reads it). "
-           "Ratio = Σ answer KL of the cell / Σ answer KL with the image hidden from step 0 in every layer, over the "
-           "problems where t is inside thinking. 1: as costly as hiding it from the start; 0: no effect on the answer.", "",
-           f"Round-off floor (null pass, same kernel path, nothing hidden): ratio {_fmt(floor, 4)} "
-           f"(flag above {g['floor_max']}: {'**raised**' if out['gate/flag_floor'] else 'not raised'}). "
+           "**Ratio** = Σ over problems of the mean KL over thinking steps [t, end) in that cell ÷ Σ of the same steps' mean "
+           "KL with the image hidden from step 0 in every layer. 0: what the image gave those steps is already in the text "
+           "written before t; 1: they lose as much as if the image had never been there.", "",
+           f"Round-off floor: the null pass (nothing hidden, the masked kernel path) on the same steps, as a ratio; flag "
+           f"above {g['floor_max']} for t ≤ {g['gradual_by']}: {'**raised**' if out['gate/flag_floor'] else 'not raised'}. "
+           "A floor can only raise ratios (make the image look more needed), so it is reported, not blocking. "
            f"Second unmasked pass: {'**differs**' if out['gate/flag_nondeterministic'] else 'identical'}. "
            f"Argmax of the unmasked pass = the trace's token on {_fmt(out['gate/argmax_agreement_mean'])} of steps.", "",
-           "| t \\ layers | " + " | ".join(sets) + " | n |", "|---|" + "---|" * (len(sets) + 1)]
+           "| t \\ layers | " + " | ".join(sets) + " | floor | n |", "|---|" + "---|" * (len(sets) + 2)]
     grid: Dict[str, Dict[str, Any]] = {}
     for t in times:
         cells, n_t = [], 0
         for ls in sets:
-            r, ci, n = ans_ratio(cell(t, ls), ans_ids)
-            grid.setdefault(t, {})[ls] = {"ratio": None if r != r else round(r, 4), "ci": [round(c, 4) for c in ci]
-                                          if ci[0] == ci[0] else None, "n": n}
+            r, ci, n = think_ratio(t, ls)
+            grid.setdefault(t, {})[ls] = {"ratio": None if r != r else round(r, 4),
+                                          "ci": [round(c, 4) for c in ci] if ci[0] == ci[0] else None, "n": n}
             cells.append(f"{_fmt(r)} [{_fmt(ci[0], 2)}, {_fmt(ci[1], 2)}]" if r == r else "—")
             n_t = max(n_t, n)
-        md.append(f"| {t} | " + " | ".join(cells) + f" | {n_t} |")
-    out["gate/answer_ratio"] = grid
-    tr = {int(t): grid[t]["all"]["ratio"] for t in times if t != "answer" and grid.get(t, {}).get("all", {}).get("ratio") is not None}
-    enough = len(ans_ids) >= int(g["min_problems"])
+        md.append(f"| {t} | " + " | ".join(cells) + f" | {_fmt(floors[t], 4)} | {n_t} |")
+    out["gate/think_ratio"] = grid
+    tr = {int(t): grid[t]["all"]["ratio"] for t in times if grid.get(t, {}).get("all", {}).get("ratio") is not None}
+    enough = len(mp) >= int(g["min_problems"])
     out["gate/time_verdict"] = time_verdict(tr, int(g["early_by"]), int(g["gradual_by"]), neg) if enough else "incomplete"
+    loose = float(g.get("loose_ratio", 0.25))
+    out["gate/first_t_at_loose_ratio"] = next((t for t in sorted(tr) if tr[t] <= loose), None)
     top_order = [s for s in g.get("top_sets", []) if s in sets]          # most layers first
+
     def at0(s: str) -> Optional[float]:
         return grid.get("0", {}).get(s, {}).get("ratio")
 
-    giv = next((s for s in top_order if at0(s) is not None and at0(s) <= neg), None)
-    out["gate/layers_givable_from_0"] = giv if enough else None
+    out["gate/layers_givable_from_0"] = next((s for s in top_order if at0(s) is not None and at0(s) <= neg), None) \
+        if enough else None
     bands = [s for s in g.get("bands", []) if s in sets]
-    band_r = {s: grid.get("0", {}).get(s, {}).get("ratio") for s in bands}
+    band_r = {s: at0(s) for s in bands}
     out["gate/reading_band"] = max((s for s in bands if band_r[s] is not None), key=lambda s: band_r[s], default=None)
-    md += ["", f"- **A1, time:** `{out['gate/time_verdict']}` — the first t whose all-layer ratio is ≤ {neg} "
-               f"(early: by step {g['early_by']}; gradual: by {g['gradual_by']}; late: not by then).",
+    md += ["", f"- **A1, time:** `{out['gate/time_verdict']}`: the first t whose all-layer ratio is ≤ {neg} "
+               f"(early: by step {g['early_by']}; gradual: by {g['gradual_by']}; late: not by then). The first t at ≤ "
+               f"{loose}: {out['gate/first_t_at_loose_ratio']}.",
            f"- **A2, layers:** from step 0, the largest top set the image can be hidden from at ≤ {neg}: "
            f"`{out['gate/layers_givable_from_0']}` (checked in order {', '.join(top_order)}).",
            "- **A3, depth bands** (from step 0): " + ", ".join(f"{s} {_fmt(band_r[s])}" for s in bands)
            + f"; the band whose loss costs most: `{out['gate/reading_band']}`. Band effects need not add up."]
+
+    # secondary: the answer (finished traces with a closed </think>)
+    ans_ids = [i for i, d in mp.items() if d["_row"].get("finished") and (d.get(ref) or {}).get("kl_ans") is not None]
+    out["gate/n_map_answer"] = len(ans_ids)
+
+    def ans_ratio(name: str):
+        return ratio([(i, mp[i][name]["kl_ans"], mp[i][ref]["kl_ans"]) for i in ans_ids
+                      if name in mp[i] and mp[i][name].get("kl_ans") is not None
+                      and mp[i][name]["t"] <= (mp[i]["_row"]["think_end"] or 0) + 1])
+
+    md += ["", f"Secondary, the answer ({len(ans_ids)} finished traces): Σ answer KL of the cell ÷ Σ answer KL hiding from "
+               "step 0 in every layer. Mean answer KL hiding from step 0: "
+               + _fmt(float(np.mean([mp[i][ref]["kl_ans"] for i in ans_ids])) if ans_ids else float("nan"), 4)
+               + " nats per answer token.", "", "| t | " + " | ".join(sets) + " | n |", "|---|" + "---|" * (len(sets) + 1)]
+    agrid: Dict[str, Dict[str, Any]] = {}
+    for t in times + ["answer"]:
+        cells, n_t = [], 0
+        for ls in sets:
+            r, ci, n = ans_ratio(cell(t, ls))
+            agrid.setdefault(t, {})[ls] = {"ratio": None if r != r else round(r, 4), "n": n}
+            cells.append(_fmt(r) if r == r else "—")
+            n_t = max(n_t, n)
+        md.append(f"| {t} | " + " | ".join(cells) + f" | {n_t} |")
+    out["gate/answer_ratio"] = agrid
 
     # ---------------- B: DSTP's repair of FastV
     md += ["", f"### B. Where DSTP's repair comes from ({len(dp)} traces)", "",
@@ -1028,11 +1073,10 @@ def analyze_g16(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
            f"−{margin}): {out['gate/schedule_matches']}. Compare the visible image shares: the schedule's budget is "
            "not DSTP's."]
 
-    ok = (enough and not out["gate/flag_floor"] and out["gate/time_verdict"] in ("early", "gradual")
-          and bool(out["gate/schedule_matches"]))
+    ok = enough and out["gate/time_verdict"] in ("early", "gradual") and bool(out["gate/schedule_matches"])
     out["gate/pass"] = bool(ok)
-    md += ["", f"**gate/pass: {out['gate/pass']}** (needs: ≥ {g['min_problems']} answered problems, floor not "
-               "flagged, A1 early or gradual, and B4 schedule matching DSTP). Pass unlocks the free-generation test "
+    md += ["", f"**gate/pass: {out['gate/pass']}** (needs: ≥ {g['min_problems']} traces, A1 early or gradual, and B4 "
+               "schedule matching DSTP). Pass unlocks the free-generation test "
                "of the schedule against DSTP and FastV (main tier); otherwise the human decides."]
     return "\n".join(md), out
 

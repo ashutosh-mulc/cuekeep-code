@@ -1,6 +1,6 @@
 # E015 / gate G16: when (decode step) and where (layers) the thinking model needs the image, and where DSTP's repair of
 # FastV comes from. Teacher-forced passes over E013's unmasked traces on the GPU: nothing is generated, so the rerun
-# divergence of Q26 does not enter. Pre-registered in README.md (2026-12-17).
+# divergence of Q26 does not enter. Pre-registered in README.md (2026-12-17); Amendment 1 (same day, before any run).
 #
 #   ./ck run E015        # where E013 ran (its full/tokens.jsonl.gz); then the analysis
 #   ./ck report E015
@@ -66,11 +66,12 @@ gate:                         # times, layer sets, split and schedule are read f
   dstp: dstp
   top_sets: [top-half, high, top-sixth]      # A2: most layers first
   bands: [low, mid, high]                    # A3
-  min_problems: 60            # answered problems for A; traces for B. Fewer: incomplete
+  min_problems: 60            # traces (A and B). Fewer: incomplete (Amendment 1: A reads the reasoning, every trace)
   n_boot: 2000
   seed: 0
-  floor_max: 0.02             # null pass / from-0 answer KL above this: flag_floor (the map sits on round-off)
-  negligible_ratio: 0.10      # A: hiding the image keeps ≤ 10 % of the from-0 effect on the answer
+  floor_max: 0.02             # null pass / never-seen KL on the same steps, any t ≤ 1024: flag_floor (reported)
+  negligible_ratio: 0.10      # A: hiding the image from t keeps ≤ 10 % of the never-seen effect on the same steps
+  loose_ratio: 0.25           # reported: the first t at ≤ 25 %
   early_by: 256               # A1: early if that holds from some t ≤ 256; gradual if from some t ≤ 1024; else late
   gradual_by: 1024
   margin: 0.05                # B1, B2, B4: differences in repair smaller than 0.05 count as the same

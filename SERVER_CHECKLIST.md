@@ -3,8 +3,8 @@
 Rewritten 2026-12-03; commands changed to `./ck` on 2026-12-08; G14's round done on 2026-12-08 and recorded
 on 2026-12-14; G15 (E014) added 2026-12-15; G16 (E015) added 2026-12-17.
 
-**Next round: G15 (E014) and G16 (E015), when the human says go.** Both are pre-registered (E014 on 2026-12-15,
-E015 on 2026-12-17); their thresholds wait for the human's review; start only when told. Neither generates text:
+**Next round: G15 (E014) and G16 (E015). Go: approved 2026-12-17.** Both are pre-registered (E014 on 2026-12-15,
+E015 on 2026-12-17, with Amendment 1 the same day) and their thresholds are approved. Neither generates text:
 - E014 summarises E013's step logs on the CPU in about a minute.
 - E015 replays E013's unmasked traces on the GPU (teacher forcing; about 1 h, measured first by its smoke).
 
@@ -22,7 +22,7 @@ Read this file before doing anything on the server.
 The laptop ticks these from the decoded reports; the server cannot push, so it does not tick them.
 Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
 
-### Next round (G15, E014; G16, E015): start when the human says go
+### Next round (G15, E014; G16, E015): approved, run now
 
 | | Step | Status |
 |---|---|---|

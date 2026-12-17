@@ -1,6 +1,6 @@
 # E014: DSTP's detector under image removal
 
-- **Created:** 2026-12-15 · **Status:** ☐ pre-registered, not run · **Gate:** G15 · **Resolves:** Q23 (its step-level part)
+- **Created:** 2026-12-15 · **Status:** ☐ pre-registered; thresholds approved 2026-12-17; ready for the server · **Gate:** G15 · **Resolves:** Q23 (its step-level part)
 - **Provenance:** [provenance.yaml](provenance.yaml)
 - **Tiers:** gate only ([config.gate.yaml](config.gate.yaml)). Run: `./ck run E014` on the machine that holds
   E013's condition folders with their `.gz` files. The analysis runs at the end (`./ck analyze E014` redoes it).
@@ -147,6 +147,18 @@ the change an unmasked trace shows at the same step?
   - the rule at every boundary.
 - **Full-size synthetic run:** a planted drop of 0.03 in the primary score after t is found (AUROC 1.0), and
   signals with nothing planted read `no_reaction`.
+
+## Threshold review (2026-12-17, before any run)
+
+The human delegated the threshold review to Claude ("Just get it done"). The thresholds above are kept
+unchanged.
+- **The AUROC bands are wide enough.** With about 249 units on 83 problems, the simulated CI is ±0.03–0.05,
+  inside the 0.70 / 0.30 bands and the 0.10 no-reaction band.
+- **The primary signal stays DSTP's own** (layer 1, heads averaged after the softmax), because the gate asks
+  about DSTP's trigger as it ran in G11.
+
+E015 (G16) asks the complementary question with teacher forcing: whether DSTP's windows, and their timing, matter
+for the predictions.
 
 ## Runs
 

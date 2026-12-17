@@ -112,16 +112,23 @@ G = {"id": "G16", "map": "map", "dstp": "dstp", "times": [0, 16, 64, 256, 1024],
      "min_repair": 0.05, "early_share": 0.80, "schedule_for_pass": 256}
 
 
-def _map_row(i, ratio_at, set_ratio, null=0.001, rng=None):
+def _map_row(i, ratio_at, set_ratio, null=0.001, rng=None, end=1899):
+    """A synthetic map row: the reference (image hidden from 0, all layers) has mean KL `base` on every thinking span,
+    and the cell (t, set) keeps ratio_at[t] × set_ratio[set] of it on its own steps [t, end)."""
     base = 1.0 + (rng.random() if rng is not None else 0.0)
+    starts = [t for t in G["times"] if t < end]
     passes = [{"pass": "unmasked-again", "t": 0, "kl_all": 0.0, "kl_ans": 0.0},
-              {"pass": "null", "t": 0, "kl_all": null, "kl_ans": null * base}]
+              {"pass": "null", "t": 0, "kl_all": null, "kl_ans": null, "kl_from": {str(t): null * base for t in starts}}]
     for t in G["times"] + ["answer"]:
-        tt = 1900 if t == "answer" else t
+        tt = end + 1 if t == "answer" else t
         for ls in G["layer_sets"]:
-            r = (ratio_at.get(t, 0.0) if ls == "all" else set_ratio.get(ls, 1.0) * ratio_at.get(t, 0.0))
-            passes.append({"pass": f"img@{t}/{ls}", "t": tt, "kl_ans": r * base, "kl_all": r})
-    return {"id": f"p{i}", "eligible": True, "finished": True, "think_end": 1899, "T": 2000,
+            r = ratio_at.get(t, 0.0) * (1.0 if ls == "all" else set_ratio.get(ls, 1.0))
+            p = {"pass": f"img@{t}/{ls}", "t": tt, "kl_all": r, "kl_ans": 0.01 * r * base,
+                 "kl_think_after": r * base if tt < end else None}
+            if t == 0:
+                p["kl_from"] = {str(u): base * (1.0 if ls == "all" else set_ratio.get(ls, 1.0)) for u in starts}
+            passes.append(p)
+    return {"id": f"p{i}", "eligible": True, "finished": True, "think_end": end, "T": end + 101,
             "argmax_agreement": 1.0, "passes": passes}
 
 
@@ -152,7 +159,8 @@ def test_g16_early_need_informative_trigger_and_matching_schedule_pass():
     d = [_dstp_row(i, DSTP_GOOD, rng) for i in range(70)]
     md, s = _analyze(m, d)
     assert s["gate/time_verdict"] == "early"
-    assert s["gate/answer_ratio"]["16"]["all"]["ratio"] == pytest.approx(0.6)
+    assert s["gate/think_ratio"]["16"]["all"]["ratio"] == pytest.approx(0.6)
+    assert s["gate/first_t_at_loose_ratio"] == 256 and s["gate/flag_floor"] is False
     assert s["gate/layers_givable_from_0"] == "top-sixth"                     # top-half 0.4, high 0.2, top-sixth 0.05
     assert s["gate/reading_band"] == "mid"
     assert s["gate/repair"]["dstp"]["repair"] == pytest.approx(0.5, abs=0.02)
@@ -167,7 +175,7 @@ def test_g16_a_layer_set_with_no_effect_at_all_counts_as_givable():
     rng = np.random.default_rng(4)
     m = [_map_row(i, {0: 1.0, 16: 0.05}, {"top-half": 0.0}, rng=rng) for i in range(70)]
     _, s = _analyze(m, [_dstp_row(i, DSTP_GOOD, rng) for i in range(70)])
-    assert s["gate/answer_ratio"]["0"]["top-half"]["ratio"] == 0.0 and s["gate/layers_givable_from_0"] == "top-half"
+    assert s["gate/think_ratio"]["0"]["top-half"]["ratio"] == 0.0 and s["gate/layers_givable_from_0"] == "top-half"
 
 
 def test_g16_late_need_fails_and_no_repair_is_not_read():
@@ -184,22 +192,33 @@ def test_g16_late_need_fails_and_no_repair_is_not_read():
 
 
 def test_g16_floor_and_sample_size_guards():
+    """A round-off floor can only raise ratios, so it is flagged without blocking; too few traces: incomplete."""
     rng = np.random.default_rng(2)
-    ratios = {0: 1.0, 16: 0.05, "answer": 0.0}
+    ratios = {0: 1.0, 16: 0.08, "answer": 0.0}
     m = [_map_row(i, ratios, {}, null=0.05, rng=rng) for i in range(70)]       # null pass at 5 % of the effect
     d = [_dstp_row(i, DSTP_GOOD, rng) for i in range(70)]
     _, s = _analyze(m, d)
-    assert s["gate/flag_floor"] is True and s["gate/pass"] is False
+    assert s["gate/flag_floor"] is True and s["gate/floor_ratio"]["16"] == pytest.approx(0.05)
+    assert s["gate/time_verdict"] == "early" and s["gate/pass"] is True
     _, s = _analyze(m[:10], d[:10])
     assert s["gate/time_verdict"] == "incomplete" and s["gate/timing_verdict"] == "incomplete"
     assert s["gate/pass"] is False
 
 
-def test_g16_cells_past_the_answer_are_not_used():
-    """A grid step after </think> would hide the image from part of the answer only: such cells are left out."""
+def test_g16_cells_past_the_end_of_thinking_are_not_used():
+    """A grid step after </think> has no thinking steps left: such cells drop out of that step's ratio."""
     rng = np.random.default_rng(3)
-    m = [_map_row(i, {0: 1.0, 1024: 0.5}, {}, rng=rng) for i in range(70)]
-    for r in m[:30]:
-        r["think_end"] = 500                                                   # t = 1024 is past these answers
+    m = [_map_row(i, {0: 1.0, 16: 0.9, 64: 0.8, 256: 0.6, 1024: 0.5}, {}, rng=rng, end=500 if i < 30 else 1899)
+         for i in range(70)]
     _, s = _analyze(m, [_dstp_row(i, DSTP_GOOD, rng) for i in range(70)])
-    assert s["gate/answer_ratio"]["1024"]["all"]["n"] == 40
+    assert s["gate/think_ratio"]["1024"]["all"]["n"] == 40 and s["gate/think_ratio"]["1024"]["all"]["ratio"] == 0.5
+    assert s["gate/think_ratio"]["0"]["all"]["ratio"] == 1.0 and s["gate/time_verdict"] == "late"
+
+
+def test_g16_answer_readout_is_secondary():
+    """The answer barely moves under teacher forcing (it restates the reasoning); its ratios are reported only."""
+    rng = np.random.default_rng(5)
+    m = [_map_row(i, {0: 1.0, 16: 0.5, 64: 0.05}, {}, rng=rng) for i in range(70)]
+    md, s = _analyze(m, [_dstp_row(i, DSTP_GOOD, rng) for i in range(70)])
+    assert s["gate/time_verdict"] == "early" and s["gate/answer_ratio"]["16"]["all"]["ratio"] == pytest.approx(0.5)
+    assert s["gate/n_map_answer"] == 70 and "Secondary, the answer" in md

@@ -67,6 +67,15 @@ def summarise_pass(kl: Sequence[float], dlogp: Sequence[float], think_end: Optio
     }
 
 
+def means_from(kl: Sequence[float], starts: Sequence[int], think_end: Optional[int]) -> Dict[str, Optional[float]]:
+    """{str(t): mean KL over thinking steps [t, think end)} for each grid step t inside thinking (think end = T when
+    thinking never closed). Stored for the passes that hide from step 0 and for the null pass: G16 compares hiding
+    from t with never seeing the image *on the same steps*, and the round-off floor on those steps."""
+    kl = np.asarray(kl, dtype=float)
+    end = think_end if think_end is not None else len(kl)
+    return {str(int(t)): _sig(_mean(kl, int(t), end)) for t in starts if int(t) < end}
+
+
 def binned(x: Sequence[float], bin_: int) -> List[Optional[float]]:
     """Means over consecutive bins of `bin_` steps (the last bin may be shorter): the stored KL profile."""
     x = np.asarray(x, dtype=float)
