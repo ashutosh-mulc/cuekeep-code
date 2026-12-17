@@ -31,7 +31,7 @@ from cuekeep.analysis.teacher_forced import (argmax_agreement, compare, final_hi
 from cuekeep.conditions.masking import FastV, NullMask, RegionMask, TeacherForcedDSTP
 from cuekeep.conditions.runner import model_revision, require_finished, think_close_id
 from cuekeep.data.mathverse import load_mathverse
-from cuekeep.eval.tf_measures import binned, summarise_pass
+from cuekeep.eval.tf_measures import binned, means_from, summarise_pass
 from cuekeep.tracking.config import display_path, resolve_path
 from cuekeep.tracking.records import append_jsonl, append_jsonl_gz, read_jsonl, read_jsonl_gz
 from cuekeep.tracking.run import _git
@@ -177,6 +177,8 @@ def run_problem(adapter, cfg: dict, kind: str, tr: Dict[str, Any], close_id: Opt
         row = {"pass": p["name"], "t": p.get("t", 0), **{x: p[x] for x in ("t_name", "layers") if x in p},
                **summarise_pass(kl.numpy(), dlp.numpy(), think_end, finished, t=int(p.get("t", 0)),
                                 local=int(cfg["local_window"]))}
+        if kind == "tf_map" and (p["kind"] == "null" or (p["kind"] == "image" and p["t"] == 0)):
+            row["kl_from"] = means_from(kl.numpy(), cfg["times"], think_end)
         if pol is not None:
             s = pol.summary()
             row["vis"] = round(float(s["visible_visual_frac"]), 5)

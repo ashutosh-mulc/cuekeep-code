@@ -110,7 +110,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
 - Main tiers only for the gates that pass in C and D, on the test split.
 - Then the ARS pipeline (`paper/`), with provenance from `scripts/export_provenance.py`.
 
-**What can happen now (2026-12-17):** the human reviews the thresholds of E014 (G15) and E015 (G16); then one server round runs both (SERVER_CHECKLIST.md). Earlier: the human reads G14 (results.md, Open decisions). E014 (C) is ready for the server once the human has reviewed its thresholds; it needs no GPU. On the laptop, the pre-registrations for C and D can be drafted from E013's logs. 2026-12-15: greedy reruns on the server do not reproduce each other (Q26), so C and D should compare signals within a trace, before vs after its mask step, not across conditions at the same step.
+**What can happen now (2026-12-17):** one server round runs E014 (G15) and E015 (G16), thresholds approved (SERVER_CHECKLIST.md). Earlier: the human reads G14 (results.md, Open decisions). E014 (C) is ready for the server once the human has reviewed its thresholds; it needs no GPU. On the laptop, the pre-registrations for C and D can be drafted from E013's logs. 2026-12-15: greedy reruns on the server do not reproduce each other (Q26), so C and D should compare signals within a trace, before vs after its mask step, not across conditions at the same step.
 
 ---
 
