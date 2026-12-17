@@ -1,0 +1,51 @@
+# E018 / gate G19 (the plan's G2, H2): does the split survive reasoning, and does thinking rescue it?
+# Pre-registered in README.md; the whole design is research/where_vs_what_design.md (2026-12-17).
+#
+#   ./ck run E018 --gpus 0       # 12 conditions, then the analysis (Full and No image come from E016)
+#   ./ck report E018
+extends:
+  - configs/base.yaml
+  - configs/model/qwen3_vl_4b_thinking.yaml
+  - configs/eval/where_what.yaml
+
+tier: gate
+requires_gates: [G18]
+
+condition: t-countbench-fastv
+conditions:
+  t-countbench-random:       {kind: random, keep_ratio: 0.25, k_layer: 2, dataset: countbench}
+  t-countbench-fastv:        {kind: fastv, keep_ratio: 0.25, k_layer: 2, dataset: countbench}
+  t-chartqa-random:          {kind: random, keep_ratio: 0.25, k_layer: 2, dataset: chartqa}
+  t-chartqa-fastv:           {kind: fastv, keep_ratio: 0.25, k_layer: 2, dataset: chartqa}
+  i-refcoco-random:          {kind: random, keep_ratio: 0.25, k_layer: 2, dataset: refcoco, model: instruct}
+  i-refcoco-fastv:           {kind: fastv, keep_ratio: 0.25, k_layer: 2, dataset: refcoco, model: instruct}
+  i-textvqa-random:          {kind: random, keep_ratio: 0.25, k_layer: 2, dataset: textvqa, model: instruct}
+  i-textvqa-fastv:           {kind: fastv, keep_ratio: 0.25, k_layer: 2, dataset: textvqa, model: instruct}
+  i-countbench-random:       {kind: random, keep_ratio: 0.25, k_layer: 2, dataset: countbench, model: instruct}
+  i-countbench-fastv:        {kind: fastv, keep_ratio: 0.25, k_layer: 2, dataset: countbench, model: instruct}
+  i-chartqa-random:          {kind: random, keep_ratio: 0.25, k_layer: 2, dataset: chartqa, model: instruct}
+  i-chartqa-fastv:           {kind: fastv, keep_ratio: 0.25, k_layer: 2, dataset: chartqa, model: instruct}
+run_conditions: [t-countbench-random, t-countbench-fastv, t-chartqa-random, t-chartqa-fastv, i-refcoco-random, i-refcoco-fastv, i-textvqa-random, i-textvqa-fastv, i-countbench-random, i-countbench-fastv, i-chartqa-random, i-chartqa-fastv]
+
+dryrun:
+  needs: [E016]
+  prepare: ["{python} -m cuekeep.testing.fake_wherewhat {tmp}/ww --n 4"]
+  set:
+    - "datasets.refcoco.from_disk={tmp}/ww/refcoco"
+    - "datasets.refcoco.n=3"
+    - "datasets.textvqa.from_disk={tmp}/ww/textvqa"
+    - "datasets.textvqa.n=3"
+    - "datasets.countbench.from_disk={tmp}/ww/countbench"
+    - "datasets.countbench.n=3"
+    - "datasets.chartqa.from_disk={tmp}/ww/chartqa"
+    - "datasets.chartqa.n=3"
+    - "models.instruct.id={tmp}/tiny"
+    - "models.instruct.max_new_tokens=16"
+  jobs: 4
+
+gate:
+  id: G19
+  baseline_runs: [runs/E016-where-what-floor]
+  floor_min_pts: 20           # W2 and R2 must have passed G17's floor
+  split_max_pts: 10           # the split survives if (ΔW2 − ΔR2) ≤ −10 points for Thinking
+  rescue_min_pts: 10          # Thinking rescues if its W2 loss is ≥ 10 points smaller than Instruct's

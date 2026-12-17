@@ -1,0 +1,63 @@
+# E016 / gate G17 (the plan's G0): does each task need the image, and how long are the traces?
+# Pre-registered in README.md; the whole design is research/where_vs_what_design.md (2026-12-17).
+#
+#   ./ck smoke E016 --gpus 0     # first: 3 items of six Full conditions on the real models (do the answers parse?)
+#   ./ck run E016 --gpus 0       # 16 conditions, 4 at a time, then the analysis
+#   ./ck report E016
+extends:
+  - configs/base.yaml
+  - configs/model/qwen3_vl_4b_thinking.yaml
+  - configs/eval/where_what.yaml
+
+tier: gate
+requires_gates: []            # the first gate of the plan
+
+condition: t-refcoco-full
+conditions:                   # <model>-<dataset>-<method>: t = Thinking, i = Instruct; blank = a grey image (No image)
+  t-refcoco-full:            {kind: full, dataset: refcoco, model: thinking}
+  t-refcoco-blank:           {kind: blank_image, dataset: refcoco, model: thinking}
+  t-textvqa-full:            {kind: full, dataset: textvqa, model: thinking}
+  t-textvqa-blank:           {kind: blank_image, dataset: textvqa, model: thinking}
+  t-countbench-full:         {kind: full, dataset: countbench, model: thinking}
+  t-countbench-blank:        {kind: blank_image, dataset: countbench, model: thinking}
+  t-chartqa-full:            {kind: full, dataset: chartqa, model: thinking}
+  t-chartqa-blank:           {kind: blank_image, dataset: chartqa, model: thinking}
+  i-refcoco-full:            {kind: full, dataset: refcoco, model: instruct}
+  i-refcoco-blank:           {kind: blank_image, dataset: refcoco, model: instruct}
+  i-textvqa-full:            {kind: full, dataset: textvqa, model: instruct}
+  i-textvqa-blank:           {kind: blank_image, dataset: textvqa, model: instruct}
+  i-countbench-full:         {kind: full, dataset: countbench, model: instruct}
+  i-countbench-blank:        {kind: blank_image, dataset: countbench, model: instruct}
+  i-chartqa-full:            {kind: full, dataset: chartqa, model: instruct}
+  i-chartqa-blank:           {kind: blank_image, dataset: chartqa, model: instruct}
+run_conditions: [t-refcoco-full, t-refcoco-blank, t-textvqa-full, t-textvqa-blank, t-countbench-full, t-countbench-blank, t-chartqa-full, t-chartqa-blank, i-refcoco-full, i-refcoco-blank, i-textvqa-full, i-textvqa-blank, i-countbench-full, i-countbench-blank, i-chartqa-full, i-chartqa-blank]
+
+smoke:                        # ./ck smoke E016: the real models, 3 items each, full cap. Every answer that was given
+  only: [t-refcoco-full, t-textvqa-full, t-countbench-full, t-chartqa-full, i-refcoco-full, i-chartqa-full]
+  set: ["item_limit=3"]       # must parse (a box, a count, a value); hit_cap rows are not checked
+  jobs: 3
+  show: [id, gold, extracted_answer, score, parsed, output_tokens, hit_cap, prediction]
+  where: {hit_cap: false}
+  expect: {parsed: true}
+
+dryrun:                       # ./ck dryrun E016: fake copies of the four datasets, the tiny model for both models
+  prepare: ["{python} -m cuekeep.testing.fake_wherewhat {tmp}/ww --n 4"]
+  set:
+    - "datasets.refcoco.from_disk={tmp}/ww/refcoco"
+    - "datasets.refcoco.n=3"
+    - "datasets.textvqa.from_disk={tmp}/ww/textvqa"
+    - "datasets.textvqa.n=3"
+    - "datasets.countbench.from_disk={tmp}/ww/countbench"
+    - "datasets.countbench.n=3"
+    - "datasets.chartqa.from_disk={tmp}/ww/chartqa"
+    - "datasets.chartqa.n=3"
+    - "models.instruct.id={tmp}/tiny"
+    - "models.instruct.max_new_tokens=16"
+  jobs: 4
+
+gate:
+  id: G17
+  floor_min_pts: 20           # keep a dataset only if Thinking's Full − No image ≥ 20 points
+  models: [t, i]
+  estimate_jobs: 4            # the later gates' wall time, from Full's measured seconds per item
+  estimate_items: 100

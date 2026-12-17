@@ -1081,3 +1081,7 @@ def analyze_g16(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
     return "\n".join(md), out
 
 ANALYZERS = {"G11": analyze_g11, "G12": analyze_g12, "G13": analyze_g13, "G14": analyze_g14, "G15": analyze_g15, "G16": analyze_g16}
+
+from .wherewhat_analysis import ANALYZERS as _WHERE_WHAT  # noqa: E402  (G17–G21, E016–E020)
+
+ANALYZERS.update(_WHERE_WHAT)

@@ -1,0 +1,56 @@
+# E019 / gate G20 (the plan's G3, H3): is the *where* loss a selection problem or a budget problem?
+# Pre-registered in README.md; the whole design is research/where_vs_what_design.md (2026-12-17).
+#
+#   ./ck smoke E019 --gpus 0     # first: DivPrune and Downsample on 2 RefCOCO items of the real model
+#   ./ck run E019 --gpus 0       # 8 conditions, then the analysis (Full from E016, FastV from E017 and E018)
+#   ./ck report E019
+extends:
+  - configs/base.yaml
+  - configs/model/qwen3_vl_4b_thinking.yaml
+  - configs/eval/where_what.yaml
+
+tier: gate
+requires_gates: [G19]
+
+condition: t-refcoco-divprune
+conditions:                   # DivPrune: max-min diversity over the projector output, masked as FastV masks (layers ≥ 2);
+                              # Downsample: the image resized so the encoder emits about 25 % of the tokens
+  t-refcoco-divprune:        {kind: divprune, keep_ratio: 0.25, k_layer: 2, dataset: refcoco}
+  t-textvqa-divprune:        {kind: divprune, keep_ratio: 0.25, k_layer: 2, dataset: textvqa}
+  t-countbench-divprune:     {kind: divprune, keep_ratio: 0.25, k_layer: 2, dataset: countbench}
+  t-chartqa-divprune:        {kind: divprune, keep_ratio: 0.25, k_layer: 2, dataset: chartqa}
+  t-refcoco-downsample:      {kind: downsample, token_ratio: 0.25, dataset: refcoco}
+  t-textvqa-downsample:      {kind: downsample, token_ratio: 0.25, dataset: textvqa}
+  t-countbench-downsample:   {kind: downsample, token_ratio: 0.25, dataset: countbench}
+  t-chartqa-downsample:      {kind: downsample, token_ratio: 0.25, dataset: chartqa}
+run_conditions: [t-refcoco-divprune, t-textvqa-divprune, t-countbench-divprune, t-chartqa-divprune, t-refcoco-downsample, t-textvqa-downsample, t-countbench-downsample, t-chartqa-downsample]
+
+smoke:
+  only: [t-refcoco-divprune, t-refcoco-downsample]
+  set: ["item_limit=2"]
+  jobs: 2
+  show: [id, visual_tokens, full_visual_tokens, visible_visual_frac, cover_interior, cover_border, extracted_answer,
+         score, output_tokens]
+
+dryrun:
+  needs: [E016, E017, E018]
+  prepare: ["{python} -m cuekeep.testing.fake_wherewhat {tmp}/ww --n 4"]
+  set:
+    - "datasets.refcoco.from_disk={tmp}/ww/refcoco"
+    - "datasets.refcoco.n=3"
+    - "datasets.textvqa.from_disk={tmp}/ww/textvqa"
+    - "datasets.textvqa.n=3"
+    - "datasets.countbench.from_disk={tmp}/ww/countbench"
+    - "datasets.countbench.n=3"
+    - "datasets.chartqa.from_disk={tmp}/ww/chartqa"
+    - "datasets.chartqa.n=3"
+    - "models.instruct.id={tmp}/tiny"
+    - "models.instruct.max_new_tokens=16"
+  jobs: 4
+
+gate:
+  id: G20
+  baseline_runs: [runs/E016-where-what-floor, runs/E017-where-what-h1-split, runs/E018-where-what-h2-reasoning]
+  methods: [divprune, downsample]
+  recover_min: 0.5            # recovers ≥ half of FastV's loss on both W cells ...
+  r_tolerance_pts: 3          # ... while staying within 3 points of FastV on both R cells

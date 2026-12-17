@@ -1,0 +1,21 @@
+# Shared settings of the "where vs what" gates (E016–E020, G17–G21; research/where_vs_what_design.md).
+# Every condition of every gate runs the same seeded items, greedy, one seed.
+seed: 0
+model:                          # Qwen3-VL-4B-Thinking (configs/model/qwen3_vl_4b_thinking.yaml), greedy
+  decoding: greedy
+  max_new_tokens: 8192          # the plan's Thinking cap
+models:                         # a condition's `model`: thinking (the block above) or instruct (these overrides)
+  instruct: {id: Qwen/Qwen3-VL-4B-Instruct, max_new_tokens: 512, answer_whole: true}
+
+datasets:                       # Hub revisions pinned 2026-12-17; n = 100 per dataset for the gates (300 to confirm:
+                                # the first 100 of the same permutation)
+  refcoco:    {hf_id: lmms-lab-encoder/RefCOCO, split: val, revision: a5dff0b3194715fda69b2d6a0d2aaafb41eaa407,
+               n: 100, seed: 0}
+  textvqa:    {hf_id: lmms-lab-encoder/textvqa, split: validation, revision: 9c0699cd19768ac5ab97568f6b3cbac4c0062884,
+               n: 100, seed: 0}
+  countbench: {hf_id: vikhyatk/CountBenchQA, split: test, revision: 76d600309e9d6147bd3713b4cd431518ac1206c8,
+               n: 100, seed: 0}
+  chartqa:    {hf_id: HuggingFaceM4/ChartQA, split: test, revision: b605b6e08b57faf4359aeb2fe6a3ca595f99b6c5,
+               n: 100, seed: 0, human_only: true}
+
+jobs: 4                         # conditions at a time on the GPU

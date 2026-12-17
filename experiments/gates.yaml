@@ -196,3 +196,39 @@ gates:
     - free-generation test of an early-image schedule vs DSTP and FastV on MathVerse Vision Dominant (main tier, not built)
     status: pending
     note: Pre-registered 2026-12-17 in E015's README; Amendment 1 the same day, before any run (the human delegated the threshold review; A reads the reasoning steps). Approved. Teacher-forced passes on the GPU where E013's token ids are.
+  G17:
+    title: '"Where vs what" G0: does each task need the image (Full − No image ≥ 20 points, Thinking), and how long are the traces? (RefCOCO, TextVQA, CountBenchQA, ChartQA; Thinking and Instruct)'
+    experiment: E016-where-what-floor
+    unlocks:
+    - G18
+    status: pending
+    note: Pre-registered 2026-12-17 from the human's plan "Narrow experimental design, where vs what" (research/where_vs_what_design.md); the thresholds are the human's. Passes when W1 (RefCOCO) and R1 (TextVQA) are kept; W2/R2 keep flags are read by G19.
+  G18:
+    title: '"Where vs what" G1 (H1): does FastV 25 % keep what (R1 TextVQA) but lose where (W1 RefCOCO) in Qwen3-VL-4B-Thinking?'
+    experiment: E017-where-what-h1-split
+    unlocks:
+    - G19
+    status: pending
+    note: 'Pre-registered 2026-12-17 (human''s thresholds). Holds if FastV − Full ≤ −15 points on W1 and ≥ −3 on R1; W1 loss < 10 points = negative result, stop (human); otherwise borderline (human: 50 % budget).'
+  G19:
+    title: '"Where vs what" G2 (H2): does the split survive reasoning (W2 CountBenchQA, R2 ChartQA), and does thinking rescue it against Instruct?'
+    experiment: E018-where-what-h2-reasoning
+    unlocks:
+    - G20
+    - G21
+    status: pending
+    note: Pre-registered 2026-12-17 (human's thresholds). Passes if (ΔW2 − ΔR2) ≤ −10 points for Thinking; rescue (Thinking's W2 loss ≥ 10 points smaller than Instruct's) is reported. Needs W2 and R2 above G17's floor.
+  G20:
+    title: '"Where vs what" G3 (H3): is the where loss selection or budget? (DivPrune and Downsample at 25 %, all four cells)'
+    experiment: E019-where-what-h3-selection
+    unlocks:
+    - 'method direction (human): coverage-aware selection if selection, coarse context + detail on demand if budget'
+    status: pending
+    note: Pre-registered 2026-12-17 (human's thresholds). Passes (selection) if one method recovers ≥ half of FastV's loss on both W cells while staying ≥ FastV − 3 points on both R cells.
+  G21:
+    title: '"Where vs what" G4 (H4): does DSTP restoration fix where? (DSTP vs FastV at DSTP''s measured budget, W2 and R2)'
+    experiment: E020-where-what-h4-restoration
+    unlocks:
+    - study of when restoration fires on W2 traces (if it fixes)
+    status: pending
+    note: Pre-registered 2026-12-17 (human's thresholds). Passes (fixes) if DSTP's gain over budget-matched FastV on W2 is ≥ 3 points.

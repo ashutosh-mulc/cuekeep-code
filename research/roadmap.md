@@ -7,6 +7,13 @@ paging and inference optimisation are dropped. The paper asks two questions:
 1. Does a thinking VLM's reasoning actually need the visual tokens, and when?
 2. Is DSTP's decode-time detection robust?
 
+**Narrowed (2026-12-17, [decisions/0012](decisions/0012-where-vs-what.md)):** the main line is now "where vs
+what" under visual-token pruning: does FastV keep *what* but lose *where* in Qwen3-VL-4B-Thinking? Does
+reasoning change it, and is it selection or budget? Gates G17–G21 (E016–E020), design in
+[where_vs_what_design.md](where_vs_what_design.md). Next on the server: `./ck smoke E016`, `./ck run E016`.
+C and C2 below (E014, E015) are on hold: the plan puts MathVerse and step-level masking out of scope until
+its gates pass (human).
+
 All results so far are in [results.md](results.md); gate status is in
 [experiments/gates.yaml](../experiments/gates.yaml).
 
@@ -58,7 +65,16 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
   - From 0.25 on, a mask changes no more answers than an unmasked rerun (13 %).
   - How to read it is the human's call: see results.md, Open decisions (options a–c), and Q25.
 
-### C. DSTP's detector (E014, gate G15) ◐ (pre-registered 2026-12-15; runs on the server's CPU, minutes)
+### W. "Where vs what" (E016–E020, gates G17–G21) ◐ (pre-registered 2026-12-17; the human's plan and thresholds)
+- G17 (E016): the floor and the trace lengths. Full and No image, on four datasets × two models × 100 items.
+- G18 (E017, H1): FastV vs Full on RefCOCO and TextVQA, with Random as a control.
+- G19 (E018, H2): CountBenchQA and ChartQA, with the Instruct control.
+- G20 (E019, H3): DivPrune and Downsample, on all four datasets.
+- G21 (E020, H4): DSTP vs FastV at DSTP's measured budget.
+- The outcome table in the design file says what each result means for the method; any method waits for these
+  gates.
+
+### C. DSTP's detector (E014, gate G15) ◐ (pre-registered 2026-12-15; on hold since 2026-12-17)
 - **C1, budget.** Does DSTP beat FastV at the same budget? On chart pairs, no: G12's `fastv-matched`
   matches DSTP. On MathVerse it is untested (G11 had no budget-matched condition).
 - **C2, reaction to evidence removal.** In E013's step logs, does DSTP's score cross its threshold soon after
@@ -78,7 +94,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
   - C1 is left out: at n = 83 with 13 % rerun noise, a 5-point accuracy difference cannot be resolved.
   - Server: `./ck run E014` where E013's condition folders and their `.gz` files are, then `./ck report E014`.
 
-### C2. Image need by step and layer; where DSTP's repair comes from (E015, gate G16) ◐ (pre-registered 2026-12-17)
+### C2. Image need by step and layer; where DSTP's repair comes from (E015, gate G16) ◐ (pre-registered 2026-12-17; on hold)
 - Chosen after the step back ([stepback_2026-12-16.md](stepback_2026-12-16.md), options a + b), by the human.
 - Teacher-forced passes over E013's 83 unmasked traces, on the GPU (about 1 h). There is no generation, so the rerun
   noise (Q25/Q26) does not enter.

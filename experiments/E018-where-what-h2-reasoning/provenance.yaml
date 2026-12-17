@@ -1,0 +1,14 @@
+# ARS Material Passport `experiment_provenance[]` entry (schema: ARS shared/contracts/passport/experiment_provenance_entry.schema.json).
+# Exported with `python scripts/export_provenance.py`. Keep it honest: ARS integrity gates check claims against it.
+experiment_id: "E018"
+title: "Where vs what, G2 (H2): does reasoning change the split?"
+description: "Gate G19 (the human's plan, G2 (H2)) of the 'where vs what' study: visual-token pruning in Qwen3-VL-4B-Thinking (Instruct as control) on RefCOCO, TextVQA, CountBenchQA and ChartQA. Design: research/where_vs_what_design.md."
+repro_lock: null
+repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment (torch/transformers/CUDA/GPU) are recorded per condition in runs/E018-where-what-h2-reasoning/<condition>/."
+planned_vs_executed:
+  - planned: "Gate G19 conditions on 100 seeded items per dataset, then `./ck analyze` (gate/* values)"
+    executed: false
+    skip_reason: "not yet run"
+negative_results: []
+known_limitations:
+  - "Gate sample of 100 items per dataset: a paired difference has a standard error of about 3–5 points, so thresholds of 3 points sit inside the noise; the gate decides on point estimates as pre-registered."
