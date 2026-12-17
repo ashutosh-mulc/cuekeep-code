@@ -1,16 +1,19 @@
 # Server checklist (GPU agent)
 
 Rewritten 2026-12-03; commands changed to `./ck` on 2026-12-08; G14's round done on 2026-12-08 and recorded
-on 2026-12-14; G15 (E014) added 2026-12-15; G16 (E015) added 2026-12-17.
+on 2026-12-14; G15 (E014) added 2026-12-15; G16 (E015) added 2026-12-17; the "where vs what" gates G17–G21
+(E016–E020) added 2026-12-17.
 
-**Next round: G15 (E014) and G16 (E015). Go: approved 2026-12-17.** Both are pre-registered (E014 on 2026-12-15,
-E015 on 2026-12-17, with Amendment 1 the same day) and their thresholds are approved. Neither generates text:
-- E014 summarises E013's step logs on the CPU in about a minute.
-- E015 replays E013's unmasked traces on the GPU (teacher forcing; about 1 h, measured first by its smoke).
+**Next round: G17 (E016), "where vs what" G0.** The human narrowed the project on 2026-12-17
+([research/where_vs_what_design.md](research/where_vs_what_design.md)): does visual-token pruning keep *what*
+but lose *where* in Qwen3-VL-4B-Thinking? E016 runs Full and No image on RefCOCO, TextVQA, CountBenchQA and
+ChartQA (100 items each), with Qwen3-VL-4B-Thinking and Qwen3-VL-4B-Instruct.
+- It downloads the four test splits from the Hugging Face Hub on first use: RefCOCO val 1.1 GB, TextVQA val
+  0.9 GB, ChartQA test 66 MB, CountBenchQA 22 MB. It also downloads the Instruct model, about 9 GB.
+- E017–E020 (G18–G21) follow one at a time, each after the laptop records the previous gate.
 
-Both need the machine where E013 ran: E014 reads `runs/E013-mathverse-image-cutoff-timing/<condition>/steps.jsonl.gz`;
-E015 reads `full/tokens.jsonl.gz` and `full/run_config.json`. Do not rerun E011, E012 or E013, and keep every file
-in E013's folders.
+**On hold: G15 (E014) and G16 (E015).** They were approved on 2026-12-17, but the new plan puts MathVerse and
+step-level masking out of scope until its gates pass. Run them only if the human asks.
 
 Read this file before doing anything on the server.
 - **How `./ck` works, and what to do when something fails:** [RUNNING.md](RUNNING.md).
@@ -22,7 +25,20 @@ Read this file before doing anything on the server.
 The laptop ticks these from the decoded reports; the server cannot push, so it does not tick them.
 Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
 
-### Next round (G15, E014; G16, E015): approved, run now
+### Next round (G17, E016): "where vs what" G0
+
+| | Step | Status |
+|---|---|---|
+| ☐ | Step 0: `git pull`, then `./ck check` (tests and dry runs, now with E016–E020 on fake copies of the four datasets) | |
+| ☐ | Step 1: `./ck smoke E016 --gpus 0`: 3 items of six Full conditions on the real models (four Thinking, two Instruct). The datasets and the Instruct model download first. `SMOKE.md` must show answers that parse: a box `[x1, y1, x2, y2]` on RefCOCO, a word on TextVQA, a number on CountBenchQA and ChartQA. Note the seconds per Thinking item. If a download fails, report the error instead of going on | |
+| ☐ | Step 2: `./ck run E016 --gpus 0`: 16 conditions, 4 at a time, then the G17 analysis (about 2–5 h; the smoke's seconds per item give a better estimate) | |
+| ☐ | Step 3: `./ck report E016`, and paste the file back | |
+
+Later rounds, each after the laptop records the gate before it: `./ck run E017` (G18), then `./ck run E018`
+(G19), then `./ck smoke E019` and `./ck run E019` (G20), and `./ck run E020` (G21). `./ck run` refuses a gate
+whose prerequisite has not passed.
+
+### On hold (G15, E014; G16, E015): run only if the human asks
 
 | | Step | Status |
 |---|---|---|

@@ -50,12 +50,15 @@ class Qwen3VLAdapter(VLMAdapter):
         return sum(p.numel() * p.element_size() for p in self.model.parameters())
 
     # -- inputs --------------------------------------------------------------------------------
-    def build_inputs(self, image, question: str, system: Optional[str] = None) -> Dict[str, Any]:
+    def build_inputs(self, image, question: str, system: Optional[str] = None,
+                     images_kwargs: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """`images_kwargs`: per-call image-processor settings (E019's Downsample lowers the minimum pixel count)."""
         messages = [{"role": "user", "content": [{"type": "image", "image": image}, {"type": "text", "text": question}]}]
         if system:
             messages.insert(0, {"role": "system", "content": [{"type": "text", "text": system}]})
+        extra = {"processor_kwargs": {"images_kwargs": images_kwargs}} if images_kwargs else {}
         inputs = self.processor.apply_chat_template(
-            messages, tokenize=True, add_generation_prompt=True, return_dict=True, return_tensors="pt"
+            messages, tokenize=True, add_generation_prompt=True, return_dict=True, return_tensors="pt", **extra
         )
         return inputs.to(self.model.device)
 

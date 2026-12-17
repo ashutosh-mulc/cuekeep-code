@@ -186,11 +186,14 @@ def score_mathverse(text: str, answer: str, question_type: str) -> Dict[str, Any
 
 
 def score_item(item: Dict[str, Any], text: str) -> Dict[str, Any]:
-    """Scorer for the gate conditions (G11–G13): dispatch on the item's dataset."""
+    """Scorer for the gate conditions (G11–G21): dispatch on the item's dataset."""
     ds = (item.get("row_extra") or {}).get("dataset")
     if ds == "mathverse":
         return score_mathverse(text, item["answer"], item["meta"].get("question_type"))
     if ds == "chart_pairs":
         from ..data.chart_pairs import score_chart
         return score_chart(text, item["answer"], item["meta"]["kind"], item["meta"]["labels"])
+    if ds in ("refcoco", "textvqa", "countbench", "chartqa"):       # E016–E020
+        from .wherewhat_scoring import score_wherewhat
+        return score_wherewhat(item, text)
     return score_sample(item, text)

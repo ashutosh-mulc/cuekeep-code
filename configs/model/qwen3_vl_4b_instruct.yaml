@@ -1,0 +1,8 @@
+model:
+  family: qwen3_vl
+  id: Qwen/Qwen3-VL-4B-Instruct   # the control without a thinking phase (E016–E020). On the Hub 2026-12-17:
+  dtype: bfloat16                 # revision ebb281ec70b05090aa6165b016eac8ec08e71b17, Apache-2.0
+  attn_implementation: sdpa
+  device_map: cuda:0
+  decoding: model_default
+  max_new_tokens: 512             # the "where vs what" plan's Instruct cap

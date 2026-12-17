@@ -1,0 +1,43 @@
+# E020 / gate G21 (the plan's G4, H4): does DSTP's decode-time restoration fix *where*?
+# Pre-registered in README.md; the whole design is research/where_vs_what_design.md (2026-12-17).
+#
+#   ./ck run E020 --gpus 0       # 4 conditions (FastV-matched after its DSTP run), then the analysis
+#   ./ck report E020
+extends:
+  - configs/base.yaml
+  - configs/model/qwen3_vl_4b_thinking.yaml
+  - configs/eval/where_what.yaml
+
+tier: gate
+requires_gates: [G19]
+
+condition: t-countbench-dstp
+conditions:                   # DSTP on FastV 25 % (E010's settings); FastV at DSTP's measured mean visible share
+  t-countbench-dstp:         {kind: dstp, keep_ratio: 0.25, k_layer: 2, tau: 0.75, window: 20, dataset: countbench}
+  t-countbench-fastv-matched: {kind: fastv, keep_ratio_from_run: t-countbench-dstp, k_layer: 2, dataset: countbench}
+  t-chartqa-dstp:            {kind: dstp, keep_ratio: 0.25, k_layer: 2, tau: 0.75, window: 20, dataset: chartqa}
+  t-chartqa-fastv-matched:   {kind: fastv, keep_ratio_from_run: t-chartqa-dstp, k_layer: 2, dataset: chartqa}
+run_conditions: [t-countbench-dstp, t-countbench-fastv-matched, t-chartqa-dstp, t-chartqa-fastv-matched]
+after:
+  t-countbench-fastv-matched: [t-countbench-dstp]
+  t-chartqa-fastv-matched: [t-chartqa-dstp]
+
+dryrun:
+  needs: [E016]
+  prepare: ["{python} -m cuekeep.testing.fake_wherewhat {tmp}/ww --n 4"]
+  set:
+    - "datasets.refcoco.from_disk={tmp}/ww/refcoco"
+    - "datasets.refcoco.n=3"
+    - "datasets.textvqa.from_disk={tmp}/ww/textvqa"
+    - "datasets.textvqa.n=3"
+    - "datasets.countbench.from_disk={tmp}/ww/countbench"
+    - "datasets.countbench.n=3"
+    - "datasets.chartqa.from_disk={tmp}/ww/chartqa"
+    - "datasets.chartqa.n=3"
+    - "models.instruct.id={tmp}/tiny"
+    - "models.instruct.max_new_tokens=16"
+  jobs: 4
+
+gate:
+  id: G21
+  gain_min_pts: 3             # restoration does not fix *where* if DSTP's gain on W2 is below 3 points

@@ -38,10 +38,12 @@ import torch
 
 from ..tracking.records import append_jsonl, append_jsonl_gz, read_jsonl, repair
 from ..tracking.run import RunConfigChanged, read_json
-from .masking import DSTP, FastV, MaskPolicy, RegionMask, StepProbe, VisualKeyMasking
+from .masking import (DSTP, FastV, KeepSet, MaskPolicy, RegionMask, StepProbe, VisualKeyMasking, divprune_keep,
+                      keep_count, random_keep)
 from .regions import bbox_to_cells, blank_like, random_rect_like, rect_positions
 
-KINDS = ("full", "fastv", "dstp", "blank_image", "blank_image_mean", "region_mask")
+KINDS = ("full", "fastv", "dstp", "blank_image", "blank_image_mean", "region_mask", "random", "divprune", "downsample")
+SELECT_KINDS = ("random", "divprune")         # a kept set fixed before the prefill, masked as FastV masks (E016–E020)
 ScoreFn = Callable[[Dict[str, Any], str], Dict[str, Any]]
 
 
@@ -107,6 +109,10 @@ def resolve_condition(cfg: Dict[str, Any], run_dir: Optional[Path] = None) -> Di
             spec["keep_ratio_source"] = f"mean visible_visual_frac of {d}"
         if spec.get("keep_ratio") is None:
             raise ValueError(f"condition {name}: set keep_ratio, or keep_ratio_from_run=<run dir>")
+    if kind in SELECT_KINDS and not 0.0 < float(spec.get("keep_ratio") or 0) <= 1.0:
+        raise ValueError(f"condition {name}: set keep_ratio in (0, 1]")
+    if kind == "downsample" and not 0.0 < float(spec.get("token_ratio") or 0) < 1.0:
+        raise ValueError(f"condition {name}: set token_ratio in (0, 1), the share of visual tokens to keep")
     if kind == "region_mask" and spec.get("region") not in ("key", "random", "image"):
         raise ValueError(f"condition {name}: region must be key, random or image (every visual token)")
     return spec
@@ -129,10 +135,26 @@ def key_region(item: Dict[str, Any], span) -> Optional[Dict[str, Any]]:
     return {"rect": rect, "positions": rect_positions(rect, span.start, span.grid_w)}
 
 
+def item_seed(item_id: str, seed: int = 0) -> int:
+    """A stable per-item seed (the same on every machine and Python run)."""
+    import zlib
+    return zlib.crc32(f"{seed}:{item_id}".encode()) & 0x7FFFFFFF
+
+
 def build_policy(spec: Dict[str, Any], item: Dict[str, Any], span, prompt_len: int,
-                 region: Optional[Dict[str, Any]]) -> Tuple[Optional[MaskPolicy], Dict[str, Any]]:
+                 region: Optional[Dict[str, Any]], features=None) -> Tuple[Optional[MaskPolicy], Dict[str, Any]]:
     kind = spec["kind"]
     visual = (span.start, span.end)
+    if kind in SELECT_KINDS:
+        n = span.end - span.start
+        keep_n = keep_count(n, spec["keep_ratio"])
+        if kind == "random":
+            keep = random_keep(n, keep_n, item_seed(item["id"], int(spec.get("seed", 0))))
+        else:
+            if features is None or features.shape[0] != n:
+                raise ValueError(f"{item['id']}: divprune needs the projector output for the {n} visual tokens")
+            keep = divprune_keep(features, keep_n)
+        return KeepSet(visual, prompt_len, keep, spec.get("k_layer", 2)), {}
     if kind == "fastv":
         return FastV(visual, prompt_len, spec["keep_ratio"], spec.get("k_layer", 2)), {}
     if kind == "dstp":
@@ -236,8 +258,62 @@ def force_close(adapter, spec: Dict[str, Any], item: Dict[str, Any], span, promp
             "seconds": time.perf_counter() - t0}
 
 
-def answer_part(text: str) -> str:
-    return text.split("</think>")[-1].strip() if "</think>" in text else ""
+def answer_part(text: str, whole: bool = False) -> str:
+    """The answer after `</think>`; a trace that never closed has none. `whole`: a model without a thinking
+    phase (Qwen3-VL-Instruct, E016–E020), whose whole output is the answer."""
+    if "</think>" in text:
+        return text.split("</think>")[-1].strip()
+    return text.strip() if whole else ""
+
+
+def downsample_grid(grid_h: int, grid_w: int, ratio: float) -> Tuple[int, int]:
+    """The merged-token grid closest to `ratio` of the full grid's token count, each side within one cell of the
+    side scaled by √ratio (ties go to the aspect ratio closest to the full grid's)."""
+    import math
+    r = math.sqrt(float(ratio))
+    target = float(ratio) * grid_h * grid_w
+
+    def sides(n):
+        x = n * r
+        return [v for v in range(max(1, math.floor(x) - 1), math.ceil(x) + 2) if abs(v - x) <= 1] or [1]
+    cands = [(h, w) for h in sides(grid_h) for w in sides(grid_w)]
+    return min(cands, key=lambda c: (abs(c[0] * c[1] - target), abs(c[1] / c[0] - grid_w / grid_h)))
+
+
+def downsample_image(image, grid_h: int, grid_w: int, ratio: float, factor: int):
+    """The image resized to the pixel size whose merged grid is `downsample_grid(...)` (`factor` = patch size ×
+    merge size pixels per merged token), so the encoder emits about `ratio` of the full image's tokens while
+    still covering the whole image, at a lower resolution."""
+    from PIL import Image as PILImage
+    gh, gw = downsample_grid(grid_h, grid_w, ratio)
+    return image.convert("RGB").resize((gw * factor, gh * factor), PILImage.BICUBIC), (gh, gw)
+
+
+def projector_output(adapter, inputs) -> torch.Tensor:
+    """The visual tokens as the LLM receives them (the vision tower's merger output), [n_vis, d], for DivPrune."""
+    with torch.inference_mode():
+        out = adapter.model.model.get_image_features(inputs["pixel_values"], inputs["image_grid_thw"])
+    feats = out.pooler_output if hasattr(out, "pooler_output") else out[0]
+    return feats[0] if isinstance(feats, (list, tuple)) else feats
+
+
+def box_coverage(keep: torch.Tensor, rect, grid_w: int) -> Dict[str, Any]:
+    """Share of the box's merged cells a kept set keeps: interior cells and the border ring (the box's outermost
+    row and column of cells) separately, and the share kept outside the box (E016–E020's kept-token map)."""
+    r0, r1, c0, c1 = (int(v) for v in rect)
+    k = keep.detach().to("cpu", torch.bool).view(-1, grid_w)
+    box = torch.zeros_like(k)
+    box[r0:r1, c0:c1] = True
+    inner = torch.zeros_like(k)
+    if r1 - r0 > 2 and c1 - c0 > 2:
+        inner[r0 + 1:r1 - 1, c0 + 1:c1 - 1] = True
+    ring = box & ~inner
+
+    def share(m):
+        n = int(m.sum())
+        return round(float(k[m].float().mean()), 4) if n else None
+    return {"cover_box": share(box), "cover_interior": share(inner), "cover_border": share(ring),
+            "cover_outside": share(~box), "box_cells": int(box.sum()), "interior_cells": int(inner.sum())}
 
 
 def make_entropy_recorder():
@@ -287,6 +363,13 @@ def _resume_state(out_dir: Path, run_config: Dict[str, Any], items: List[Dict[st
         if dropped:
             print(f"[runner] {f}: dropped {dropped} record(s) of unfinished items")
     return done
+
+
+def _one_span(adapter, inputs, item):
+    spans = adapter.visual_spans(inputs)
+    if len(spans) != 1:
+        raise ValueError(f"{item['id']}: expected one image, got {len(spans)} visual spans")
+    return spans[0]
 
 
 def _hours(seconds: float) -> str:
@@ -340,14 +423,27 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
     for k, j in enumerate(todo, 1):
         item = items[j]
         image = transform_image(spec, item["image"])
-        inputs = adapter.build_inputs(image, item["question"], item.get("system"))
-        spans = adapter.visual_spans(inputs)
-        if len(spans) != 1:
-            raise ValueError(f"{item['id']}: expected one image, got {len(spans)} visual spans")
-        span = spans[0]
+        ds_info: Dict[str, Any] = {}
+        if spec["kind"] == "downsample":              # the full image's grid first, then the smaller image
+            full_span = _one_span(adapter, adapter.build_inputs(image, item["question"], item.get("system")), item)
+            factor = int(adapter.model.config.vision_config.patch_size) * int(adapter.merge)
+            image, target = downsample_image(image, full_span.grid_h, full_span.grid_w, spec["token_ratio"], factor)
+            ds_info = {"full_visual_tokens": full_span.num_tokens, "full_grid": [full_span.grid_h, full_span.grid_w],
+                       "target_grid": list(target), "image_size_fed": list(image.size)}
+            # The processor scales an image below its minimum pixel count back up (Qwen3-VL: 65,536 px = 64
+            # tokens), which would undo the downsampling of small images; for this image the floor is lowered.
+            size = adapter.processor.image_processor.size
+            floor = min(int(size["shortest_edge"]), image.size[0] * image.size[1])
+            img_kwargs = {"size": {"shortest_edge": floor, "longest_edge": int(size["longest_edge"])}}
+            ds_info["min_pixels_fed"] = floor
+        inputs = adapter.build_inputs(image, item["question"], item.get("system"),
+                                      **({"images_kwargs": img_kwargs} if ds_info else {}))
+        span = _one_span(adapter, inputs, item)
         P = int(inputs["input_ids"].shape[1])
         region = key_region(item, span)
-        policy, cond_info = build_policy(spec, item, span, P, region)
+        feats = projector_output(adapter, inputs) if spec["kind"] == "divprune" else None
+        policy, cond_info = build_policy(spec, item, span, P, region, feats)
+        cond_info = {**cond_info, **ds_info}
         observers = []
         probe = entropy = None
         if probe_layers:
@@ -367,6 +463,11 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
         sc = score_fn(item, text)
         peaks = [p for p in (g.get("prefill_peak_bytes"), g.get("decode_peak_bytes")) if p is not None]
         pol_sum = policy.summary() if policy is not None else {"visible_visual_frac": 1.0}
+        if ds_info:                                   # downsampled: every step sees this share of the full tokens
+            pol_sum["visible_visual_frac"] = span.num_tokens / ds_info["full_visual_tokens"]
+        kept = getattr(policy, "keep", None)          # FastV's prefill set, a fixed set, or DSTP's base set
+        if kept is not None and region is not None:
+            cond_info.update(box_coverage(kept, region["rect"], span.grid_w))
         forced_row: Dict[str, Any] = {}
         fcr = None
         if cfg.get("forced_close"):                  # secondary readout; the fields above are unchanged
@@ -384,7 +485,7 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
         row = {
             "id": item["id"], "condition": spec["name"], "kind": spec["kind"],
             "keep_ratio": spec.get("keep_ratio"),
-            "prediction": answer_part(text)[:300], "extracted_answer": sc.get("pred"),
+            "prediction": answer_part(text, bool(item.get("answer_whole")))[:300], "extracted_answer": sc.get("pred"),
             "correct": bool(sc.get("correct")), "output_tokens": len(ids),
             "think_closed": (close_id in ids) if close_id is not None else ("</think>" in text),
             "hit_cap": bool(g["truncated"]), "wall_clock_s": round(wall, 3),
@@ -419,6 +520,8 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
             steps["dstp_trigger_steps"] = policy.triggers
         if policy is not None:
             steps["visible"] = [round(v, 4) for v in policy.visible]
+        if kept is not None:
+            steps["kept"] = torch.nonzero(kept.detach().cpu()).flatten().tolist()   # the kept-token map (grid order)
         if probe is not None:
             steps.update(probe.result())
             steps["entropy"] = entropy.result()

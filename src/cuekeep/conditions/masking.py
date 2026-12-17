@@ -34,6 +34,8 @@ Policies:
               `signal_layer` (default K−1, FastV's ranking layer), and heads are averaged after the softmax.
   RegionMask  Hides a fixed set of visual tokens from every query at position ≥ P−1+t, in all layers or only in
               the given `layers`.
+  KeepSet     FastV's masking with a kept set fixed before the prefill: a random set, or DivPrune's max-min
+              diversity set over the projector output (E016–E020, "where vs what").
   NullMask    Hides nothing, but sends the rows from step t through the boolean-mask path: the kernel round-off
               floor of a masked pass (E015).
   TeacherForcedDSTP
@@ -271,6 +273,74 @@ class RegionMask(MaskPolicy):
         if self.layers is not None and self.count_layer not in self.layers:
             return 1.0
         return 1.0 - len(self.positions) / self.n_vis if step >= self.from_step else 1.0
+
+
+def keep_count(n_vis: int, keep_ratio: float) -> int:
+    """FastV's kept count, round(r·N_v) clipped to [1, N_v]; every 25 % selection method uses it (E016–E020)."""
+    return min(int(n_vis), max(1, round(float(keep_ratio) * int(n_vis))))
+
+
+def random_keep(n_vis: int, keep_n: int, seed: int) -> Tensor:
+    """A uniformly random set of `keep_n` of `n_vis` visual tokens, fixed by `seed` (bool [n_vis], on CPU)."""
+    g = torch.Generator().manual_seed(int(seed))
+    keep = torch.zeros(int(n_vis), dtype=torch.bool)
+    keep[torch.randperm(int(n_vis), generator=g)[:int(keep_n)]] = True
+    return keep
+
+
+def divprune_keep(features: Tensor, keep_n: int) -> Tensor:
+    """DivPrune's selection (Alvar et al., CVPR 2025, arXiv 2503.02175, Sec. 3.3 / Algorithm 1; written from the
+    paper, no code copied): greedy max-min diversity under the cosine distance d = 1 − cos. The first token is the
+    one whose distance to its nearest other token is largest; each next token is the remaining one farthest from
+    the kept set (its distance to the set = to its nearest kept token). `features`: [n_vis, d], the projector
+    output (the visual tokens as the LLM receives them). Returns bool [n_vis] on the features' device."""
+    x = F.normalize(features.float(), dim=-1)
+    n = x.shape[0]
+    keep_n = int(keep_n)
+    if not 1 <= keep_n <= n:
+        raise ValueError(f"keep_n must be in [1, {n}], got {keep_n}")
+    d = 1.0 - x @ x.T                                                   # [n, n]
+    d.fill_diagonal_(float("inf"))
+    first = int(torch.argmax(d.min(dim=1).values))
+    d.fill_diagonal_(0.0)
+    keep = torch.zeros(n, dtype=torch.bool, device=x.device)
+    keep[first] = True
+    to_set = d[:, first].clone()                                        # distance of each token to the kept set
+    for _ in range(keep_n - 1):
+        cand = to_set.masked_fill(keep, float("-inf"))
+        k = int(torch.argmax(cand))
+        keep[k] = True
+        to_set = torch.minimum(to_set, d[:, k])
+    return keep
+
+
+class KeepSet(FastV):
+    """FastV's masking with a kept set chosen before the prefill (Random, DivPrune; E016–E020): the same layers
+    (K on), the same query rows (the prompt included) and the same count as FastV at the same ratio, so only
+    *which* tokens are kept differs. `k_layer` may be 0 (hidden in every layer, as DivPrune prunes before the LLM)."""
+    name = "keep_set"
+
+    def __init__(self, visual: Tuple[int, int], prompt_len: int, keep: Tensor, k_layer: int = 2):
+        keep = torch.as_tensor(keep, dtype=torch.bool).flatten()
+        n_vis = int(visual[1]) - int(visual[0])
+        if keep.numel() != n_vis or not bool(keep.any()):
+            raise ValueError(f"keep must be a non-empty bool mask over the {n_vis} visual tokens")
+        if int(k_layer) < 0:
+            raise ValueError("k_layer must be >= 0")
+        super().__init__(visual, prompt_len, float(keep.sum()) / n_vis, max(1, int(k_layer)))
+        self.k_layer = self.count_layer = int(k_layer)
+        self.keep_n = int(keep.sum())
+        self.keep = keep
+        self._set_active(keep)
+
+    def observe(self, layer, module, query, key, pos0):
+        pass
+
+    def hidden(self, layer, pos0, n, L, device):
+        if self.keep.device != torch.device(device):
+            self.keep = self.keep.to(device)
+            self._set_active(self.keep)
+        return super().hidden(layer, pos0, n, L, device)
 
 
 class NullMask(MaskPolicy):
