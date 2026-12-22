@@ -23,7 +23,7 @@ condition: full
 conditions:
   full:          {kind: full}
   fastv33:       {kind: fastv, keep_ratio: 0.333, k_layer: 2}
-  dstp:          {kind: dstp, keep_ratio: 0.333, k_layer: 2, tau: 0.75, window: 20}
+  dstp:          {kind: dstp, keep_ratio: 0.333, k_layer: 2, tau: 0.75, window: 20, reselect: per_set}
   fastv-matched: {kind: fastv, k_layer: 2, keep_ratio_from_run: dstp}   # the finished dstp run in this experiment
 run_conditions: [full, fastv33, dstp, fastv-matched]
 after:

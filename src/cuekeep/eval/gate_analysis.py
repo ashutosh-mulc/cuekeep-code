@@ -108,7 +108,9 @@ def cond_stats(rows: Rows) -> Dict[str, Any]:
     toks = [r["output_tokens"] for r in rows]
     return {"n": n, "acc": k / n if n else float("nan"), "lo": lo, "hi": hi,
             "hit_cap": sum(r["hit_cap"] for r in rows) / n if n else float("nan"),
-            "think_closed": sum(r["think_closed"] for r in rows) / n if n else float("nan"),
+            "think_closed": (sum(bool(r["think_closed"]) for r in rows if r.get("think_closed") is not None)
+                             / max(1, sum(r.get("think_closed") is not None for r in rows))
+                             if any(r.get("think_closed") is not None for r in rows) else float("nan")),
             "mean_tokens": sum(toks) / n if n else float("nan"), "median_tokens": median(toks) if toks else float("nan"),
             "visible": sum(r["visible_visual_frac"] for r in rows) / n if n else float("nan")}
 
@@ -1085,3 +1087,7 @@ ANALYZERS = {"G11": analyze_g11, "G12": analyze_g12, "G13": analyze_g13, "G14": 
 from .wherewhat_analysis import ANALYZERS as _WHERE_WHAT  # noqa: E402  (G17–G21, E016–E020)
 
 ANALYZERS.update(_WHERE_WHAT)
+
+from .followup_analysis import ANALYZERS as _FOLLOWUP  # noqa: E402  (G22, G23: E021, E022)
+
+ANALYZERS.update(_FOLLOWUP)

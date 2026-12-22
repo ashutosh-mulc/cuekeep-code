@@ -368,3 +368,205 @@ def test_box_diagnostics_by_third():
     b = wa.box_diagnostics({"f": full, "c": cond}, "c", "f")
     assert b["n"] == 2 and b["shift_mean"]["top"]["bottom"] == -50 and b["shift_mean"]["bottom"]["bottom"] == -100
     assert b["shift_mean"]["top"]["left"] == 20 and b["shift_mean"]["middle"]["n"] == 0
+
+
+# ----------------------------------------------------------------------------- item-level filter (2026-12-22)
+
+def test_filter_rules_on_mixed_scores():
+    runs = {"t-textvqa-full": _rows([1, 1, 0, 0.6, 0.3], "f"), "t-textvqa-blank": _rows([0, 1, 0, 0, 0], "b")}
+    assert wa.filter_ids(runs, "t", "textvqa", "image_needed", 0.5) == {"x0", "x3"}
+    assert wa.filter_ids(runs, "t", "textvqa", "blank_wrong", 0.5) == {"x0", "x2", "x3", "x4"}
+    assert wa.filter_ids(runs, "i", "textvqa", "image_needed", 0.5) is None
+    assert wa.parse_condition("t-countbench-fastv-matched") == ("t", "countbench", "fastv-matched")
+    assert wa.parse_condition("analysis") is None and wa.parse_condition("t-mathverse-full") is None
+    with pytest.raises(ValueError):
+        wa.item_filter_settings({"item_filter": {"rule": "nope"}})
+
+
+def _g18_filter_case(tmp_path):
+    """RefCOCO: Full right on x0–x89, No image right on x0–x9, so 80 items are kept. FastV loses x10–x29 (kept
+    items) and gains x90–x94 (not kept): −15 points on all items, −25 on the kept ones."""
+    full_w = [1] * 90 + [0] * 10
+    blank_w = [1] * 10 + [0] * 90
+    fastv_w = [0 if 10 <= i < 30 else (1 if 90 <= i < 95 else v) for i, v in enumerate(full_w)]
+    full_r, blank_r = _acc(0.7, seed=2), [0] * 100
+    for c, v in {"t-refcoco-full": full_w, "t-refcoco-blank": blank_w, "t-textvqa-full": full_r,
+                 "t-textvqa-blank": blank_r}.items():
+        _write_run(tmp_path, "E016-where-what-floor", c, _rows(v, c))
+    runs = {"t-refcoco-fastv": _rows(fastv_w, "t-refcoco-fastv"),
+            "t-textvqa-fastv": _rows(_paired(full_r, -1), "t-textvqa-fastv"),
+            "t-refcoco-random": _rows(_paired(full_w, -10), "t-refcoco-random"),
+            "t-textvqa-random": _rows(_paired(full_r, -5), "t-textvqa-random")}
+    g = {"baseline_runs": ["runs/E016-where-what-floor"], "w_loss_min_pts": 15, "r_loss_max_pts": 3,
+         "negative_below_pts": 10}
+    return runs, g
+
+
+def test_filtered_readout_reports_the_quantities_without_a_verdict(tmp_path, monkeypatch):
+    monkeypatch.setenv("CUEKEEP_RUNS", str(tmp_path))
+    runs, g = _g18_filter_case(tmp_path)
+    md, out = wa.ANALYZERS["G18"](runs, g)
+    plain_md, plain = wa.analyze_g18(runs, g)
+    assert {k: v for k, v in out.items() if k.startswith("gate/")} == plain    # the gate itself is untouched
+    assert out["gate/d_W1_fastv"] == pytest.approx(-15) and out["filtered/d_W1_fastv"] == pytest.approx(-25)
+    assert out["filtered/n_items"] == {"t-refcoco": 80, "t-textvqa": 70}
+    assert out["gate/verdict"] == "holds" and out["filtered/status"] == "reported"
+    assert "filtered/verdict" not in out and "filtered/pass" not in out    # no threshold on a filtered population (F7)
+    assert md.startswith(plain_md) and "## Filtered readout" in md
+    assert md.count("**G18 verdict") == 1 and md.count("Rule: H1 holds") == 1   # only the gate's own rule and verdict
+    # Full was read on the run the items were chosen on, so the blank_wrong reference follows
+    assert out["filtered/full_read_from"]["t-refcoco"].startswith("the run the items were chosen on")
+    assert out["filtered_blank_wrong/n_items"]["t-refcoco"] == 90
+    assert out["filtered_blank_wrong/d_W1_fastv"] == pytest.approx(-100 * 15 / 90, abs=0.05)   # gate values are rounded to 0.1
+    out_b = wa.ANALYZERS["G18"](runs, {**g, "item_filter": {"rule": "blank_wrong"}})[1]
+    assert out_b["filtered/n_items"]["t-refcoco"] == 90 and out_b["filtered/d_W1_fastv"] == pytest.approx(-100 * 15 / 90, abs=0.05)
+    assert not any(k.startswith("filtered_blank_wrong/") for k in out_b)
+
+
+def test_filtered_readout_reads_full_from_its_rerun_when_there_is_one(tmp_path, monkeypatch):
+    monkeypatch.setenv("CUEKEEP_RUNS", str(tmp_path))
+    runs, g = _g18_filter_case(tmp_path)
+    full_w = [1] * 90 + [0] * 10
+    rerun_w = [0 if 10 <= i < 15 else v for i, v in enumerate(full_w)]   # the rerun loses 5 of the 80 kept items
+    _write_run(tmp_path, "E023-where-what-noise-floor", "t-refcoco-full-rerun", _rows(rerun_w, "t-refcoco-full-rerun"))
+    _write_run(tmp_path, "E023-where-what-noise-floor", "t-textvqa-full-rerun", _rows(_acc(0.7, seed=2), "r"))
+    md, out = wa.ANALYZERS["G18"](runs, g)
+    assert out["filtered/full_read_from"] == {"t-refcoco": "E023's rerun (unbiased)", "t-textvqa": "E023's rerun (unbiased)"}
+    assert out["filtered/d_W1_fastv"] == pytest.approx(100 * (60 - 75) / 80, abs=0.06)   # FastV 60/80, rerun 75/80; rounded to 0.1
+    assert not any(k.startswith("filtered_blank_wrong/") for k in out)       # nothing biased left to compare with
+
+
+def test_filtered_readout_without_a_source_or_with_an_error_leaves_the_gate_alone(tmp_path, monkeypatch):
+    monkeypatch.setenv("CUEKEEP_RUNS", str(tmp_path))                     # no E016 runs here
+    base = _acc(0.6)
+    runs = {"t-countbench-fastv-matched": _rows(base, "m"), "t-countbench-dstp": _rows(_paired(base, 4), "d"),
+            "t-chartqa-fastv-matched": _rows(base, "m"), "t-chartqa-dstp": _rows(_paired(base, -1), "d")}
+    md, out = wa.ANALYZERS["G21"](runs, {"gain_min_pts": 3})
+    assert out["gate/verdict"] == "fixes" and out["filtered/status"] == "incomplete"
+    assert out["filtered/n_items"] == {"t-countbench": None, "t-chartqa": None}
+
+    def boom(*a, **k):
+        raise RuntimeError("no disk")
+
+    monkeypatch.setattr(wa, "filtered_readout", boom)
+    md, out = wa.ANALYZERS["G21"](runs, {"gain_min_pts": 3})
+    assert out["gate/verdict"] == "fixes" and out["filtered/error"] == "RuntimeError: no disk"
+    assert "Failed: RuntimeError: no disk" in md
+
+
+def test_g17_filtered_readout_counts_the_kept_items(tmp_path, monkeypatch):
+    monkeypatch.setenv("CUEKEEP_RUNS", str(tmp_path))
+    runs = {}
+    for m in "ti":
+        for ds in wa.DATASETS:
+            runs[f"{m}-{ds}-full"] = _rows([1] * 80 + [0] * 20, f"{m}-{ds}-full")
+            runs[f"{m}-{ds}-blank"] = _rows([1] * 5 + [0] * 95 if m == "t" else [1] * 10 + [0] * 90, f"{m}-{ds}-blank")
+    md, out = wa.ANALYZERS["G17"](runs, {"floor_min_pts": 20, "estimate_jobs": 4, "estimate_items": 100})
+    assert out["gate/pass"] is True
+    assert out["filtered/n_items"]["t-refcoco"] == 75 and out["filtered/n_items"]["i-chartqa"] == 70
+    assert "Kept for both models" in md and "refcoco 70" in md
+
+
+# ----------------------------------------------------------------------------- scorer version 2 (F1, F5; 2026-12-22)
+
+def test_chartqa_reads_a_percent_sign_as_a_unit_and_ignores_a_final_full_stop():
+    from cuekeep.eval.wherewhat_scoring import SCORER_VERSION, score_chartqa
+    def sc(ans, gold):                                                      # `ans`: the text after </think>
+        return score_chartqa(ans, gold)
+    assert SCORER_VERSION == 2 and sc("56.6", "56.6")["scorer"] == 2
+    r = sc("The answer is 56.6%", "56.6")
+    assert r["correct"] and r["score"] == 1.0 and r["official"] is False       # pix2struct reads 56.6% as 0.566
+    assert sc("30%", "30")["correct"] and sc("56.6", "56.6%")["correct"]       # a "%" on either side only
+    assert sc("56.6%", "0.566")["official"] is True                            # the official reading still counts
+    assert sc("U.S.", "U.S.")["correct"] and sc("U.S.", "U.S.")["official"] is False
+    assert not sc("0.79", "5.66")["correct"] and not sc("No", "Yes")["correct"]
+    assert not sc("Lithuania Saudi Arabia", "[Lithuania, Saudi Arabia]")["correct"]   # list golds: Q30's audit, not here
+    assert not sc("5.2%", "6.2")["correct"]                                    # a unit does not widen the tolerance
+    assert sc("2016", "2015")["correct"]           # the 5 % tolerance on a year (Q30): pix2struct's, kept as published
+    assert score_chartqa(None, "56.6") == {"pred": None, "correct": False, "score": 0.0, "parsed": False,
+                                           "official": False, "scorer": 2}           # a trace that never closed
+
+
+def test_textvqa_correct_means_three_references_give_the_answer():
+    from cuekeep.eval.wherewhat_scoring import score_textvqa
+    refs = lambda k: ["red"] * k + ["blue"] * (10 - k)                      # noqa: E731
+    two, three, four = (score_textvqa("red", refs(k)) for k in (2, 3, 4))
+    assert (two["correct"], two["score"]) == (False, pytest.approx(0.6))
+    assert (three["correct"], three["score"]) == (True, pytest.approx(0.9))   # version 1 needed 1.0, i.e. four
+    assert (four["correct"], four["score"]) == (True, 1.0)
+
+
+def test_rows_of_an_older_scorer_are_scored_again_from_their_outputs(tmp_path, monkeypatch):
+    import gzip
+    monkeypatch.setenv("CUEKEEP_RUNS", str(tmp_path))
+    base = {"output_tokens": 50, "hit_cap": False, "think_closed": True, "parsed": True, "visible_visual_frac": 1.0,
+            "wall_clock_s": 1.0, "model_key": "thinking", "condition": "t-chartqa-full"}
+    rows = [{**base, "id": "c1", "dataset": "chartqa", "gold": "56.6", "score": 0.0, "correct": False},       # v1
+            {**base, "id": "c2", "dataset": "chartqa", "gold": "7", "score": 1.0, "correct": True},           # v1, same
+            {**base, "id": "c3", "dataset": "chartqa", "gold": "56.6", "score": 0.0, "correct": False, "scorer": 2}]
+    d = tmp_path / "E016-where-what-floor" / "t-chartqa-full"
+    _write_run(tmp_path, "E016-where-what-floor", "t-chartqa-full", rows)
+    with gzip.open(d / "outputs.jsonl.gz", "wt") as f:
+        for i, t in [("c1", "<think>a</think>56.6%"), ("c2", "<think>a</think>7"), ("c3", "<think>a</think>56.6%")]:
+            f.write(json.dumps({"id": i, "text": t}) + "\n")
+    wa._RESCORED.clear()
+    got = {r["id"]: r for r in wa.current_rows(d)}
+    assert got["c1"]["score"] == 1.0 and got["c1"]["stored_score"] == 0.0 and got["c1"]["stored_scorer"] == 1
+    assert got["c1"]["official"] is False and got["c2"]["score"] == 1.0
+    assert got["c3"]["score"] == 0.0 and "stored_score" not in got["c3"]     # already version 2: kept as stored
+    assert wa._RESCORED[str(d)] == {"rows": 3, "rescored": 2, "changed": 1, "no_outputs": 0}
+    (d / "outputs.jsonl.gz").unlink()                                        # without outputs: kept, and counted
+    wa._RESCORED.clear()
+    assert wa.current_rows(d)[0]["score"] == 0.0 and wa._RESCORED[str(d)]["no_outputs"] == 2
+    wa._RESCORED.clear()
+
+
+def test_g24_compares_each_threshold_with_the_rerun_noise(tmp_path, monkeypatch):
+    monkeypatch.setenv("CUEKEEP_RUNS", str(tmp_path))
+    full = [1] * 50 + [0] * 50
+    rerun = [0 if i < 5 else (1 if 50 <= i < 55 else v) for i, v in enumerate(full)]   # 10 items flip, 5 each way
+    _write_run(tmp_path, "E016-where-what-floor", "t-refcoco-full", _rows(full, "t-refcoco-full"))
+    runs = {"t-refcoco-full-rerun": _rows(rerun, "t-refcoco-full-rerun")}
+    g = {"baseline_runs": ["runs/E016-where-what-floor"],
+         "checks": [{"name": "loss 15", "pts": 15, "deltas": [["t-refcoco-fastv", "t-refcoco-full"]]},
+                    {"name": "tolerance 3", "pts": 3, "deltas": [["t-refcoco-fastv", "t-refcoco-full"]]},
+                    {"name": "two cells 10", "pts": 10, "deltas": [["t-refcoco-fastv", "t-refcoco-full"],
+                                                                  ["t-textvqa-fastv", "t-textvqa-full"]]}]}
+    md, out = wa.ANALYZERS["G24"](runs, g)
+    sd = 100 * (10 / 99 / 100) ** 0.5                                         # sd of the mean of ten ±1 among 100
+    n = out["gate/noise"]["t-refcoco-full"]
+    assert n["n"] == 100 and n["diff_pts"] == 0 and n["sd_pts"] == pytest.approx(sd, abs=1e-3)
+    assert n["score_changed"] == pytest.approx(0.1)
+    c = out["gate/checks"]
+    assert c["loss 15"]["above_noise"] and c["loss 15"]["band_pts"] == pytest.approx(1.96 * sd, abs=0.05)
+    assert not c["tolerance 3"]["above_noise"]
+    assert c["two cells 10"]["band_pts"] is None and not c["two cells 10"]["above_noise"]   # no TextVQA rerun at all
+    assert out["gate/verdict"] == "inside_noise" and out["gate/pass"] is False
+    assert out["gate/inside_noise"] == ["tolerance 3", "two cells 10"]
+    assert "t-refcoco-full (Full's noise stands in)" in c["loss 15"]["noise_from"]
+
+
+def test_a_verdict_that_depends_on_the_scorer_version_is_flagged(tmp_path, monkeypatch):
+    monkeypatch.setenv("CUEKEEP_RUNS", str(tmp_path))
+    def fake(runs, g, dirs=None, brief=False, **_):
+        v = sum(r["score"] for r in runs["t-chartqa-fastv"])
+        return "## t", {"gate/verdict": "high" if v > 0 else "low", "gate/pass": v > 0}
+    rows = [{"id": "c1", "dataset": "chartqa", "gold": "1", "score": 1.0, "correct": True,
+             "stored_score": 0.0, "stored_correct": False}]
+    def rescored(d, r=None):
+        wa._RESCORED[str(d)] = {"rows": 1, "rescored": 1, "changed": 1, "no_outputs": 0}
+        return r
+    monkeypatch.setattr(wa, "current_rows", rescored)
+    md, out = wa.with_item_filter(None, fake)({"t-chartqa-fastv": rows}, {}, dirs={"t-chartqa-fastv": tmp_path})
+    assert out["gate/verdict"] == "high" and out["scorer_v1/verdict"] == "low"
+    assert out["scorer/verdict_depends_on_version"] is True and "do not record" in md
+
+
+def test_a_cell_with_no_kept_item_is_incomplete_not_a_crash(tmp_path, monkeypatch):
+    monkeypatch.setenv("CUEKEEP_RUNS", str(tmp_path))
+    runs, g = _g18_filter_case(tmp_path)
+    for ds in ("refcoco", "textvqa"):                       # nothing is right with Full: nothing is kept
+        _write_run(tmp_path, "E016b", f"t-{ds}-full", _rows([0] * 100, f"t-{ds}-full"))
+        _write_run(tmp_path, "E016b", f"t-{ds}-blank", _rows([0] * 100, f"t-{ds}-blank"))
+    _, out = wa.ANALYZERS["G18"](runs, {**g, "baseline_runs": ["runs/E016b"], "item_filter": {"source": "runs/E016b"}})
+    assert "filtered/error" not in out and out["filtered/status"] == "incomplete"

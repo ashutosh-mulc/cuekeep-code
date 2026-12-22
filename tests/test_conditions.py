@@ -81,7 +81,8 @@ def _step(pol, k, P, weights, step):
 
 
 SAME = {0: 4.0, 1: 4.0, 2: 4.0}                  # the anchor's direction: s = 1
-SHIFT = {0: 3.0, 3: 4.0, 4: 4.0, 5: 4.0}         # retained attention collapses onto token 0 (s ≈ 0.63); top-3 is {3, 4, 5}
+SHIFT = {0: 3.0, 3: 4.2, 4: 4.1, 5: 4.0}         # retained attention collapses onto token 0 (s ≈ 0.63); Eq. 6 top-3
+                                                  # is {0, 3, 4}: token 0 among the retained, 3 and 4 among the rest
 
 
 def test_dstp_triggers_readmits_for_l_steps_then_reverts():
@@ -91,11 +92,11 @@ def test_dstp_triggers_readmits_for_l_steps_then_reverts():
     assert pol.triggers == [] and pol.scores[-1][1] == pytest.approx(1.0)
     _step(pol, k, P, SHIFT, 2)
     assert pol.triggers == [2] and pol.scores[-1][1] == pytest.approx(0.633, abs=0.01)
-    assert set(torch.nonzero(pol.active()).flatten().tolist()) == {0, 1, 2, 3, 4, 5}       # Eq. 7: k* = 2k here
-    assert pol.readmitted == [3] and pol.visible_fraction(2) == 1.0
+    assert set(torch.nonzero(pol.active()).flatten().tolist()) == {0, 1, 2, 3, 4}          # Eq. 7: k* = 2k − 1
+    assert pol.readmitted == [2] and pol.visible_fraction(2) == pytest.approx(5 / 6)
     for s in (3, 4):                                             # window open: no detection, the set is kept
         _step(pol, k, P, SHIFT, s)
-        assert pol.triggers == [2] and pol.scores[-1][0] == 2 and int(pol.active().sum()) == 6
+        assert pol.triggers == [2] and pol.scores[-1][0] == 2 and int(pol.active().sum()) == 5
     _step(pol, k, P, SHIFT, 5)                                   # steps 2, 3, 4 done (L = 3): revert, no detection
     assert torch.equal(pol.active(), pol.keep) and pol.scores[-1][0] == 2
     _step(pol, k, P, SHIFT, 6)                                   # detection resumes

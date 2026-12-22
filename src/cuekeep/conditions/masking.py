@@ -25,8 +25,11 @@ Policies:
   DSTP        FastV plus the decode-time trigger of Kim et al. (arXiv 2604.12358 v2, Sec. 4, Algorithm II).
               At each decode step whose window is closed, s = cos(a_anchor, a_step). Both vectors are
               softmaxes over the *retained* visual keys (Eq. 4–5), computed per head and then averaged
-              over heads. The anchor is the last prompt token's query. If s < τ, take the top-k visual
-              tokens of the step's attention over *all* visual keys (Eq. 1/6). Their union with the prefill
+              over heads. The anchor is the last prompt token's query. If s < τ, score every visual token as in
+              Eq. 6 (`reselect_scores`): the retained and the reserved tokens are each softmaxed over their own
+              keys by Eq. 4 and the two vectors are concatenated (Algorithm II lines 13 and 17). Take the top-k
+              of that. (Runs before 2026-12-22 used one softmax over all visual keys instead; `reselect="joint"`
+              reproduces them.) Their union with the prefill
               set (k ≤ k* ≤ 2k, Eq. 7) is active for L steps, including this one, after which the prefill set
               is restored. Detection is skipped while the window is open, so a trigger neither resets nor
               extends it. The same set applies to every layer ≥ K (Appendix N).
@@ -44,6 +47,20 @@ Policies:
               on the masking: the whole schedule (scores, triggers, re-admitted tokens) is computed from that one
               call, then applied per query row in the layers ≥ K. Variants keep only some of DSTP's windows
               (early / late), or place the same number of windows at random steps.
+  FastVCutoff FastV, and from decode step t on the whole image hidden from every query in every layer (E022:
+              E013's image cutoffs on a pruned view).
+  RegionWindow
+              RegionMask for decode steps [t, t + w) only; the region is visible again from t + w on (E015
+              Amendment 2: a hide-and-return window).
+  QuestionBlock
+              The prompt's text rows after the image (the question and the chat template, up to step 0's row)
+              cannot see the image in any layer, so the question cannot carry what it read into the trace.
+              Optionally the image is also hidden from decode step t on (E015 Amendment 2: the leak through the
+              question).
+
+A policy whose rows differ inside one call (a teacher-forced pass, or a prefill that spans its change) returns
+the per-row form of `HiddenSpec`; one-row decode calls get the plain form. Both are tested against each other
+(a teacher-forced pass equals decoding under the same policy).
 """
 from __future__ import annotations
 
@@ -78,6 +95,30 @@ def multi_head_softmax(q: Tensor, k: Tensor, scale: float) -> Tensor:
     grp = H // kvh
     logits = scale * torch.einsum("gimd,gnd->gimn", q.float().reshape(kvh, grp, m, d), k.float())
     return torch.softmax(logits.reshape(H, m, n), dim=-1)
+
+
+RESELECT = ("per_set", "joint")           # how DSTP scores the visual tokens when its trigger fires
+
+
+def reselect_scores(q: Tensor, k: Tensor, keep: Tensor, scale: float, reselect: str = "per_set") -> Tensor:
+    """DSTP's importance of every visual token at a triggering step: q [H, d], k [kvh, n_vis, d] (all visual
+    keys, image order), keep bool [n_vis] (the prefill set) → [n_vis], heads averaged after the softmax.
+
+    "per_set"  Eq. 6 of arXiv 2604.12358 v2: a = [a_pruned, a_reserved], both "using Eq. 4" (Algorithm II, lines
+               13 and 17), so the retained and the reserved tokens are each softmaxed over their own keys and put
+               back in image order. The paper's choice; the default.
+    "joint"    One softmax over all visual keys (Eq. 1). What this repo ran before 2026-12-22 (E010, E011, E015);
+               kept to reproduce those runs.
+    """
+    if reselect == "joint":
+        return head_softmax(q, k, scale).mean(0)
+    if reselect != "per_set":
+        raise ValueError(f"reselect must be one of {RESELECT}, got {reselect!r}")
+    out = torch.zeros(keep.numel(), dtype=torch.float32, device=k.device)
+    for part in (keep, ~keep):
+        if bool(part.any()):
+            out[part] = head_softmax(q, k[:, part], scale).mean(0)
+    return out
 
 
 def _scale(module, query: Tensor) -> float:
@@ -181,12 +222,17 @@ class DSTP(FastV):
     name = "dstp"
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int, keep_ratio: float, k_layer: int = 2,
-                 tau: float = 0.75, window: int = 20, signal_layer: Optional[int] = None):
+                 tau: float = 0.75, window: int = 20, signal_layer: Optional[int] = None,
+                 reselect: str = "per_set"):
         super().__init__(visual, prompt_len, keep_ratio, k_layer)
         if int(window) < 1:
             raise ValueError("window (L) must be >= 1")
-        self.tau, self.window = float(tau), int(window)
+        if reselect not in RESELECT:
+            raise ValueError(f"reselect must be one of {RESELECT}, got {reselect!r}")
+        self.tau, self.window, self.reselect = float(tau), int(window), reselect
         self.signal_layer = self.k_layer - 1 if signal_layer is None else int(signal_layer)
+        if self.signal_layer >= self.k_layer:
+            raise ValueError("the signal layer must be below K: a masked signal would depend on DSTP's own set")
         self.remain = 0
         self._q_anchor: Optional[Tensor] = None
         self._anchor: Optional[Tensor] = None
@@ -219,7 +265,7 @@ class DSTP(FastV):
             s = float(F.cosine_similarity(a, self._anchor, dim=0))                              # Eq. 5
             self.scores.append((step, s))
             if s < self.tau:
-                full = head_softmax(query[0, :, 0], kv, scale).mean(0)                          # Eq. 1 / 6
+                full = reselect_scores(query[0, :, 0], kv, keep, scale, self.reselect)          # Eq. 6
                 new = torch.zeros_like(keep)
                 new[torch.topk(full, self.keep_n).indices] = True
                 self._set_active(keep | new)                                                    # Eq. 7
@@ -234,7 +280,7 @@ class DSTP(FastV):
     def summary(self):
         out = super().summary()
         ss = [s for _, s in self.scores]
-        out.update(dstp_triggers=len(self.triggers), dstp_trigger_steps=self.triggers[:200],
+        out.update(dstp_reselect=self.reselect, dstp_triggers=len(self.triggers), dstp_trigger_steps=self.triggers[:200],
                    dstp_readmitted_mean=(sum(self.readmitted) / len(self.readmitted)) if self.readmitted else 0.0,
                    dstp_score_min=min(ss) if ss else None, dstp_score_mean=(sum(ss) / len(ss)) if ss else None)
         return out
@@ -359,6 +405,108 @@ class NullMask(MaskPolicy):
                                                                           device=device)), self.vs
 
 
+class FastVCutoff(FastV):
+    """FastV (keep r, ranked at layer K−1, masked from layer K on), then from decode step `cut_step` on the whole
+    image hidden from every query in every layer (E022). Before the cut it is FastV exactly."""
+    name = "fastv_cutoff"
+
+    def __init__(self, visual: Tuple[int, int], prompt_len: int, keep_ratio: float, cut_step: int, k_layer: int = 2):
+        super().__init__(visual, prompt_len, keep_ratio, k_layer)
+        if int(cut_step) < 0:
+            raise ValueError("cut_step must be >= 0")
+        self.cut_step = int(cut_step)
+        self.row_cut = self.P - 1 + self.cut_step
+
+    def hidden(self, layer, pos0, n, L, device):
+        last = pos0 + n - 1
+        if last < self.row_cut:                                   # every row of this call comes before the cut
+            return super().hidden(layer, pos0, n, L, device)
+        every = torch.ones(self.n_vis, dtype=torch.bool, device=device)
+        if layer < self.k_layer or pos0 >= self.row_cut:          # FastV hides nothing here, or all rows are past it
+            return self.row_cut, self._hidden_vector(L, device, every), self.vs
+        # a call that spans the cut in a pruned layer (a prefill when the cut is step 0, a forced close's prefill, a
+        # teacher-forced pass): FastV's set for the rows before the cut, the whole image from the cut on
+        act = self.active().to(device)
+        hid = (~act)[None, :].repeat(last - self.row_from + 1, 1)
+        hid[self.row_cut - self.row_from:] = True
+        return self.row_from, hid, self.vs
+
+    def visible_fraction(self, step: int) -> float:
+        return 0.0 if step >= self.cut_step else super().visible_fraction(step)
+
+    def summary(self):
+        return {**super().summary(), "cut_step": self.cut_step}
+
+
+class RegionWindow(RegionMask):
+    """RegionMask for decode steps [from_step, to_step) only: the rows from `to_step` on see the region again
+    (E015 Amendment 2). In every layer, or only in `layers`."""
+    name = "region_window"
+
+    def __init__(self, visual: Tuple[int, int], prompt_len: int, positions: Iterable[int], from_step: int,
+                 to_step: int, layers: Optional[Iterable[int]] = None):
+        super().__init__(visual, prompt_len, positions, from_step, layers)
+        if int(to_step) <= int(from_step):
+            raise ValueError("to_step must be after from_step")
+        self.to_step = int(to_step)
+        self.row_to = self.P - 1 + self.to_step
+
+    def hidden(self, layer, pos0, n, L, device):
+        if pos0 >= self.row_to:                                   # every row of this call is past the window
+            return None
+        spec = super().hidden(layer, pos0, n, L, device)
+        last = pos0 + n - 1
+        if spec is None or last < self.row_to:
+            return spec
+        row_from, _, first = spec                                 # the call spans the window's end: per row
+        hid = self._vis_hidden[None, :].repeat(last - row_from + 1, 1)
+        hid[self.row_to - row_from:] = False
+        return row_from, hid, first
+
+    def visible_fraction(self, step: int) -> float:
+        return 1.0 if step >= self.to_step else super().visible_fraction(step)
+
+
+class QuestionBlock(MaskPolicy):
+    """The prompt's text rows after the image, [image end, P − 1), cannot see the image in any layer, so the
+    question and the chat template cannot carry what they read into the trace. Decode steps see the image, unless
+    `from_step` is set: then it is hidden from that decode step on, as `RegionMask` hides it (E015 Amendment 2)."""
+    name = "question_block"
+
+    def __init__(self, visual: Tuple[int, int], prompt_len: int, from_step: Optional[int] = None):
+        super().__init__(visual, prompt_len)
+        if self.ve >= self.P - 1:
+            raise ValueError("QuestionBlock needs prompt text between the image and the last prompt row")
+        if from_step is not None and int(from_step) < 0:
+            raise ValueError("from_step must be >= 0")
+        self.from_step = None if from_step is None else int(from_step)
+        self.row_cut = None if from_step is None else self.P - 1 + int(from_step)
+
+    def hidden(self, layer, pos0, n, L, device):
+        last = pos0 + n - 1
+        start = max(pos0, self.ve)
+        if last < start:
+            return None
+        r = torch.arange(start, last + 1, device=device)
+        rows = r < self.P - 1                                     # the prompt text after the image
+        if self.row_cut is not None:
+            rows |= r >= self.row_cut
+        idx = torch.nonzero(rows)
+        if idx.numel() == 0:
+            return None
+        k = int(idx[0])
+        if bool(rows[k:].all()):                                  # hidden from row start + k to the end of the call
+            return start + k, self._hidden_vector(L, device, torch.ones(self.n_vis, dtype=torch.bool,
+                                                                         device=device)), self.vs
+        return start + k, rows[k:, None].expand(-1, self.n_vis).clone(), self.vs
+
+    def visible_fraction(self, step: int) -> float:
+        return 0.0 if self.from_step is not None and step >= self.from_step else 1.0
+
+    def summary(self):
+        return {**super().summary(), "question_block": True, "from_step": self.from_step}
+
+
 def random_windows(n_windows: int, n_steps: int, window: int, gen: torch.Generator, first: int = 1) -> List[int]:
     """`n_windows` window starts in [first, n_steps), uniformly at random among placements whose starts are at
     least window + 1 apart, as DSTP's own triggers are (detection resumes window + 1 steps after a trigger).
@@ -388,8 +536,11 @@ class TeacherForcedDSTP(FastV):
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int, keep_ratio: float, k_layer: int = 2,
                  tau: float = 0.75, window: int = 20, signal_layer: Optional[int] = None, windows: str = "all",
-                 split: Optional[int] = None, seed: int = 0, chunk: int = 512):
+                 split: Optional[int] = None, seed: int = 0, chunk: int = 512, reselect: str = "per_set"):
         super().__init__(visual, prompt_len, keep_ratio, k_layer)
+        if reselect not in RESELECT:
+            raise ValueError(f"reselect must be one of {RESELECT}, got {reselect!r}")
+        self.reselect = reselect
         if windows not in ("all", "early", "late", "random"):
             raise ValueError(f"windows must be all, early, late or random, got {windows!r}")
         if windows in ("early", "late") and split is None:
@@ -444,7 +595,7 @@ class TeacherForcedDSTP(FastV):
             starts = random_windows(len(self.dstp_triggers), T, self.window, gen)
         active = keep[None, :].repeat(n, 1)                          # rows before step 0: the prefill set
         for s in starts:                                             # Eq. 1/6/7 at each window start
-            full = head_softmax(query[0, :, self.P - 1 + s], kv, scale).mean(0)
+            full = reselect_scores(query[0, :, self.P - 1 + s], kv, keep, scale, self.reselect)   # Eq. 6
             new = torch.zeros_like(keep)
             new[torch.topk(full, self.keep_n).indices] = True
             r0 = self.P - 1 + s
@@ -473,7 +624,8 @@ class TeacherForcedDSTP(FastV):
 
     def summary(self):
         out = super().summary()
-        out.update(dstp_triggers=len(self.dstp_triggers), windows=self.windows, windows_applied=len(self.triggers),
+        out.update(dstp_reselect=self.reselect, dstp_triggers=len(self.dstp_triggers), windows=self.windows,
+                   windows_applied=len(self.triggers),
                    window_starts=self.triggers[:200],
                    dstp_readmitted_mean=(sum(self.readmitted) / len(self.readmitted)) if self.readmitted else 0.0)
         return out

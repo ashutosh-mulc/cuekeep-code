@@ -9,6 +9,12 @@ Every comparison is paired by item: the difference of mean scores in points (100
 bootstrap 95 % CI over items, and an exact two-sided sign test on the items whose scores differ (the exact
 McNemar test when the scores are 0/1). p-values are Holm-adjusted within each gate. The decision rules use the
 point estimates, as pre-registered; the CIs and adjusted p-values are reported beside them.
+
+Item-level filter (added 2026-12-22 at the human's request; a reported readout, never the gate's decision): every
+gate's analysis is repeated on the items where the image changes the answer, i.e. right with the full image and
+wrong with the gray one in E016's runs of the same model and dataset (`filtered/*` keys, and a section at the end
+of analysis.md). The runs are not filtered, only the reporting, so the rule can change without a rerun
+(`gate.item_filter`; see `ITEM_FILTER_DEFAULTS`).
 """
 from __future__ import annotations
 
@@ -33,7 +39,6 @@ def run_finished(d: Path) -> bool:
 def with_baselines(runs: Dict[str, Rows], g: Dict[str, Any], needed: Sequence[str]) -> Tuple[Dict[str, Rows], List[str]]:
     """This experiment's runs plus the needed conditions found finished in `g['baseline_runs']` folders."""
     from ..tracking import resolve_path
-    from .gate_analysis import load_rows
     out = dict(runs)
     for c in needed:
         if c in out:
@@ -41,7 +46,7 @@ def with_baselines(runs: Dict[str, Rows], g: Dict[str, Any], needed: Sequence[st
         for base in g.get("baseline_runs") or []:
             d = resolve_path(base) / c
             if (d / "results.jsonl").exists() and run_finished(d):
-                out[c] = load_rows(d)
+                out[c] = current_rows(d)
                 break
     return out, [c for c in needed if c not in out]
 
@@ -99,13 +104,19 @@ def item_contrast(runs: Dict[str, Rows], a1: str, b1: str, a2: str, b2: str, n_b
     return {"n": len(ids), "value": 100 * pd["diff"], "lo": 100 * pd["lo"], "hi": 100 * pd["hi"]}
 
 
+def _share(values: Sequence[Any]) -> Optional[float]:
+    """The share of True among the values that are not None (None: a model without a thinking phase)."""
+    v = [bool(x) for x in values if x is not None]
+    return mean(v) if v else None
+
+
 def trace_stats(rows: Rows) -> Dict[str, Any]:
     n = len(rows)
     toks = [r["output_tokens"] for r in rows]
     return {"n": n, "score": 100 * mean(score(r) for r in rows) if n else float("nan"),
             "tokens_mean": mean(toks) if n else float("nan"), "tokens_median": median(toks) if n else float("nan"),
             "hit_cap": mean(bool(r["hit_cap"]) for r in rows) if n else float("nan"),
-            "think_closed": mean(bool(r["think_closed"]) for r in rows) if n else float("nan"),
+            "think_closed": _share([None if r.get("model_key") == "instruct" else r.get("think_closed") for r in rows]),
             "parsed": mean(bool(r.get("parsed")) for r in rows) if n else float("nan"),
             "visible": mean(float(r["visible_visual_frac"]) for r in rows) if n else float("nan"),
             "s_per_item": mean(float(r["wall_clock_s"]) for r in rows) if n else float("nan")}
@@ -175,7 +186,7 @@ def _stats_table(runs: Dict[str, Rows], conds: Sequence[str]) -> List[str]:
             continue
         s = trace_stats(runs[c])
         out.append(f"| {c} | {s['n']} | {_f(s['score'])} | {_f(s['tokens_mean'], 0)} / {_f(s['tokens_median'], 0)} | "
-                   f"{_f(100 * s['hit_cap'])} % | {_f(100 * s['think_closed'])} % | {_f(100 * s['parsed'])} % | "
+                   f"{_f(100 * s['hit_cap'])} % | {'n/a' if s['think_closed'] is None else _f(100 * s['think_closed']) + ' %'} | {_f(100 * s['parsed'])} % | "
                    f"{_f(s['visible'], 3)} | {_f(s['s_per_item'], 0)} |")
     return out
 
@@ -277,7 +288,8 @@ def analyze_g17(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, **_: Any) -
 
 # ----------------------------------------------------------------------------- G18 (E017): H1
 
-def analyze_g18(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, **_: Any) -> Tuple[str, Dict[str, Any]]:
+def analyze_g18(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, brief: bool = False,
+                **_: Any) -> Tuple[str, Dict[str, Any]]:
     title = "G18 (H1): does FastV keep *what* but lose *where* in the thinking model? (W1 RefCOCO, R1 TextVQA)"
     needed = ["t-refcoco-full", "t-textvqa-full", "t-refcoco-fastv", "t-textvqa-fastv", "t-refcoco-random",
               "t-textvqa-random"]
@@ -309,18 +321,22 @@ def analyze_g18(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, **_: Any) -
                "negative": f"W1 loss below {neg_below:g} points: the split does not carry over to Qwen3-VL-Thinking. "
                            "Stop and write it up as a negative result (human).",
                "borderline": "Between the rules: the plan allows a 50 % budget run only for a borderline result (human)."}
+    if verdict == "borderline" and dW <= -w_loss_min and dR < -r_loss_max:
+        reading["borderline"] = ("FastV loses both where and what, so the split does not hold; by the pre-registration "
+                                 "this is 'otherwise', labelled borderline (human).")
     md = [f"## {title}", "",
           f"Rule: H1 holds if FastV − Full ≤ −{w_loss_min:g} points on W1 and ≥ −{r_loss_max:g} on R1; if the W1 "
           f"loss is below {neg_below:g} points, stop (negative result); otherwise borderline.", "", *CMP_HEAD]
     md += [_cmp_row(k, c, padj[k]) for k, c in cmps.items()]
-    md += ["", *_stats_table(runs, needed), *box_md, *cov_md, "",
+    md += ["", *([] if brief else [*_stats_table(runs, needed), *box_md, *cov_md, ""]),
            f"**G18 verdict: {verdict}** ({'passes' if out['gate/pass'] else 'does not pass'}). {reading[verdict]}"]
     return "\n".join(md), out
 
 
 # ----------------------------------------------------------------------------- G19 (E018): H2
 
-def analyze_g19(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, **_: Any) -> Tuple[str, Dict[str, Any]]:
+def analyze_g19(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, brief: bool = False,
+                **_: Any) -> Tuple[str, Dict[str, Any]]:
     title = "G19 (H2): does the split survive reasoning, and does thinking rescue it? (W2 CountBench, R2 ChartQA)"
     floor, split_m, rescue_m = float(g["floor_min_pts"]), float(g["split_max_pts"]), float(g["rescue_min_pts"])
     t_needed = [f"t-{ds}-{c}" for ds in ("countbench", "chartqa") for c in ("full", "blank", "fastv", "random")]
@@ -368,14 +384,15 @@ def analyze_g19(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, **_: Any) -
            f"ΔW2 − ΔR2 (Thinking): {_f(split['value'])} [{_f(split['lo'])}, {_f(split['hi'])}] points.",
            f"Instruct's W2 loss − Thinking's W2 loss (same items, n = {rescue['n']}): {_f(rescue['value'])} "
            f"[{_f(rescue['lo'])}, {_f(rescue['hi'])}] points.", "",
-           *_stats_table(runs, t_needed + i_needed), "",
+           *([] if brief else [*_stats_table(runs, t_needed + i_needed), ""]),
            f"**G19 verdict: {out['gate/verdict']}** ({'passes' if out['gate/pass'] else 'does not pass'}). {note}"]
     return "\n".join(md), out
 
 
 # ----------------------------------------------------------------------------- G20 (E019): H3
 
-def analyze_g20(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, **_: Any) -> Tuple[str, Dict[str, Any]]:
+def analyze_g20(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, brief: bool = False,
+                **_: Any) -> Tuple[str, Dict[str, Any]]:
     title = "G20 (H3): is the *where* loss a selection problem or a budget problem?"
     rec_min, r_tol = float(g["recover_min"]), float(g["r_tolerance_pts"])
     methods = g.get("methods", ["divprune", "downsample"])
@@ -418,8 +435,8 @@ def analyze_g20(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, **_: Any) -
           f"Rule: a selection problem if one method recovers ≥ {rec_min:g} of FastV's loss on both W cells "
           f"(recovery = (method − FastV) / (Full − FastV)) while staying within {r_tol:g} points of FastV on both R "
           "cells (method ≥ FastV − tolerance). A W cell where FastV lost nothing gives no recovery.", "", *lines, "",
-          *CMP_HEAD, *[_cmp_row(k, c, padj[k]) for k, c in cmps.items()], "", *_stats_table(runs, needed),
-          *box_md, *cov_md, "",
+          *CMP_HEAD, *[_cmp_row(k, c, padj[k]) for k, c in cmps.items()], "",
+          *([] if brief else [*_stats_table(runs, needed), *box_md, *cov_md, ""]),
           f"**G20 verdict: {verdict}**"
           + (f" (FastV lost nothing on {', '.join(no_loss)})" if no_loss else "") + ". "
           + ("H3 holds: spreading the same budget recovers *where*." if verdict == "selection" else
@@ -429,7 +446,8 @@ def analyze_g20(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, **_: Any) -
 
 # ----------------------------------------------------------------------------- G21 (E020): H4
 
-def analyze_g21(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, **_: Any) -> Tuple[str, Dict[str, Any]]:
+def analyze_g21(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, brief: bool = False,
+                **_: Any) -> Tuple[str, Dict[str, Any]]:
     title = "G21 (H4): does DSTP's decode-time restoration fix *where*? (DSTP vs FastV at DSTP's measured budget)"
     gain_min = float(g["gain_min_pts"])
     needed = [f"t-{ds}-{c}" for ds in ("countbench", "chartqa") for c in ("dstp", "fastv-matched")]
@@ -452,7 +470,7 @@ def analyze_g21(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, **_: Any) -
           f"Rule: restoration does not fix *where* if DSTP's gain over FastV at DSTP's measured budget on W2 is below "
           f"{gain_min:g} points.", "", *CMP_HEAD, *[_cmp_row(k, c, padj[k]) for k, c in cmps.items()], "",
           "Mean DSTP triggers per trace: " + ", ".join(f"{CELL[k]} {_f(v, 2)}" for k, v in trig.items()) + ".", "",
-          *_stats_table(runs, needed), "",
+          *([] if brief else [*_stats_table(runs, needed), ""]),
           f"**G21 verdict: {out['gate/verdict']}**. "
           + ("H4: DSTP recovers location when the budget matches; next, when it fires on W2 traces." if fixes else
              "H4: DSTP does not fix *where* (consistent with the blind-trigger finding); trigger design becomes part "
@@ -460,4 +478,366 @@ def analyze_g21(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, **_: Any) -
     return "\n".join(md), out
 
 
-ANALYZERS = {"G17": analyze_g17, "G18": analyze_g18, "G19": analyze_g19, "G20": analyze_g20, "G21": analyze_g21}
+# ----------------------------------------------------------------------------- item-level filter (2026-12-22)
+
+ITEM_FILTER_DEFAULTS: Dict[str, Any] = {
+    "source": "runs/E016-where-what-floor",   # E016 ran Full and No image for both models on all four datasets
+    "rerun_source": "runs/E023-where-what-noise-floor",   # E023 runs Full again (`<model>-<dataset>-full-rerun`)
+    "rule": "image_needed",                   # see FILTER_RULES
+    "right_min": 0.5,                         # "right" = score >= 0.5: correct on 0/1 metrics; on TextVQA, >= 2 annotators
+}
+FILTER_RULES = {"image_needed": "right with the full image and wrong with the gray one",
+                "blank_wrong": "wrong with the gray one"}
+FULL_RELATIVE = {"G18", "G19", "G20"}          # gates whose quantities are differences from Full
+FILTER_NOTE = ("No threshold is applied here (F7, review of 2026-12-22): the gate's rules were set for all items, and "
+               "a filtered population has other base rates. `image_needed` keeps only items Full got right, so a "
+               "difference from Full read on that same run is biased toward a loss: a rerun of Full would lose some "
+               "of them by chance alone. Where E023's rerun of Full exists, Full is read from the rerun (the items "
+               "are chosen on one run and measured on another), which removes that bias. Differences between two "
+               "pruned conditions (FastV − Random, a method − FastV) carry no such bias either way.")
+
+
+def parse_condition(name: str) -> Optional[Tuple[str, str, str]]:
+    """`<model>-<dataset>-<method>` → (model, dataset, method); None for any other folder name."""
+    parts = name.split("-", 2)
+    if len(parts) == 3 and parts[0] in ("t", "i") and parts[1] in DATASETS and parts[2]:
+        return parts[0], parts[1], parts[2]
+    return None
+
+
+def item_filter_settings(g: Dict[str, Any]) -> Dict[str, Any]:
+    s = {**ITEM_FILTER_DEFAULTS, **(g.get("item_filter") or {})}
+    if s["rule"] not in FILTER_RULES:
+        raise ValueError(f"gate.item_filter.rule must be one of {sorted(FILTER_RULES)}, got {s['rule']!r}")
+    s["right_min"] = float(s["right_min"])
+    return s
+
+
+def with_all_baselines(runs: Dict[str, Rows], folders: Sequence[str]) -> Dict[str, Rows]:
+    """`runs` plus every finished `<model>-<dataset>-<method>` condition found in `folders`. A condition already in
+    `runs`, or in an earlier folder, wins: the precedence of `with_baselines`."""
+    from ..tracking import resolve_path
+    out = dict(runs)
+    for base in folders:
+        root = resolve_path(base)
+        if not root.is_dir():
+            continue
+        for d in sorted(root.iterdir()):
+            if d.name in out or parse_condition(d.name) is None:
+                continue
+            if (d / "results.jsonl").exists() and run_finished(d):
+                out[d.name] = current_rows(d)
+    return out
+
+
+def filter_ids(runs: Dict[str, Rows], model: str, ds: str, rule: str, right_min: float) -> Optional[set]:
+    """The items of (model, dataset) that pass `rule`, from that model's Full and No-image runs (None if either is
+    missing). Only items both runs scored are considered."""
+    full, blank = runs.get(f"{model}-{ds}-full"), runs.get(f"{model}-{ds}-blank")
+    if full is None or blank is None:
+        return None
+    F = {r["id"]: score(r) for r in full}
+    B = {r["id"]: score(r) for r in blank}
+    both = set(F) & set(B)
+    if rule == "image_needed":
+        return {i for i in both if F[i] >= right_min and B[i] < right_min}
+    return {i for i in both if B[i] < right_min}
+
+
+def filter_runs(runs: Dict[str, Rows], rule: str, right_min: float
+                ) -> Tuple[Dict[str, Rows], Dict[Tuple[str, str], Optional[set]], Dict[Tuple[str, str], str]]:
+    """Every condition restricted to its own model's and dataset's kept items. A condition whose (model, dataset)
+    has no Full or No-image run is left out, so an analysis that needs it reports itself incomplete. When the rule
+    reads Full's run (`image_needed`) and `<model>-<dataset>-full-rerun` exists, Full is read from the rerun.
+    Returns the filtered runs, the kept ids per cell, and where each cell's Full was read."""
+    keep: Dict[Tuple[str, str], Optional[set]] = {}
+    full_from: Dict[Tuple[str, str], str] = {}
+    out: Dict[str, Rows] = {}
+    for c, rows in runs.items():
+        p = parse_condition(c)
+        if p is None or p[2].endswith("-rerun"):
+            continue
+        cell = (p[0], p[1])
+        if cell not in keep:
+            keep[cell] = filter_ids(runs, p[0], p[1], rule, right_min)
+            rerun = runs.get(f"{p[0]}-{p[1]}-full-rerun")
+            full_from[cell] = ("its own run (the rule does not read Full)" if rule != "image_needed" else
+                               "E023's rerun (unbiased)" if rerun is not None else
+                               "the run the items were chosen on (biased toward a loss)")
+        if not keep[cell]:          # no Full or No-image run, or no item passes the rule
+            continue
+        if p[2] == "full" and rule == "image_needed" and f"{p[0]}-{p[1]}-full-rerun" in runs:
+            rows = runs[f"{p[0]}-{p[1]}-full-rerun"]
+        out[c] = [r for r in rows if r["id"] in keep[cell]]
+    return out, keep, full_from
+
+
+def _filter_table(runs: Dict[str, Rows], keep: Dict[Tuple[str, str], Optional[set]], right_min: float,
+                  full_from: Dict[Tuple[str, str], str]) -> List[str]:
+    out = ["| model | cell | dataset | items | right with Full | right with No image | kept | Full read from |",
+           "|---|---|---|---|---|---|---|---|"]
+    for (m, ds) in sorted(keep, key=lambda c: ("ti".index(c[0]), DATASETS.index(c[1]))):
+        ids = keep[(m, ds)]
+        if ids is None:
+            out.append(f"| {m} | {CELL[ds]} | {ds} | n/a | n/a | n/a | no Full or No-image run | |")
+            continue
+        F = {r["id"]: score(r) for r in runs[f"{m}-{ds}-full"]}
+        B = {r["id"]: score(r) for r in runs[f"{m}-{ds}-blank"]}
+        both = set(F) & set(B)
+        out.append(f"| {m} | {CELL[ds]} | {ds} | {len(both)} | {sum(F[i] >= right_min for i in both)} | "
+                   f"{sum(B[i] >= right_min for i in both)} | {len(ids)} | {full_from.get((m, ds), '')} |")
+    shared = [f"{ds} {len(keep[('t', ds)] & keep[('i', ds)])}" for ds in DATASETS
+              if keep.get(("t", ds)) is not None and keep.get(("i", ds)) is not None]
+    if shared:
+        out += ["", "Kept for both models (the items a Thinking − Instruct comparison uses): " + ", ".join(shared) + "."]
+    return out
+
+
+def _unthresholded(gid: str, fmd: str, label: str) -> List[str]:
+    """A gate's brief analysis without its rule and verdict lines: the quantities, not a decision."""
+    lines = [ln for ln in fmd.split("\n") if not (ln.startswith("Rule:") or ln.startswith(f"**{gid} verdict"))]
+    if lines and lines[0].startswith("## "):
+        lines[0] = "### " + lines[0][3:] + f", {label}"
+    return lines
+
+
+def _readout(gid: str, fn, runs_all: Dict[str, Rows], g: Dict[str, Any], rule: str, right_min: float, prefix: str,
+             label: str, **kw: Any) -> Tuple[List[str], Dict[str, Any], Dict[Tuple[str, str], str]]:
+    runs_f, keep, full_from = filter_runs(runs_all, rule, right_min)
+    out: Dict[str, Any] = {f"{prefix}/n_items": {f"{m}-{ds}": (None if v is None else len(v)) for (m, ds), v in keep.items()}}
+    fmd, fout = fn(runs_f, g, brief=True, **kw)
+    if fout.get("gate/verdict") == "incomplete":
+        out[f"{prefix}/status"] = "incomplete"
+        return (["", f"Not computed on the kept items ({label}): no Full or No-image run, or no kept item, for "
+                 + ", ".join(fout.get("gate/missing") or []) + "."], out, full_from)
+    out[f"{prefix}/status"] = "reported"
+    out.update({f"{prefix}/" + k[len("gate/"):]: v for k, v in fout.items()
+                if k.startswith("gate/") and k not in ("gate/verdict", "gate/pass")})
+    return ["", *_unthresholded(gid, fmd, label)], out, full_from
+
+
+def filtered_readout(gid: str, fn, runs: Dict[str, Rows], g: Dict[str, Any], **kw: Any) -> Tuple[str, Dict[str, Any]]:
+    """The gate's quantities on the kept items (`filtered/*`; never `gate/*`), with no threshold applied. For a
+    gate whose quantities are differences from Full, under `image_needed`, and with any Full not read from a rerun,
+    the same quantities on the `blank_wrong` items follow (`filtered_blank_wrong/*`), as the unbiased reference."""
+    s = item_filter_settings(g)
+    runs_all = with_all_baselines(runs, [*(g.get("baseline_runs") or []), s["source"], s["rerun_source"]])
+    _, keep, full_from = filter_runs(runs_all, s["rule"], s["right_min"])
+    out: Dict[str, Any] = {"filtered/rule": s["rule"], "filtered/right_min": s["right_min"],
+                           "filtered/source": s["source"],
+                           "filtered/n_items": {f"{m}-{ds}": (None if v is None else len(v)) for (m, ds), v in keep.items()},
+                           "filtered/full_read_from": {f"{m}-{ds}": v for (m, ds), v in full_from.items()}}
+    md = ["## Filtered readout: the items where the image changes the answer", "",
+          f"Added 2026-12-22 at the human's request; reported, not the gate's decision. An item is kept for a model "
+          f"and dataset when it is {FILTER_RULES[s['rule']]} in that model's Full and No-image runs "
+          f"(`{s['source']}`), where right means a score ≥ {s['right_min']:g}. The runs cover every item, so the rule "
+          f"can change without a rerun.", "", *_filter_table(runs_all, keep, s["right_min"], full_from)]
+    if gid == "G17":
+        return "\n".join(md), out
+    lines, fout, _ = _readout(gid, fn, runs_all, g, s["rule"], s["right_min"], "filtered", "on the kept items", **kw)
+    md += ["", FILTER_NOTE, *lines]
+    out.update(fout)
+    biased = s["rule"] == "image_needed" and any(v.startswith("the run the items") for v in full_from.values())
+    if gid in FULL_RELATIVE and biased:
+        lines_b, fout_b, _ = _readout(gid, fn, runs_all, g, "blank_wrong", s["right_min"], "filtered_blank_wrong",
+                                      "on the items the gray image gets wrong (Full not read by the rule)", **kw)
+        md += ["", "Some Full runs above are the runs the items were chosen on, so the differences from Full above lean "
+                   "toward a loss. The same quantities on the items the gray image gets wrong, a rule that does not "
+                   "read Full:", *lines_b]
+        out.update(fout_b)
+    return "\n".join(md), out
+
+
+# ----------------------------------------------------------------------------- scoring every run alike (F1)
+
+_RESCORED: Dict[str, Dict[str, int]] = {}      # run folder → counts, filled by current_rows during one analysis
+
+
+def current_rows(d: Path, rows: Optional[Rows] = None) -> Rows:
+    """A condition's rows read with the current scorer: rows scored by an older version (wherewhat_scoring's
+    LAST_CHANGE) are scored again from outputs.jsonl.gz, so every condition of a gate is read alike whatever code
+    scored it on the server. Without outputs.jsonl.gz the rows stay as stored, and the count says so."""
+    import gzip
+    import json
+    from .gate_analysis import load_rows
+    from .wherewhat_scoring import needs_rescoring, rescore_row
+    rows = load_rows(d) if rows is None else rows
+    todo = [r for r in rows if needs_rescoring(r)]
+    if not todo:
+        return rows
+    log = _RESCORED.setdefault(str(d), {"rows": len(rows), "rescored": 0, "changed": 0, "no_outputs": 0})
+    out_gz = Path(d) / "outputs.jsonl.gz"
+    if not out_gz.exists():
+        log["no_outputs"] = len(todo)
+        return rows
+    with gzip.open(out_gz, "rt") as f:
+        texts = {o["id"]: o["text"] for o in (json.loads(l) for l in f if l.strip())}
+    new = []
+    for r in rows:
+        if needs_rescoring(r) and r["id"] in texts:
+            r2 = rescore_row(r, texts[r["id"]])
+            log["rescored"] += 1
+            log["changed"] += int(abs(float(r2["score"]) - float(r.get("score") or 0)) > 1e-9)
+            new.append(r2)
+        else:
+            log["no_outputs"] += int(needs_rescoring(r))
+            new.append(r)
+    return new
+
+
+def _rescoring_note() -> Tuple[List[str], Dict[str, Any]]:
+    from .wherewhat_scoring import SCORER_VERSION
+    if not _RESCORED:
+        return [], {}
+    md = ["## Scorer", "",
+          f"Rows scored by an older scorer version were scored again with version {SCORER_VERSION} from their outputs "
+          "(eval/wherewhat_scoring.py, version history), so every condition here is read with one scorer.", "",
+          "| run | rows | scored again | score changed | no outputs (kept as stored) |", "|---|---|---|---|---|"]
+    for d, c in sorted(_RESCORED.items()):
+        md.append(f"| `{Path(d).parent.name}/{Path(d).name}` | {c['rows']} | {c['rescored']} | {c['changed']} | "
+                  f"{c['no_outputs']} |")
+    return md, {"scorer/version": SCORER_VERSION, "scorer/rescored": {Path(d).name: c for d, c in _RESCORED.items()}}
+
+
+def _as_stored(fn, runs: Dict[str, Rows], g: Dict[str, Any], out: Dict[str, Any], dirs=None,
+               **kw: Any) -> Tuple[str, Dict[str, Any]]:
+    """The same gate on the scores as the server stored them (scorer version 1), when version 2 changed any row. A
+    different verdict is flagged: which scorer then decides is the human's call (research/decision_queue.md)."""
+    if not any(c["changed"] for c in _RESCORED.values()) or out.get("gate/verdict") == "incomplete":
+        return "", {}
+    logged = {k: dict(v) for k, v in _RESCORED.items()}
+
+    def stored(rows: Rows) -> Rows:
+        return [{**r, "score": r["stored_score"], "correct": r["stored_correct"]} if "stored_score" in r else r
+                for r in rows]
+
+    needed = dict(runs)
+    for base in g.get("baseline_runs") or []:
+        needed = with_all_baselines(needed, [base])
+    old = fn({k: stored(v) for k, v in needed.items()}, g, dirs=dirs, brief=True, **kw)[1] if fn.__name__ != "analyze_g17" \
+        else fn({k: stored(v) for k, v in needed.items()}, g, dirs=dirs, **kw)[1]
+    _RESCORED.clear()
+    _RESCORED.update(logged)
+    sout = {"scorer_v1/" + k[len("gate/"):]: v for k, v in old.items() if k.startswith("gate/")}
+    same = old.get("gate/verdict") == out.get("gate/verdict")
+    sout["scorer/verdict_depends_on_version"] = not same
+    md = (f"\n\n**Scorer version 1 (as stored): verdict {old.get('gate/verdict')}; version 2: {out.get('gate/verdict')}.** "
+          + ("Same decision either way." if same else
+             "The two disagree: do not record this gate until the human picks the scorer (research/decision_queue.md)."))
+    return md, sout
+
+
+def with_item_filter(gid: Optional[str], fn):
+    """`fn`, a gate analysis, with every run read by the current scorer, followed by its filtered readout (none when
+    `gid` is None). The gate's own `gate/*` values come from `fn` alone, and a failure of the readout is reported in
+    it instead of stopping the gate's analysis."""
+    def wrapped(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, **kw: Any) -> Tuple[str, Dict[str, Any]]:
+        _RESCORED.clear()
+        runs = {k: (current_rows(dirs[k], v) if dirs and k in dirs else v) for k, v in runs.items()}
+        md, out = fn(runs, g, dirs=dirs, **kw)
+        v1md, v1out = _as_stored(fn, runs, g, out, dirs=dirs, **kw)
+        md, out = md + v1md, {**out, **v1out}
+        if gid is not None and out.get("gate/verdict") != "incomplete":
+            try:
+                fmd, fout = filtered_readout(gid, fn, runs, g, dirs=dirs, **kw)
+            except Exception as e:                               # the readout must never block the gate's analysis
+                fmd = f"## Filtered readout\n\nFailed: {type(e).__name__}: {e}. The gate's analysis above is unaffected."
+                fout = {"filtered/error": f"{type(e).__name__}: {e}"}
+            md, out = md + "\n\n" + fmd, {**out, **fout}
+        smd, sout = _rescoring_note()
+        _RESCORED.clear()
+        return (md + "\n\n" + "\n".join(smd) if smd else md), {**out, **sout}
+
+    wrapped.__name__, wrapped.__doc__ = fn.__name__, fn.__doc__
+    return wrapped
+
+
+# ----------------------------------------------------------------------------- G24 (E023): the noise floor (F3)
+
+def rerun_noise(runs: Dict[str, Rows], cond: str) -> Optional[Dict[str, Any]]:
+    """Run-to-run noise of `cond`: `<cond>-rerun` against `cond`, on their shared items. `sd_pts` is the standard
+    deviation, in points, of a paired difference of means between two runs that differ only by being run again
+    (the items fixed); `band95_pts` = 1.96 × sd_pts."""
+    a, b = runs.get(f"{cond}-rerun"), runs.get(cond)
+    if a is None or b is None:
+        return None
+    A, B = {r["id"]: r for r in a}, {r["id"]: r for r in b}
+    ids = sorted(set(A) & set(B))
+    n = len(ids)
+    if n < 2:
+        return None
+    d = [score(A[i]) - score(B[i]) for i in ids]
+    m = mean(d)
+    var = sum((x - m) ** 2 for x in d) / (n - 1)
+    sd_pts = 100 * (var / n) ** 0.5
+    return {"n": n, "diff_pts": 100 * m, "sd_pts": sd_pts, "band95_pts": 1.96 * sd_pts,
+            "score_changed": mean(x != 0 for x in d),
+            "answer_changed": mean(str(A[i].get("extracted_answer")) != str(B[i].get("extracted_answer")) for i in ids)}
+
+
+def analyze_g24(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, brief: bool = False,
+                **_: Any) -> Tuple[str, Dict[str, Any]]:
+    title = "G24: is each where-vs-what threshold above the run-to-run noise?"
+    reruns = sorted(c[:-len("-rerun")] for c in runs if c.endswith("-rerun") and parse_condition(c))
+    needed = [*reruns, *(f"{c}-rerun" for c in reruns)]
+    runs, missing = with_baselines(runs, g, needed)
+    if missing or not reruns:
+        return _missing(title, missing or ["any <model>-<dataset>-<method>-rerun condition"])
+    noise = {c: rerun_noise(runs, c) for c in reruns}
+    z = float(g.get("band_z", 1.96))
+
+    def var_of(cond: str) -> Tuple[Optional[float], str]:
+        """The noise variance (points²) a run of `cond` adds to a paired difference: half the rerun pair's."""
+        if noise.get(cond):
+            return noise[cond]["sd_pts"] ** 2 / 2, cond
+        p = parse_condition(cond)
+        full = f"{p[0]}-{p[1]}-full" if p else None
+        if full and noise.get(full):
+            return noise[full]["sd_pts"] ** 2 / 2, f"{full} (Full's noise stands in)"
+        return None, "no rerun"
+
+    rows, out_checks, inside = [], {}, []
+    for ch in g.get("checks") or []:
+        parts, used, total = [], [], 0.0
+        for a, b in ch["deltas"]:
+            for c in (a, b):
+                v, src = var_of(c)
+                used.append(src)
+                if v is None:
+                    total = float("nan")
+                else:
+                    total += v
+        band = z * total ** 0.5 if total == total else float("nan")
+        ok = band == band and float(ch["pts"]) > band
+        if not ok:
+            inside.append(ch["name"])
+        out_checks[ch["name"]] = {"pts": float(ch["pts"]), "band_pts": None if band != band else round(band, 1),
+                                  "above_noise": ok, "noise_from": used}
+        rows.append(f"| {ch['name']} | {float(ch['pts']):g} | {_f(band)} | {'yes' if ok else 'no'} | "
+                    f"{', '.join(sorted(set(used)))} |")
+    verdict = "above_noise" if not inside else "inside_noise"
+    out: Dict[str, Any] = {"gate/noise": {c: ({k: round(v, 3) for k, v in n.items()} if n else None) for c, n in noise.items()},
+                           "gate/checks": out_checks, "gate/inside_noise": inside,
+                           "gate/verdict": verdict, "gate/pass": verdict == "above_noise"}
+    md = [f"## {title}", "",
+          f"Rule: each threshold (points) must exceed the noise band of the statistic it reads, {z:g} × the standard "
+          "deviation that run-to-run noise alone gives that statistic on these items. A run of a condition adds half "
+          "of its rerun pair's variance to a paired difference; a condition without a rerun borrows its cell's Full. "
+          "Thresholds inside the band go to the human before their gate is decided.", "",
+          "| run | n | rerun − run (pts) | sd of a paired difference (pts) | 95 % band (pts) | score changed | answer changed |",
+          "|---|---|---|---|---|---|---|"]
+    for c, n in noise.items():
+        md.append(f"| {c} | {n['n']} | {_f(n['diff_pts'])} | {_f(n['sd_pts'])} | ±{_f(n['band95_pts'])} | "
+                  f"{_f(100 * n['score_changed'])} % | {_f(100 * n['answer_changed'])} % |" if n else f"| {c} | 0 | | | | | |")
+    md += ["", "| threshold | points | noise band (pts) | above the noise | noise from |", "|---|---|---|---|---|", *rows, "",
+           f"**G24 verdict: {verdict}** ({'passes' if out['gate/pass'] else 'does not pass'}). "
+           + ("Every threshold sits above the noise." if not inside else
+              "Inside the noise: " + "; ".join(inside) + ". These go to the human before their gates are decided.")]
+    if not brief:
+        md += ["", *_stats_table(runs, needed)]
+    return "\n".join(md), out
+
+
+ANALYZERS = {gid: with_item_filter(gid, fn) for gid, fn in
+             {"G17": analyze_g17, "G18": analyze_g18, "G19": analyze_g19, "G20": analyze_g20, "G21": analyze_g21}.items()}
+ANALYZERS["G24"] = with_item_filter(None, analyze_g24)      # the current scorer, no filtered readout

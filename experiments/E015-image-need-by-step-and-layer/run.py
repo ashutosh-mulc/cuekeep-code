@@ -142,7 +142,8 @@ def policy_for(p: Dict[str, Any], cfg: dict, span, P: int, seed_base: int, vis_d
         return FastV(vis, P, d["keep_ratio"], d["k_layer"], from_step=p["from_step"])
     if p["kind"] == "dstp":
         return TeacherForcedDSTP(vis, P, d["keep_ratio"], d["k_layer"], d["tau"], d["window"],
-                                 windows=p["windows"], split=int(d["split"]), seed=seed_base * 1000 + p.get("seed", 0))
+                                 windows=p["windows"], split=int(d["split"]), seed=seed_base * 1000 + p.get("seed", 0),
+                                 reselect=d.get("reselect", "per_set"))
     raise ValueError(f"unknown pass kind {p['kind']!r}")
 
 
@@ -206,7 +207,7 @@ def settings_of(cfg: dict, kind: str) -> Dict[str, Any]:
                 "local_window": int(cfg["local_window"])}
     d = cfg["dstp"]
     return {"keep_ratio": d["keep_ratio"], "k_layer": d["k_layer"], "tau": d["tau"], "window": d["window"],
-            "split": int(d["split"]), "random_seeds": int(d["random_seeds"]),
+            "split": int(d["split"]), "random_seeds": int(d["random_seeds"]), "reselect": d.get("reselect", "per_set"),
             "schedule": [int(n) for n in cfg["schedule"]]}
 
 

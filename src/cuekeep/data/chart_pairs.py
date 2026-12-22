@@ -9,7 +9,8 @@ the edited mark in both images). `mark_bbox[role]` is the edited mark (bar + val
 Question kinds (cycled, so they are balanced):
   argmax   "Which <noun> has the highest <measure>?"  edit: raise another bar 20–35 % above the old maximum
   argmin   "Which <noun> has the lowest <measure>?"   edit: lower another bar to 45–65 % of the old minimum
-  compare  "Is the <measure> of A higher than that of B?"  edit: move A to the other side of B (≥ 20 % gap);
+  compare  "Is the <measure> of A higher than that of B?"  edit: move A to the other side of B (gap ≥ 15 % of the
+           maximum before; the new value 25–40 % beyond B);
            half the originals answer Yes and half No
 Margins: the original answer must be clear too (top-1 ≥ 1.12 × top-2 for argmax, and so on). Values are
 rounded to what the value label prints, so the label states the plotted value.

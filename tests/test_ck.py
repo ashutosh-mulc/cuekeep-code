@@ -243,3 +243,32 @@ def test_smoke_problems_where_and_expect():
     none = smoke_problems([ok, {**fv, "forced": False}], exp, ["img-f0", "fastv33"], {"forced": True})
     assert none == ["fastv33: no finished items with forced=True"]
     assert smoke_problems([], {}, ["full"]) == ["full: no finished items"]
+
+
+def test_a_second_scheduler_is_allowed_for_another_prefix_only(exp):
+    """G11's two arms (--prefix vd- / vo-) write different folders, so they may run at the same time."""
+    cfg = yaml.safe_load(exp["cfg"].read_text())
+    hold = exp["tmp"] / "hold"
+    hold.write_text("")
+    cfg["hold_after_first_flag"] = str(hold)
+    exp["cfg"].write_text(yaml.safe_dump(cfg))
+    run = [str(exp["cfg"]), "--only", "a", "--set", "crash_condition=none"]
+    try:
+        ck(exp, "run", *run, "--prefix", "x-", check=0)
+        deadline = time.time() + 60
+        while not (exp["dir"] / "x-a" / "test_hold.ready").exists() and time.time() < deadline:
+            time.sleep(0.2)
+        assert (exp["dir"] / "x-a" / "test_hold.ready").exists()
+        r = ck(exp, "run", *run, "--prefix", "x-", check=2)
+        assert "already being run by ./ck" in r.stderr
+        r = ck(exp, "run", *run, "--prefix", "y-", check=0)
+        assert "started in the background" in r.stdout
+        while not (exp["dir"] / "y-a" / "test_hold.ready").exists() and time.time() < deadline:
+            time.sleep(0.2)
+        assert (exp["dir"] / "y-a" / "test_hold.ready").exists()
+        ck(exp, "stop", str(exp["cfg"]), check=0)                       # stops both
+        st = ck(exp, "status", str(exp["cfg"]), check=0).stdout
+        assert "| x-a | stopped |" in st and "| y-a | stopped |" in st
+    finally:
+        hold.unlink(missing_ok=True)
+        ck(exp, "stop", str(exp["cfg"]), check=0)

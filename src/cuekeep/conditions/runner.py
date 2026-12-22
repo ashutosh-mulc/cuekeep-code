@@ -38,11 +38,12 @@ import torch
 
 from ..tracking.records import append_jsonl, append_jsonl_gz, read_jsonl, repair
 from ..tracking.run import RunConfigChanged, read_json
-from .masking import (DSTP, FastV, KeepSet, MaskPolicy, RegionMask, StepProbe, VisualKeyMasking, divprune_keep,
-                      keep_count, random_keep)
+from .masking import (DSTP, FastV, FastVCutoff, KeepSet, MaskPolicy, RegionMask, StepProbe, VisualKeyMasking,
+                      divprune_keep, keep_count, random_keep)
 from .regions import bbox_to_cells, blank_like, random_rect_like, rect_positions
 
-KINDS = ("full", "fastv", "dstp", "blank_image", "blank_image_mean", "region_mask", "random", "divprune", "downsample")
+KINDS = ("full", "fastv", "dstp", "blank_image", "blank_image_mean", "region_mask", "random", "divprune", "downsample",
+         "fastv_cutoff")
 SELECT_KINDS = ("random", "divprune")         # a kept set fixed before the prefill, masked as FastV masks (E016–E020)
 ScoreFn = Callable[[Dict[str, Any], str], Dict[str, Any]]
 
@@ -101,7 +102,7 @@ def resolve_condition(cfg: Dict[str, Any], run_dir: Optional[Path] = None) -> Di
     problem = unsupported(cfg, spec)
     if problem:
         raise ValueError(problem)
-    if kind in ("fastv", "dstp"):
+    if kind in ("fastv", "dstp", "fastv_cutoff"):
         src = spec.get("keep_ratio_from_run")
         if src:
             d = source_run_dir(src, cfg, run_dir)
@@ -159,7 +160,13 @@ def build_policy(spec: Dict[str, Any], item: Dict[str, Any], span, prompt_len: i
         return FastV(visual, prompt_len, spec["keep_ratio"], spec.get("k_layer", 2)), {}
     if kind == "dstp":
         return DSTP(visual, prompt_len, spec["keep_ratio"], spec.get("k_layer", 2), spec.get("tau", 0.75),
-                    spec.get("window", 20), spec.get("signal_layer")), {}
+                    spec.get("window", 20), spec.get("signal_layer"), spec.get("reselect", "per_set")), {}
+    if kind == "fastv_cutoff":                     # FastV, then the whole image hidden from the item's step (E022)
+        if "mask_from_step" not in item:
+            raise ValueError(f"{item['id']}: fastv_cutoff needs `mask_from_step` on the item")
+        info = {"mask_from_step": int(item["mask_from_step"]), "mask_from_frac": item.get("mask_from_frac")}
+        return FastVCutoff(visual, prompt_len, spec["keep_ratio"], int(item["mask_from_step"]),
+                           spec.get("k_layer", 2)), info
     if kind == "region_mask" and spec["region"] == "image":
         if "mask_from_step" not in item:
             raise ValueError(f"{item['id']}: region_mask needs `mask_from_step` on the item")
@@ -191,6 +198,12 @@ def think_close_id(adapter) -> Optional[int]:
         return None
     i = tok.convert_tokens_to_ids("</think>")
     return None if i is None or i == tok.unk_token_id else int(i)
+
+
+def _rate(values) -> Optional[float]:
+    """The share of True among the values that are not None; None if all are None (e.g. Instruct's think_closed)."""
+    v = [bool(x) for x in values if x is not None]
+    return sum(v) / len(v) if v else None
 
 
 def model_revision(adapter) -> Optional[str]:
@@ -487,7 +500,8 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
             "keep_ratio": spec.get("keep_ratio"),
             "prediction": answer_part(text, bool(item.get("answer_whole")))[:300], "extracted_answer": sc.get("pred"),
             "correct": bool(sc.get("correct")), "output_tokens": len(ids),
-            "think_closed": (close_id in ids) if close_id is not None else ("</think>" in text),
+            "think_closed": (None if item.get("answer_whole") else       # no thinking phase (Instruct): n/a
+                             (close_id in ids) if close_id is not None else ("</think>" in text)),
             "hit_cap": bool(g["truncated"]), "wall_clock_s": round(wall, 3),
             "peak_gpu_mem": max(peaks) if peaks else None,
             "visible_visual_frac": round(float(pol_sum["visible_visual_frac"]), 5),
@@ -549,7 +563,7 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
         "condition": spec["name"], "kind": spec["kind"], "keep_ratio": spec.get("keep_ratio"), "n": n,
         "accuracy": acc,
         "hit_cap_rate": sum(r["hit_cap"] for r in rows) / n if n else float("nan"),
-        "think_closed_rate": sum(r["think_closed"] for r in rows) / n if n else float("nan"),
+        "think_closed_rate": _rate(r["think_closed"] for r in rows),   # None for a model without a thinking phase
         "mean_output_tokens": sum(r["output_tokens"] for r in rows) / n if n else float("nan"),
         "mean_visible_visual_frac": sum(r["visible_visual_frac"] for r in rows) / n if n else float("nan"),
         "generation_hours": sum(r["wall_clock_s"] for r in rows) / 3600,

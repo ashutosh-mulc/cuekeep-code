@@ -30,8 +30,9 @@ class Qwen3VLAdapter(VLMAdapter):
             dtype=dtype,
             device_map=self.cfg.get("device_map", self.device),
             attn_implementation=self.cfg.get("attn_implementation", "sdpa"),
+            revision=self.cfg.get("revision"),      # None: the hub's current main
         ).eval()
-        self.processor = AutoProcessor.from_pretrained(self.model_id)
+        self.processor = AutoProcessor.from_pretrained(self.model_id, revision=self.cfg.get("revision"))
         self.merge = self.model.config.vision_config.spatial_merge_size
         self.image_token_id = self.model.config.image_token_id
         eos = self.model.generation_config.eos_token_id

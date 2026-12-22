@@ -450,3 +450,43 @@ def test_forced_close_appends_qwens_phrase_when_still_thinking(adapter, prompt):
     assert len(r["new"]) <= 5 and r["text"].startswith(FORCE_PHRASE)
     with pytest.raises(ValueError):
         force_close(adapter, {"name": "dstp", "kind": "dstp"}, {"id": "x"}, sp, P, None, inp, trace, think_close, {})
+
+
+def test_dstp_readmitted_set_matches_an_independent_computation(adapter, prompt):
+    """On real queries and keys: the set DSTP holds after a trigger equals the prefill set plus the top-k of two
+    separately normalized softmaxes (Eq. 6), recomputed here without the policy's helpers."""
+    from cuekeep.conditions.masking import DSTP, VisualKeyMasking
+    inp, sp, P = prompt
+    seen = []
+
+    class Capture:
+        def observe(self, layer, module, query, key, pos0):
+            if layer == 1 and query.shape[2] == 1:
+                scale = float(getattr(module, "scaling", query.shape[-1] ** -0.5))
+                seen.append((query[0, :, 0].double(), key[0, :, sp.start:sp.end].double(), scale))
+
+    class Record(DSTP):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self.sets = []
+
+        def observe(self, layer, module, query, key, pos0):
+            before = len(self.triggers)
+            super().observe(layer, module, query, key, pos0)
+            if len(self.triggers) > before:
+                self.sets.append(self.active().clone())
+
+    pol = Record((sp.start, sp.end), P, 0.25, tau=1.01, window=3)
+    _gen(adapter, inp, VisualKeyMasking(adapter.model, pol, observers=[Capture()]))
+    assert len(pol.triggers) >= 3 and len(pol.sets) == len(pol.triggers)
+    for step, got in zip(pol.triggers, pol.sets):
+        q, k, scale = seen[step - 1]                        # decode calls are steps 1, 2, ...
+        rep = q.shape[0] // k.shape[0]
+        score = torch.zeros(k.shape[1], dtype=torch.float64)
+        for part in (pol.keep, ~pol.keep):
+            idx = torch.nonzero(part).flatten()
+            score[idx] = torch.stack([torch.softmax(scale * (k[h // rep][idx] @ q[h]), -1)
+                                      for h in range(q.shape[0])]).mean(0)
+        want = pol.keep.clone()
+        want[torch.topk(score, pol.keep_n).indices] = True
+        assert torch.equal(got, want), step

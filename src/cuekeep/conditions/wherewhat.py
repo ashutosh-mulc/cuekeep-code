@@ -7,14 +7,14 @@ condition of every gate; the scorer is cuekeep.eval.wherewhat_scoring.
 """
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any
 
 from ..data.wherewhat import load_wherewhat
 from ..eval.scoring import score_item
 from .runner import resolve_condition, run_condition
 
 
-def condition_setup(cfg: Dict[str, Any], run_dir=None) -> Dict[str, Any]:
+def condition_setup(cfg: dict[str, Any], run_dir=None) -> dict[str, Any]:
     """The condition's spec, with cfg['model'] set to its model (in place). Checked before any model loads.
     `run_dir`: this condition's folder (a sibling run named by keep_ratio_from_run is found beside it)."""
     spec = resolve_condition(cfg, run_dir)
@@ -32,7 +32,7 @@ def condition_setup(cfg: Dict[str, Any], run_dir=None) -> Dict[str, Any]:
     return spec
 
 
-def main(cfg: Dict[str, Any], run) -> Dict[str, Any]:
+def main(cfg: dict[str, Any], run) -> dict[str, Any]:
     from pathlib import Path
     spec = condition_setup(cfg, Path(run.dir))
     ds = spec["dataset"]
