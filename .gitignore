@@ -38,3 +38,7 @@ paper/passports/*.rejections.yaml
 
 # ./ck report files (made on the server, pasted to the laptop)
 report-*.txt
+
+# The paper is kept on the laptop only, never in git (human, 2026-12-23).
+latex/
+paper/

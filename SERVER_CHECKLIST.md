@@ -12,7 +12,7 @@ E020 and E022 are not run, and the E010 and E011 DSTP reruns are replaced by E02
 
 | | Step | Time |
 |---|---|---|
-| ☐ | 0: `git pull`, `uv sync`, `./ck check` | |
+| ☐ | 0: `git pull`, `uv sync`, `./ck check`. If the pull reports diverged branches (history was rewritten on 2026-12-23): `git fetch && git reset --keep origin/main` | |
 | ☐ | 1: `./ck run E023 --gpus 0`: rerun noise. Same weights as E016 (a download error means the cache lacks them) | 3 h |
 | ☐ | 2: `./ck smoke E024 --gpus 0`, then `./ck run E024 --gpus 0`: whole image for 256 steps, then FastV | 9 h |
 | ☐ | 3: `./ck smoke E019 --gpus 0`, then `./ck run E019 --gpus 0`: DivPrune and Downsample | 1–2 h |
