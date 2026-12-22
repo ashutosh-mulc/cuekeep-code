@@ -1,0 +1,12 @@
+experiment_id: "E021"
+title: "Early image cutoffs and the detector's window (gate G22)"
+description: "Follow-up to G14/G15: the image hidden at 2-15 % of the trace, and DSTP's score response by window size, against the answer-flip rate."
+repro_lock: null
+repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per condition in runs/E021-early-cutoff-detector-window-sweep/<condition>/."
+planned_vs_executed:
+  - planned: "Four generation conditions on 83 MathVerse problems, the CPU sweep, `./ck analyze`"
+    executed: false
+    skip_reason: "Not run yet: pre-registered and dry-run tested on 2026-12-22, waiting for the human's approval of its thresholds (research/decision_queue.md, P6)."
+negative_results: []
+known_limitations:
+  - "Masked trace and unmasked rerun diverge after t; within-trace changes are compared."

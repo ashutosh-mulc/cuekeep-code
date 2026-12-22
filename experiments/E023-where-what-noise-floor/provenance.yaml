@@ -1,0 +1,12 @@
+experiment_id: "E023"
+title: "Where vs what: the run-to-run noise floor (gate G24)"
+description: "Repeats E016 / E017 conditions with pinned weights to measure run-to-run noise against the where-vs-what thresholds."
+repro_lock: null
+repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per condition in runs/E023-where-what-noise-floor/<condition>/."
+planned_vs_executed:
+  - planned: "Gate G24 reruns (10 conditions x 100 items), then `./ck analyze`"
+    executed: false
+    skip_reason: "Not run yet: pre-registered and dry-run tested on 2026-12-22, waiting for the human's approval of its thresholds (research/decision_queue.md, P6)."
+negative_results: []
+known_limitations:
+  - "One rerun per condition; measures run-to-run noise only, not item sampling."

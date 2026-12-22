@@ -1,0 +1,70 @@
+# E022 / gate G23: does a late look at the image matter more after a pruned first look? (E013 vs ViMoD,
+# research/vimod_vs_e013.md). Pre-registered in README.md (2026-12-22).
+#
+#   ./ck smoke E022 --gpus 0
+#   ./ck run E022 --gpus 0
+#   ./ck report E022
+extends:
+  - configs/base.yaml
+  - configs/model/qwen3_vl_4b_thinking.yaml
+
+tier: gate
+requires_gates: [G14]
+seed: 0
+model:
+  decoding: greedy
+  max_new_tokens: 8192
+
+source_runs:
+  vd: runs/E010-no-image-control/20261127-131231-vd-full
+ref_run: runs/E010-no-image-control/20261127-131231-vd-fastv33
+only_finished: true
+forced_close:
+  budget: 1024
+  phrase: "Considering the limited time by the user, I have to give the solution based on the thinking directly now."
+probe:
+  layers: [1, 18, 35]
+  mass_on: image
+
+condition: fv-f0
+conditions:
+  fv-f0: {kind: fastv_cutoff, keep_ratio: 0.333, k_layer: 2, from_frac: 0.0}
+  fv-f25: {kind: fastv_cutoff, keep_ratio: 0.333, k_layer: 2, from_frac: 0.25}
+  fv-f50: {kind: fastv_cutoff, keep_ratio: 0.333, k_layer: 2, from_frac: 0.5}
+  fv-f75: {kind: fastv_cutoff, keep_ratio: 0.333, k_layer: 2, from_frac: 0.75}
+run_conditions: [fv-f0, fv-f25, fv-f50, fv-f75]
+jobs: 4
+
+report:
+  include_gz: [outputs.jsonl.gz]
+
+smoke:
+  only: [fv-f0]
+  set: ["model.max_new_tokens=768", "item_limit=3"]
+  jobs: 1
+  show: [id, gold, output_tokens, forced_mode, forced_answer, forced_parsed]
+  where: {forced: true}
+  expect: {forced_parsed: true, forced_hit_budget: false}
+
+dryrun:
+  needs: [E013]
+  set:
+    - "source_runs.vd=runs/E010-no-image-control/full"
+    - "ref_run=runs/E010-no-image-control/fastv33"
+    - "only_finished=false"
+    - "forced_close.budget=8"
+    - "gate.n_boot=50"
+  jobs: 4
+
+gate:
+  id: G23
+  baseline_runs: runs/E013-mathverse-image-cutoff-timing
+  by_frac: {0.0: fv-f0, 0.25: fv-f25, 0.5: fv-f50, 0.75: fv-f75}
+  img_by_frac: {0.0: img-f0, 0.25: img-f25, 0.5: img-f50, 0.75: img-f75}
+  rerun_fastv: fastv33
+  rerun_full: full
+  decide_frac: 0.5
+  diff_min_pts: 10
+  numeric_rel_tol: 0.01
+  n_boot: 10000
+  seed: 0

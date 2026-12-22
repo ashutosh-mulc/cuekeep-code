@@ -40,6 +40,20 @@ coarse full-image context plus fine detail on demand (human).
 
 **Cost.** 8 conditions × 100 items: about 2–4 h.
 
+## Amendment 1 (2026-12-22, the human's request; written before any E019 result reached the laptop)
+
+The human's walkthrough on 2026-12-22 asked every where-vs-what gate from E016 on to filter by item, not by task.
+E019 may already have run on the server. No result of it had been seen here when this was written.
+- **Added, reported only:** the gate's analysis is repeated on the items where the image changes the answer.
+  An item counts when it is right with the full image (score ≥ 0.5) and wrong with the gray one, in E016's
+  runs of the same model and dataset. Its keys are `filtered/*`, and it is a section at the end of analysis.md.
+  Recovery is computed on the kept items of each W cell, with the same formula.
+- **Unchanged:** the conditions, the items run (all of them), the config, the decision rule, and `gate/*`. The
+  gate is decided on all items, as pre-registered.
+- **A bias to keep in mind when reading it:** Full is right on every kept item by construction, so a difference
+  from Full there also holds Full's own run-to-run luck. Differences between two pruned conditions do not.
+- `./ck analyze E019` adds the readout to runs already made, with no rerun.
+
 ## Runs
 
 | Date | Conditions | Commit | Result |

@@ -1,0 +1,12 @@
+experiment_id: "E022"
+title: "Image cutoff after FastV pruning (gate G23)"
+description: "Tests whether late looks at the image matter because the first look was pruned (recovery), the likely reason E013 and ViMoD differ."
+repro_lock: null
+repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per condition in runs/E022-pruned-view-cutoff-timing/<condition>/."
+planned_vs_executed:
+  - planned: "Four conditions on 67 MathVerse problems, `./ck analyze`"
+    executed: false
+    skip_reason: "Not run yet: pre-registered and dry-run tested on 2026-12-22, waiting for the human's approval of its thresholds (research/decision_queue.md, P6)."
+negative_results: []
+known_limitations:
+  - "67 problems; resolves only differences of about 20 points."

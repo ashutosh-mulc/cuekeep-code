@@ -1,0 +1,67 @@
+# E023 / gate G24: the run-to-run noise floor of the where-vs-what gates (review finding F3, 2026-12-22).
+# Pre-registered in README.md. Each condition repeats an E016 / E017 condition exactly, in a new folder.
+#
+#   ./ck run E023 --gpus 0       # 10 conditions, then the analysis
+#   ./ck report E023
+extends:
+  - configs/base.yaml
+  - configs/model/qwen3_vl_4b_thinking.yaml
+  - configs/eval/where_what.yaml
+
+tier: gate
+requires_gates: [G17]
+
+# The exact weights of E016 / E017 (from their run_config.json), so a rerun differs only by being run again.
+model:
+  revision: 1de27d8c51f12e819435303b9e84c4e25ba8401e
+models:
+  instruct:
+    revision: ebb281ec70b05090aa6165b016eac8ec08e71b17
+
+condition: t-refcoco-full-rerun
+conditions:
+  t-refcoco-full-rerun:  {kind: full, dataset: refcoco, model: thinking}
+  t-textvqa-full-rerun:  {kind: full, dataset: textvqa, model: thinking}
+  t-countbench-full-rerun:  {kind: full, dataset: countbench, model: thinking}
+  t-chartqa-full-rerun:  {kind: full, dataset: chartqa, model: thinking}
+  i-refcoco-full-rerun:  {kind: full, dataset: refcoco, model: instruct}
+  i-textvqa-full-rerun:  {kind: full, dataset: textvqa, model: instruct}
+  i-countbench-full-rerun:  {kind: full, dataset: countbench, model: instruct}
+  i-chartqa-full-rerun:  {kind: full, dataset: chartqa, model: instruct}
+  t-refcoco-fastv-rerun:  {kind: fastv, keep_ratio: 0.25, k_layer: 2, dataset: refcoco}
+  t-textvqa-fastv-rerun:  {kind: fastv, keep_ratio: 0.25, k_layer: 2, dataset: textvqa}
+run_conditions: [t-refcoco-full-rerun, t-textvqa-full-rerun, t-countbench-full-rerun, t-chartqa-full-rerun, i-refcoco-full-rerun, i-textvqa-full-rerun, i-countbench-full-rerun, i-chartqa-full-rerun, t-refcoco-fastv-rerun, t-textvqa-fastv-rerun]
+
+dryrun:
+  needs: [E016, E017]
+  prepare: ["{python} -m cuekeep.testing.fake_wherewhat {tmp}/ww --n 4"]
+  set:
+    - "datasets.refcoco.from_disk={tmp}/ww/refcoco"
+    - "datasets.refcoco.n=3"
+    - "datasets.textvqa.from_disk={tmp}/ww/textvqa"
+    - "datasets.textvqa.n=3"
+    - "datasets.countbench.from_disk={tmp}/ww/countbench"
+    - "datasets.countbench.n=3"
+    - "datasets.chartqa.from_disk={tmp}/ww/chartqa"
+    - "datasets.chartqa.n=3"
+    - "models.instruct.id={tmp}/tiny"
+    - "models.instruct.max_new_tokens=16"
+  jobs: 4
+
+gate:
+  id: G24
+  baseline_runs: [runs/E016-where-what-floor, runs/E017-where-what-h1-split]
+  band_z: 1.96
+  checks:                     # each threshold must exceed band_z × the noise sd of the statistic it reads
+    - {name: "G17 floor refcoco (Thinking)", pts: 20, deltas: [[t-refcoco-full, t-refcoco-blank]]}
+    - {name: "G17 floor textvqa (Thinking)", pts: 20, deltas: [[t-textvqa-full, t-textvqa-blank]]}
+    - {name: "G17 floor countbench (Thinking)", pts: 20, deltas: [[t-countbench-full, t-countbench-blank]]}
+    - {name: "G17 floor chartqa (Thinking)", pts: 20, deltas: [[t-chartqa-full, t-chartqa-blank]]}
+    - {name: "G18 W1 loss", pts: 15, deltas: [[t-refcoco-fastv, t-refcoco-full]]}
+    - {name: "G18 R1 tolerance", pts: 3, deltas: [[t-textvqa-fastv, t-textvqa-full]]}
+    - {name: "G18 negative rule", pts: 10, deltas: [[t-refcoco-fastv, t-refcoco-full]]}
+    - {name: "G19 split survives", pts: 10, deltas: [[t-countbench-fastv, t-countbench-full], [t-chartqa-fastv, t-chartqa-full]]}
+    - {name: "G19 rescue", pts: 10, deltas: [[t-countbench-fastv, t-countbench-full], [i-countbench-fastv, i-countbench-full]]}
+    - {name: "G20 R tolerance textvqa", pts: 3, deltas: [[t-textvqa-divprune, t-textvqa-fastv]]}
+    - {name: "G20 R tolerance chartqa", pts: 3, deltas: [[t-chartqa-divprune, t-chartqa-fastv]]}
+    - {name: "G21 DSTP gain", pts: 3, deltas: [[t-countbench-dstp, t-countbench-fastv-matched]]}
