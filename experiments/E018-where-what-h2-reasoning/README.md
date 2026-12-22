@@ -60,7 +60,8 @@ E018 may already have run on the server. No result of it had been seen here when
 ## Results
 
 Full − FastV/Random in points, n = 100 per cell, scorer version 2 (decision 0014; version 1 gives the same
-verdict). Full is E016's run. Tables: [results/analysis.md](results/analysis.md), audit:
+verdict). Full is E016's run. Tables: [results/analysis_scorer_v2.md](results/analysis_scorer_v2.md)
+(the server's version-1 original is [results/analysis.md](results/analysis.md)), audit:
 [results/audit.md](results/audit.md).
 
 | Cell | Model | Full | FastV 25 % | Random 25 % | FastV − Full [CI] | FastV − Random [CI] |

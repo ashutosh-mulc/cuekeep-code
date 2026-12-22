@@ -395,52 +395,63 @@ def analyze_g20(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, brief: bool
                 **_: Any) -> Tuple[str, Dict[str, Any]]:
     title = "G20 (H3): is the *where* loss a selection problem or a budget problem?"
     rec_min, r_tol = float(g["recover_min"]), float(g["r_tolerance_pts"])
-    methods = g.get("methods", ["divprune", "downsample"])
-    needed = [f"t-{ds}-{c}" for ds in DATASETS for c in ["full", "fastv", *methods]]
+    methods = list(g.get("methods", ["divprune", "downsample"]))
+    reported = list(g.get("report_only") or [])               # shown beside the methods, never part of the verdict
+    cells = tuple(g.get("datasets") or DATASETS)              # E019 Amendment 2: W1 and R1 only, after G19 failed
+    W = [ds for ds in ("refcoco", "countbench") if ds in cells]
+    R = [ds for ds in ("textvqa", "chartqa") if ds in cells]
+    if not W or not R or set(cells) - set(DATASETS):
+        raise ValueError(f"gate.datasets needs at least one W and one R dataset of {DATASETS}, got {cells}")
+    shown = [*methods, *reported]
+    needed = [f"t-{ds}-{c}" for ds in cells for c in ["full", "fastv", *shown]]
     runs, missing = with_baselines(runs, g, needed)
     if missing:
         return _missing(title, missing)
     acc = {c: 100 * mean(score(r) for r in runs[c]) for c in needed}
     out: Dict[str, Any] = {}
     meets = {}
-    lines = ["| method | W1 recovery | W2 recovery | R1 vs FastV, pts | R2 vs FastV, pts | visible share (FastV) | meets the rule |",
-             "|---|---|---|---|---|---|---|"]
-    for m in methods:
+    lines = ["| method | " + " | ".join([f"{CELL[ds]} recovery" for ds in W] + [f"{CELL[ds]} vs FastV, pts" for ds in R])
+             + " | visible share (FastV) | meets the rule |", "|---|" + "---|" * (len(W) + len(R) + 2)]
+    for m in shown:
         rec = {}
-        for ds in ("refcoco", "countbench"):
+        for ds in W:
             loss = acc[f"t-{ds}-full"] - acc[f"t-{ds}-fastv"]
             rec[ds] = (acc[f"t-{ds}-{m}"] - acc[f"t-{ds}-fastv"]) / loss if loss > 0 else None
-        rd = {ds: acc[f"t-{ds}-{m}"] - acc[f"t-{ds}-fastv"] for ds in ("textvqa", "chartqa")}
+        rd = {ds: acc[f"t-{ds}-{m}"] - acc[f"t-{ds}-fastv"] for ds in R}
         ok = all(v is not None and v >= rec_min for v in rec.values()) and all(v >= -r_tol for v in rd.values())
-        meets[m] = ok
-        vis = mean(trace_stats(runs[f"t-{ds}-{m}"])["visible"] for ds in DATASETS)
-        vis_f = mean(trace_stats(runs[f"t-{ds}-fastv"])["visible"] for ds in DATASETS)
+        if m in methods:
+            meets[m] = ok
+        vis = mean(trace_stats(runs[f"t-{ds}-{m}"])["visible"] for ds in cells)
+        vis_f = mean(trace_stats(runs[f"t-{ds}-fastv"])["visible"] for ds in cells)
         out[f"gate/recovery/{m}"] = {CELL[ds]: (None if v is None else round(v, 3)) for ds, v in rec.items()}
         out[f"gate/r_vs_fastv/{m}"] = {CELL[ds]: round(v, 1) for ds, v in rd.items()}
         out[f"gate/visible/{m}"] = round(vis, 4)
-        out[f"gate/meets/{m}"] = ok
-        lines.append(f"| {m} | {_f(rec['refcoco'], 2)} | {_f(rec['countbench'], 2)} | {_f(rd['textvqa'])} | "
-                     f"{_f(rd['chartqa'])} | {_f(vis, 3)} ({_f(vis_f, 3)}) | {'yes' if ok else 'no'} |")
-    no_loss = [CELL[ds] for ds in ("refcoco", "countbench") if acc[f"t-{ds}-full"] - acc[f"t-{ds}-fastv"] <= 0]
-    tests = {f"{m} − fastv {CELL[ds]}": (f"t-{ds}-{m}", f"t-{ds}-fastv") for m in methods for ds in DATASETS}
+        if m in methods:
+            out[f"gate/meets/{m}"] = ok
+        lines.append(f"| {m} | " + " | ".join([_f(v, 2) for v in rec.values()] + [_f(v) for v in rd.values()])
+                     + f" | {_f(vis, 3)} ({_f(vis_f, 3)}) | "
+                     + (("yes" if ok else "no") if m in methods else "reported only") + " |")
+    no_loss = [CELL[ds] for ds in W if acc[f"t-{ds}-full"] - acc[f"t-{ds}-fastv"] <= 0]
+    tests = {f"{m} − fastv {CELL[ds]}": (f"t-{ds}-{m}", f"t-{ds}-fastv") for m in shown for ds in cells}
     cmps = {k: compare(runs, a, b) for k, (a, b) in tests.items()}
     padj = holm({k: c["p"] for k, c in cmps.items()})
     verdict = "selection" if any(meets.values()) else "budget"
     out.update({"gate/verdict": verdict, "gate/pass": verdict == "selection", "gate/no_fastv_loss_on": no_loss,
                 "gate/p_holm": {k: round(v, 4) for k, v in padj.items()}})
-    cov_md, cov = _coverage_lines(runs, ["t-refcoco-fastv", *[f"t-refcoco-{m}" for m in methods if m != "downsample"]])
-    box_md, box = _box_lines(runs, ["t-refcoco-fastv", *[f"t-refcoco-{m}" for m in methods]], "t-refcoco-full")
+    cov_md, cov = _coverage_lines(runs, ["t-refcoco-fastv", *[f"t-refcoco-{m}" for m in shown if m != "downsample"]])
+    box_md, box = _box_lines(runs, ["t-refcoco-fastv", *[f"t-refcoco-{m}" for m in shown]], "t-refcoco-full")
+    names = {k: ("both " + k + " cells" if len(v) == 2 else CELL[v[0]]) for k, v in (("W", W), ("R", R))}
     out["gate/coverage"], out["gate/boxes"] = cov, box
     md = [f"## {title}", "",
-          f"Rule: a selection problem if one method recovers ≥ {rec_min:g} of FastV's loss on both W cells "
-          f"(recovery = (method − FastV) / (Full − FastV)) while staying within {r_tol:g} points of FastV on both R "
-          "cells (method ≥ FastV − tolerance). A W cell where FastV lost nothing gives no recovery.", "", *lines, "",
+          f"Rule: a selection problem if one method recovers ≥ {rec_min:g} of FastV's loss on {names['W']} "
+          f"(recovery = (method − FastV) / (Full − FastV)) while staying within {r_tol:g} points of FastV on {names['R']} "
+          "(method ≥ FastV − tolerance). A W cell where FastV lost nothing gives no recovery.", "", *lines, "",
           *CMP_HEAD, *[_cmp_row(k, c, padj[k]) for k, c in cmps.items()], "",
           *([] if brief else [*_stats_table(runs, needed), *box_md, *cov_md, ""]),
           f"**G20 verdict: {verdict}**"
           + (f" (FastV lost nothing on {', '.join(no_loss)})" if no_loss else "") + ". "
           + ("H3 holds: spreading the same budget recovers *where*." if verdict == "selection" else
-             "H3 fails: neither method recovers *where* at this budget, so it needs dense detail, not better selection.")]
+             "H3 fails: neither method meets the rule at this budget. Read the recovery and R columns to see which part failed.")]
     return "\n".join(md), out
 
 

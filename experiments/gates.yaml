@@ -275,8 +275,12 @@ gates:
     - 'method direction (human): coverage-aware selection if selection, coarse context + detail on demand
       if budget'
     status: pending
-    note: Pre-registered 2026-12-17 (human's thresholds). Passes (selection) if one method recovers ≥
-      half of FastV's loss on both W cells while staying ≥ FastV − 3 points on both R cells.
+    note: 'Amended 2026-12-22 before any run (E019 Amendment 2, decision 0015, delegated by the human):
+      W1 and R1 only, requires G18. Passes (selection) if DivPrune or Downsample recovers >= half of FastV''s
+      W1 loss while staying >= FastV - 3 points on R1. divprune-k0 is reported only.'
+    evidence: null
+    decided_by: agent
+    decided: '2026-12-22'
   G21:
     title: '"Where vs what" G4 (H4): does DSTP restoration fix where? (DSTP vs FastV at DSTP''s measured
       budget, W2 and R2)'
@@ -284,26 +288,41 @@ gates:
     unlocks:
     - study of when restoration fires on W2 traces (if it fixes)
     status: pending
-    note: Pre-registered 2026-12-17 (human's thresholds). Passes (fixes) if DSTP's gain over budget-matched
-      FastV on W2 is ≥ 3 points.
+    note: 'Not run (2026-12-22, decision 0015, delegated by the human): G19 failed, so the W2/R2 split
+      it builds on is not there.'
+    evidence: null
+    decided_by: agent
+    decided: '2026-12-22'
   G24:
     title: Are the where-vs-what thresholds above the run-to-run noise? (review finding F3)
     experiment: E023-where-what-noise-floor
     unlocks:
     - reading G19-G21 thresholds against a measured noise floor
     status: pending
-    note: pre-registered 2026-12-22, before any run
+    note: Pre-registered 2026-12-22, before any run; Amendment 1 removes two checks. Approved to run first
+      (decision 0015, delegated by the human).
+    evidence: null
+    decided_by: agent
+    decided: '2026-12-22'
   G22:
     title: Does DSTP's score drop follow the answer-flip rate over early image cutoffs? (E014 follow-up)
     experiment: E021-early-cutoff-detector-window-sweep
     unlocks:
     - whether DSTP's trigger can be a part of any method
     status: pending
-    note: pre-registered 2026-12-22, before any run
+    note: Pre-registered 2026-12-22, before any run. Approved to run last (decision 0015, delegated by
+      the human).
+    evidence: null
+    decided_by: agent
+    decided: '2026-12-22'
   G23:
     title: Does a late look at the image matter more after a pruned first look? (E013 vs ViMoD)
     experiment: E022-pruned-view-cutoff-timing
     unlocks:
     - a coverage / look-back method if it does
     status: pending
-    note: pre-registered 2026-12-22, before any run
+    note: 'Not run (2026-12-22, decision 0015, delegated by the human): resolves only differences of about
+      20 points.'
+    evidence: null
+    decided_by: agent
+    decided: '2026-12-22'

@@ -29,4 +29,4 @@ About 4 GPU-hours.
 |---|---|---|---|---|
 
 ## Gate decision
-Not decided.
+Not run (2026-12-22, decision 0015): it can only resolve differences of about 20 points.

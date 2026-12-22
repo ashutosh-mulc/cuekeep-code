@@ -352,6 +352,25 @@ def test_g20_selection_needs_both_w_cells_and_both_r_cells():
     assert out["gate/verdict"] == "budget" and out["gate/no_fastv_loss_on"] == ["W1", "W2"]
 
 
+def test_g20_on_w1_and_r1_only():
+    """E019 Amendment 2: W2 and R2 are neither needed nor read, and a reported method never decides."""
+    g = {**G20, "datasets": ["refcoco", "textvqa"], "report_only": ["divprune-k0"]}
+    def runs(div_w, div_r, k0_w):
+        r = {k: v for k, v in _g20_runs(30, div_w, div_r, 5, 0).items() if k.split("-")[1] in ("refcoco", "textvqa")}
+        for ds, d in (("refcoco", k0_w), ("textvqa", 0)):
+            r[f"t-{ds}-divprune-k0"] = _rows(_paired([x["score"] for x in r[f"t-{ds}-fastv"]], d), "k0",
+                                             visible_visual_frac=0.25)
+        return r
+    md, out = wa.analyze_g20(runs(16, -2, 0), g)
+    assert out["gate/verdict"] == "selection" and set(out["gate/recovery/divprune"]) == {"W1"}
+    assert set(out["gate/r_vs_fastv/divprune"]) == {"R1"} and "W2" not in md and "R2" not in md
+    md, out = wa.analyze_g20(runs(5, 0, 28), g)                     # only the reported method recovers
+    assert out["gate/verdict"] == "budget" and out["gate/pass"] is False
+    assert "gate/meets/divprune-k0" not in out and out["gate/recovery/divprune-k0"]["W1"] > 0.5
+    with pytest.raises(ValueError, match="gate.datasets"):
+        wa.analyze_g20(runs(5, 0, 0), {**g, "datasets": ["refcoco"]})
+
+
 def test_g21_gain_rule():
     base = _acc(0.6)
     runs = {"t-countbench-fastv-matched": _rows(base, "m"), "t-countbench-dstp": _rows(_paired(base, 4), "d", dstp_triggers=3),

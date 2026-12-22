@@ -24,7 +24,7 @@ re-analysing anything.
 | [E013](../experiments/E013-mathverse-image-cutoff-timing/) | G14 | When does the reasoning need the image? (MathVerse, image hidden from part of the trace) | ✓ **Pass; verdict `spread`, but inside rerun noise** (noise flag raised) | Recorded 2026-12-14 |
 | [E014](../experiments/E014-dstp-detector-under-image-removal/) | G15 | Does DSTP's detection score react when the image is hidden mid-trace? | ✗ **Fail** (`no_reaction`): AUROC 0.507 | Recorded 2026-12-22 |
 | [E015](../experiments/E015-image-need-by-step-and-layer/) | G16 | When and in which layers does the thinking model need the image; where does DSTP's repair come from? | ✗ **Fail** (A1 `late`): the text does not carry what the image gave the later steps | Recorded 2026-12-22 |
-| [E016](../experiments/E016-where-what-floor/) | G17 | Where vs what: does each task need the image, and how long are the traces? | ✓ **Pass**: all four tasks kept (+68 to +91 points over a gray image); traces short (median 78–164 tokens) | Recorded 2026-12-22 |
+| [E016](../experiments/E016-where-what-floor/) | G17 | Where vs what: does each task need the image, and how long are the traces? | ✓ **Pass**: all four tasks kept (+74 to +91 points over a gray image); traces short (median 78–164 tokens) | Recorded 2026-12-22 |
 | [E017](../experiments/E017-where-what-h1-split/) | G18 | Does FastV 25 % keep *what* (TextVQA) but lose *where* (RefCOCO) in the thinking model? | ✓ **Pass (H1 holds)**: −27.0 on RefCOCO, +0.5 on TextVQA; the pre-registered kept-token prediction failed | Recorded 2026-12-22 |
 | [E018](../experiments/E018-where-what-h2-reasoning/) | G19 | Does the split survive reasoning (counting, charts)? | ✗ **Fail** (`does_not_survive`): FastV loses 41 and 44 points there | Recorded 2026-12-22 |
 | E001, E002, E004, E006 | G2, G6, G4, G7 | Paging fidelity, full-model reference, paging pilot | — | Dropped (0009); never run on real data |
@@ -372,24 +372,26 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
 | RefCOCO (W1) | 88.0 | 0.0 | +88.0 [81.0, 94.0] | 164 |
 | TextVQA (R1) | 77.0 | 3.3 | +73.7 [65.5, 81.4] | 78 |
 | CountBenchQA (W2) | 91.0 | 0.0 | +91.0 [85.0, 96.0] | 98 |
-| ChartQA (R2) | 79.0 | 11.0 | +68.0 [59.0, 77.0] | 141 |
+| ChartQA (R2) | 86.0 | 11.0 | +75.0 [66.0, 83.0] | 141 |
 
-- **Verdict: all four kept; G17 passed (recorded 2026-12-22).** Instruct's floor is at least 61 points on
-  every task.
+Scorer version 2 (decision 0014). Under version 1, as run on the server, ChartQA is 79.0 and +68.0 [59.0, 77.0].
+
+- **Verdict: all four kept; G17 passed (recorded 2026-12-22).** Instruct's floor is at least 62 points on
+  every task (61 under scorer version 1).
 - **The traces are short.** The thinking model's median trace is 78 to 164 tokens here, against more than
   2,000 on MathVerse. These tasks test what survives pruning at prefill much more than late reasoning.
 - **Audit (2026-12-22, laptop; decides nothing).** All 1,600 items rescore to their stored scores from the raw
   outputs with the committed scorer, so the server's unknown local changes did not reach the scoring. Every
   wrong Full answer was read by hand: the CountBench, TextVQA and RefCOCO misses are real errors.
-- **ChartQA's metric also scores format.** 13 of Thinking's 21 Full misses are format only (`56.6%` for 56.6, a
+- **ChartQA's metric also scores format.** Under scorer version 1, 13 of Thinking's 21 Full misses are format only (`56.6%` for 56.6, a
   parenthetical or list gold, `U.S.` losing its final period, an unevaluated `62/29`). A format-lenient reading
   gives 92 instead of 79 (Instruct 73 instead of 71). The 7 year items score without the image, since the 5 %
-  tolerance accepts any nearby year. G17 stands under either reading. Gates keep the official metric, and the
-  lenient reading is reported beside it (open question Q30).
+  tolerance accepts any nearby year. G17 stands under either reading. Version 2 fixes the `%` and
+  final-period cases (86), and the lenient reading is still reported beside it (open question Q30).
 - **Thinking against Instruct** on Full, paired: TextVQA −7.4 [−13.3, −1.8], CountBench +10.0 [+3.0, +17.0],
-  RefCOCO and ChartQA unresolved (ChartQA +19.0 [+10.0, +27.0] when read leniently).
-- **Files:** `experiments/E016-where-what-floor/results/` (`analysis.md`, `audit.md`, `exploratory.md`,
-  `item_filter.md`, the 16 runs and the smoke rerun).
+  RefCOCO unresolved, ChartQA +14.0 [+5.0, +23.0] with scorer version 2 (+19.0 [+10.0, +27.0] when read leniently).
+- **Files:** `experiments/E016-where-what-floor/results/` (`analysis_scorer_v2.md`, the server's
+  `analysis.md` with version 1, `audit.md`, `exploratory.md`, `item_filter.md`, the 16 runs and the smoke rerun).
 
 ## E017: where vs what, H1 (G18) ✓, mechanism reversed
 
@@ -497,6 +499,8 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
 ## Open decisions (human)
 
 - **G15, G16 and G19 failed (2026-12-22).** Each is pre-registered as the human's call:
+  - **Decided 2026-12-22** (delegated, [decisions/0015](decisions/0015-queue-decided-2026-12-22.md)): G20 on W1/R1 only,
+    the DSTP reruns go ahead, and the paper is reframed. The items as they stood:
   - G19: run G20 (selection or budget) on W1/R1 only, or not at all.
   - G16: what the paper says about when the image is needed, and whether to re-run E015's DSTP passes with
     the paper's two-softmax re-selection (about 1.8 GPU-hours, the `dstp` condition's earlier wall time).
@@ -532,7 +536,7 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
   is ready for the server (CPU, about a minute) once the human has reviewed its thresholds.
 - **Step back (2026-12-16) and E015 (2026-12-17).** A review of E000–E014 and a literature pass are in
   [stepback_2026-12-16.md](stepback_2026-12-16.md). Outside work and E013 agree that the image is read early
-  and in the middle layers.
+  and in the middle layers. (That was the view then. E015 contradicted "early" on 2026-12-22: G16 failed.)
   - E015 (G16) is pre-registered: teacher-forced passes over E013's traces on the GPU (about 1 h).
     - It maps when and in which layers hiding the image still moves the answer.
     - It splits DSTP's repair of FastV into trigger timing, budget, and early vs late windows.

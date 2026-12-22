@@ -1,6 +1,8 @@
 # Pending decisions (the human's queue)
 
-Nothing here is applied until you say so. Newest last. Each has a recommendation.
+**Empty.** The human delegated every item to the agent on 2026-12-22. The outcomes and reasons are in
+[decisions/0015](decisions/0015-queue-decided-2026-12-22.md), and any of them can be reversed. The table is kept as it
+stood. P9 decides E019 and E020.
 
 | # | Decision | Recommendation |
 |---|---|---|
@@ -12,4 +14,4 @@ Nothing here is applied until you say so. Newest last. Each has a recommendation
 | P6 | Approve the thresholds and design of each new experiment before its server run (E021 / G22, E022 / G23, E023 / G24). | Review when you read their READMEs. |
 | P7 | The to-do's two "later" items: (4) does the image leak into the answer through the question's prefill, and (5) a short hide-and-return window. E015 has run, so these need a new experiment (teacher-forced, over E013's traces). The masking policies exist and are tested. | Build it after E023, about 1 GPU-h. |
 | P8 | The corrected DSTP runs of E010 will be on torch 2.11.0; G11's `full` / `fastv33` were on 2.15.0. Compare DSTP with E013's `full` and `fastv33` (same stack, 83 Vision Dominant problems), or rerun `full` and `fastv33` too? | Compare with E013's; no extra GPU. Do not rerun G11's deciding conditions: it passed exactly on its threshold. |
-| P8 | G19 failed (the split does not survive reasoning), so E019 (G20) and E020 (G21) are blocked. E018's on-fail rule leaves it to you whether G20 runs on W1/R1 only. Decide this before P2. | Run G20 on W1/R1 only, as a written amendment before any E019 run: whether the RefCOCO loss is selection or budget is still open, and G18 showed the loss is real. Leave G21 (DSTP on W2/R2) unrun. |
+| P9 | G19 failed (the split does not survive reasoning), so E019 (G20) and E020 (G21) are blocked. E018's on-fail rule leaves it to you whether G20 runs on W1/R1 only. Decide this before P2. | Run G20 on W1/R1 only, as a written amendment before any E019 run: whether the RefCOCO loss is selection or budget is still open, and G18 showed the loss is real. Leave G21 (DSTP on W2/R2) unrun. |

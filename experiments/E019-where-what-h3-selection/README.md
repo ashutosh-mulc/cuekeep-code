@@ -54,6 +54,20 @@ E019 may already have run on the server. No result of it had been seen here when
   from Full there also holds Full's own run-to-run luck. Differences between two pruned conditions do not.
 - `./ck analyze E019` adds the readout to runs already made, with no rerun.
 
+## Amendment 2 (2026-12-22, delegated by the human, decision 0015; written before any E019 run)
+
+G19 failed, and E018's on-fail rule leaves open whether this gate runs on W1 and R1 only. It does.
+- **Runs (6, not 8):** `divprune`, `divprune-k0` and `downsample` on RefCOCO (W1) and TextVQA (R1). CountBenchQA and
+  ChartQA are dropped.
+- **Requires** G18 instead of G19. G19 stays failed.
+- **Decision rule, same thresholds, fewer cells:** selection if `divprune` or `downsample` recovers >= half of FastV's
+  loss on W1 while staying within 3 points of FastV on R1. Otherwise budget.
+- **`divprune-k0` is reported only.** It hides the dropped tokens in every layer, DivPrune's published placement, and
+  so matches Downsample's budget over all layers better than the layer-2 arms do. It cannot make the gate pass.
+- **What a pass means:** a claim about RefCOCO, not about "where" in general.
+- **If E023 puts the 3-point tolerance inside the noise,** report R1 with its CI and call the verdict unresolved.
+- **Cost:** about 1-2 h.
+
 ## Runs
 
 | Date | Conditions | Commit | Result |

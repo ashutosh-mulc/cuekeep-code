@@ -55,6 +55,8 @@ separately (`reselect: per_set` in the config;
 [decisions/0008](../../research/decisions/0008-pruning-faithfulness-gates.md), Correction). Before this, the code
 used one softmax over all visual tokens. Conditions, items and the decision rule are unchanged.
 
+**Not run (2026-12-22, decision 0015):** G19 failed, so the W2/R2 split this gate builds on is not there.
+
 ## Runs
 
 | Date | Conditions | Commit | Result |

@@ -13,6 +13,9 @@ Ledger: [experiments/gates.yaml](../experiments/gates.yaml) · Active plan (supe
 > **2026-12-17.** The human narrowed the project to "where vs what" under visual-token pruning: G17–G21
 > (E016–E020), [where_vs_what_design.md](where_vs_what_design.md), [decisions/0012](decisions/0012-where-vs-what.md).
 > G15 and G16 stay pre-registered; whether they still run is the human's call.
+>
+> **2026-12-22.** G15, G16 and G19 failed. G20 now runs on W1 and R1 only, G21 is not run
+> ([decisions/0015](decisions/0015-queue-decided-2026-12-22.md)). The table below is the original design.
 
 **Goal.** Decide cheaply whether "pruning breaks the visual evidence a reasoning step depends on, and nothing
 detects it" is real and measurable, before building any method. Model: Qwen3-VL-4B-Thinking only.

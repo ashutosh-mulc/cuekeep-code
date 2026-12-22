@@ -69,8 +69,8 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
 - G17 (E016): the floor and the trace lengths. Full and No image, on four datasets × two models × 100 items.
 - G18 (E017, H1): FastV vs Full on RefCOCO and TextVQA, with Random as a control.
 - G19 (E018, H2): CountBenchQA and ChartQA, with the Instruct control.
-- G20 (E019, H3): DivPrune and Downsample, on all four datasets.
-- G21 (E020, H4): DSTP vs FastV at DSTP's measured budget.
+- G20 (E019, H3): DivPrune and Downsample, on RefCOCO and TextVQA only since G19 failed (decision 0015).
+- G21 (E020, H4): DSTP vs FastV at DSTP's measured budget. Not run (decision 0015).
 - The outcome table in the design file says what each result means for the method; any method waits for these
   gates.
 

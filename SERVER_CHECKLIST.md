@@ -4,18 +4,20 @@ Rewritten 2026-12-03; commands changed to `./ck` on 2026-12-08; G14's round done
 on 2026-12-14; G15 (E014) added 2026-12-15; G16 (E015) added 2026-12-17; the "where vs what" gates G17–G21
 (E016–E020) added 2026-12-17.
 
-**Next round (2026-12-22): the noise floor, then the follow-ups.** E014–E018 have run; their results are
-on the laptop. Run these in order. Steps 2–5 are new experiments whose thresholds the human has not yet approved
-([research/decision_queue.md](research/decision_queue.md), P6): ask before starting them.
+**PAUSED by the human (2026-12-22): start nothing below until they say so.** The code and the write-up are being
+fixed first, then the experiments are redesigned one by one.
+
+**Next round, in this order** ([decisions/0015](research/decisions/0015-queue-decided-2026-12-22.md)). E014–E018 have
+run. E020 and E022 are not run.
 
 | | Step | Status |
 |---|---|---|
 | ☐ | Step 0: `git pull`, `uv sync`, `./ck check` | |
 | ☐ | Step 1: `./ck run E023 --gpus 0`: the noise floor, 10 reruns (about 3 GPU-h). Same weights as E016 (pinned revisions; a download error means the cache lacks them) | |
-| ✗ | Step 2: E019 (G20) and E020 (G21): **do not run.** G19 failed, so both are blocked until the human decides (queue P8) | blocked 2026-12-22 |
-| ☐ | Step 3: `./ck run E021 --gpus 0`: early image cutoffs and the detector window (about 5 GPU-h) | |
-| ☐ | Step 4: `./ck smoke E022 --gpus 0`, then `./ck run E022 --gpus 0`: cutoffs on a FastV-pruned view (about 4 GPU-h) | |
-| ☐ | Step 5: `./ck report E023` (and E021, E022 as they finish) and paste each file back | |
+| ☐ | Step 2: `./ck smoke E019 --gpus 0`, then `./ck run E019 --gpus 0`: DivPrune and Downsample on RefCOCO and TextVQA (about 1–2 h) | |
+| ☐ | Step 3: the DSTP reruns, A to D in the next table | |
+| ☐ | Step 4: `./ck run E021 --gpus 0`, on the machine where E013 ran (it reads E013's step logs): early image cutoffs (about 5 GPU-h) | |
+| ☐ | Step 5: `./ck report <E###>` as each one finishes, and paste the file back | |
 
 ### DSTP rerun (added 2026-12-22): the token re-selection was wrong
 
@@ -44,7 +46,7 @@ Read this file before doing anything on the server.
 The laptop ticks these from the decoded reports; the server cannot push, so it does not tick them.
 Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
 
-### Next round (G17, E016): "where vs what" G0
+### Done 2026-12-21 (G17, E016): "where vs what" G0. Do not repeat
 
 | | Step | Status |
 |---|---|---|
@@ -53,11 +55,7 @@ Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
 | ☐ | Step 2: `./ck run E016 --gpus 0`: 16 conditions, 4 at a time, then the G17 analysis (about 2–5 h; the smoke's seconds per item give a better estimate) | |
 | ☐ | Step 3: `./ck report E016`, and paste the file back | |
 
-Later rounds, each after the laptop records the gate before it: `./ck run E017` (G18), then `./ck run E018`
-(G19), then `./ck smoke E019` and `./ck run E019` (G20), and `./ck run E020` (G21). `./ck run` refuses a gate
-whose prerequisite has not passed.
-
-### On hold (G15, E014; G16, E015): run only if the human asks
+### Done 2026-12-21/22 (G15, E014; G16, E015). Do not repeat, except the DSTP rerun above
 
 | | Step | Status |
 |---|---|---|

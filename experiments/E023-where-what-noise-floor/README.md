@@ -21,6 +21,10 @@ Every threshold listed under `gate.checks` exceeds 1.96 × the noise standard de
 Threshold inside the band: it goes to the human before that gate is decided. For G17 and G18, already decided,
 it is reported as a caveat on the decision; neither is reopened.
 
+## Amendment 1 (2026-12-22, delegated by the human, decision 0015; written before any E023 run)
+The checks for G20 on ChartQA and for G21 are removed, because E019 no longer runs on ChartQA and E020 is not run.
+The ten conditions, the band and every other check are unchanged.
+
 ## Limits
 One rerun per condition estimates a standard deviation roughly (about ±15 % at n = 100 changed items; much worse if
 few items change). It measures run-to-run noise only, not the sampling of items.

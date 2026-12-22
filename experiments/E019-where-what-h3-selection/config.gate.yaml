@@ -2,7 +2,8 @@
 # Pre-registered in README.md; the whole design is research/where_vs_what_design.md (2026-12-17).
 #
 #   ./ck smoke E019 --gpus 0     # first: DivPrune and Downsample on 2 RefCOCO items of the real model
-#   ./ck run E019 --gpus 0       # 8 conditions, then the analysis (Full from E016, FastV from E017 and E018)
+#   ./ck run E019 --gpus 0       # 6 conditions, then the analysis (Full from E016, FastV from E017)
+# Amendment 2 (2026-12-22, decision 0015): RefCOCO (W1) and TextVQA (R1) only; divprune-k0 added, reported only.
 #   ./ck report E019
 extends:
   - configs/base.yaml
@@ -10,7 +11,7 @@ extends:
   - configs/eval/where_what.yaml
 
 tier: gate
-requires_gates: [G19]
+requires_gates: [G18]          # Amendment 2: G19 failed, so W1/R1 only, which G18 supports
 
 condition: t-refcoco-divprune
 conditions:                   # DivPrune: max-min diversity over the projector output, masked as FastV masks (layers ≥ 2);
@@ -19,21 +20,23 @@ conditions:                   # DivPrune: max-min diversity over the projector o
   t-textvqa-divprune:        {kind: divprune, keep_ratio: 0.25, k_layer: 2, dataset: textvqa}
   t-countbench-divprune:     {kind: divprune, keep_ratio: 0.25, k_layer: 2, dataset: countbench}
   t-chartqa-divprune:        {kind: divprune, keep_ratio: 0.25, k_layer: 2, dataset: chartqa}
+  t-refcoco-divprune-k0:     {kind: divprune, keep_ratio: 0.25, k_layer: 0, dataset: refcoco}   # hidden in every layer, DivPrune's placement
+  t-textvqa-divprune-k0:     {kind: divprune, keep_ratio: 0.25, k_layer: 0, dataset: textvqa}
   t-refcoco-downsample:      {kind: downsample, token_ratio: 0.25, dataset: refcoco}
   t-textvqa-downsample:      {kind: downsample, token_ratio: 0.25, dataset: textvqa}
   t-countbench-downsample:   {kind: downsample, token_ratio: 0.25, dataset: countbench}
   t-chartqa-downsample:      {kind: downsample, token_ratio: 0.25, dataset: chartqa}
-run_conditions: [t-refcoco-divprune, t-textvqa-divprune, t-countbench-divprune, t-chartqa-divprune, t-refcoco-downsample, t-textvqa-downsample, t-countbench-downsample, t-chartqa-downsample]
+run_conditions: [t-refcoco-divprune, t-textvqa-divprune, t-refcoco-divprune-k0, t-textvqa-divprune-k0, t-refcoco-downsample, t-textvqa-downsample]
 
 smoke:
-  only: [t-refcoco-divprune, t-refcoco-downsample]
+  only: [t-refcoco-divprune, t-refcoco-divprune-k0, t-refcoco-downsample]
   set: ["item_limit=2"]
   jobs: 2
   show: [id, visual_tokens, full_visual_tokens, visible_visual_frac, cover_interior, cover_border, extracted_answer,
          score, output_tokens]
 
 dryrun:
-  needs: [E016, E017, E018]
+  needs: [E016, E017]
   prepare: ["{python} -m cuekeep.testing.fake_wherewhat {tmp}/ww --n 4"]
   set:
     - "datasets.refcoco.from_disk={tmp}/ww/refcoco"
@@ -50,7 +53,9 @@ dryrun:
 
 gate:
   id: G20
-  baseline_runs: [runs/E016-where-what-floor, runs/E017-where-what-h1-split, runs/E018-where-what-h2-reasoning]
+  baseline_runs: [runs/E016-where-what-floor, runs/E017-where-what-h1-split]
+  datasets: [refcoco, textvqa]   # Amendment 2: the cells the rule reads (W1, R1)
   methods: [divprune, downsample]
-  recover_min: 0.5            # recovers ≥ half of FastV's loss on both W cells ...
-  r_tolerance_pts: 3          # ... while staying within 3 points of FastV on both R cells
+  report_only: [divprune-k0]     # Amendment 2: shown beside the methods, never decides
+  recover_min: 0.5            # recovers ≥ half of FastV's loss on W1 ...
+  r_tolerance_pts: 3          # ... while staying within 3 points of FastV on R1
