@@ -1,0 +1,14 @@
+{
+  "i-chartqa-fastv": "runs/E018-where-what-h2-reasoning/i-chartqa-fastv",
+  "i-chartqa-random": "runs/E018-where-what-h2-reasoning/i-chartqa-random",
+  "i-countbench-fastv": "runs/E018-where-what-h2-reasoning/i-countbench-fastv",
+  "i-countbench-random": "runs/E018-where-what-h2-reasoning/i-countbench-random",
+  "i-refcoco-fastv": "runs/E018-where-what-h2-reasoning/i-refcoco-fastv",
+  "i-refcoco-random": "runs/E018-where-what-h2-reasoning/i-refcoco-random",
+  "i-textvqa-fastv": "runs/E018-where-what-h2-reasoning/i-textvqa-fastv",
+  "i-textvqa-random": "runs/E018-where-what-h2-reasoning/i-textvqa-random",
+  "t-chartqa-fastv": "runs/E018-where-what-h2-reasoning/t-chartqa-fastv",
+  "t-chartqa-random": "runs/E018-where-what-h2-reasoning/t-chartqa-random",
+  "t-countbench-fastv": "runs/E018-where-what-h2-reasoning/t-countbench-fastv",
+  "t-countbench-random": "runs/E018-where-what-h2-reasoning/t-countbench-random"
+}

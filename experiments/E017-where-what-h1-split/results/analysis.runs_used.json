@@ -1,0 +1,6 @@
+{
+  "t-refcoco-fastv": "runs/E017-where-what-h1-split/t-refcoco-fastv",
+  "t-refcoco-random": "runs/E017-where-what-h1-split/t-refcoco-random",
+  "t-textvqa-fastv": "runs/E017-where-what-h1-split/t-textvqa-fastv",
+  "t-textvqa-random": "runs/E017-where-what-h1-split/t-textvqa-random"
+}

@@ -1,0 +1,18 @@
+{
+  "i-chartqa-blank": "runs/E016-where-what-floor/i-chartqa-blank",
+  "i-chartqa-full": "runs/E016-where-what-floor/i-chartqa-full",
+  "i-countbench-blank": "runs/E016-where-what-floor/i-countbench-blank",
+  "i-countbench-full": "runs/E016-where-what-floor/i-countbench-full",
+  "i-refcoco-blank": "runs/E016-where-what-floor/i-refcoco-blank",
+  "i-refcoco-full": "runs/E016-where-what-floor/i-refcoco-full",
+  "i-textvqa-blank": "runs/E016-where-what-floor/i-textvqa-blank",
+  "i-textvqa-full": "runs/E016-where-what-floor/i-textvqa-full",
+  "t-chartqa-blank": "runs/E016-where-what-floor/t-chartqa-blank",
+  "t-chartqa-full": "runs/E016-where-what-floor/t-chartqa-full",
+  "t-countbench-blank": "runs/E016-where-what-floor/t-countbench-blank",
+  "t-countbench-full": "runs/E016-where-what-floor/t-countbench-full",
+  "t-refcoco-blank": "runs/E016-where-what-floor/t-refcoco-blank",
+  "t-refcoco-full": "runs/E016-where-what-floor/t-refcoco-full",
+  "t-textvqa-blank": "runs/E016-where-what-floor/t-textvqa-blank",
+  "t-textvqa-full": "runs/E016-where-what-floor/t-textvqa-full"
+}

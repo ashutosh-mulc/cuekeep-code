@@ -1,0 +1,40 @@
+{
+  "exp_id": "E014-dstp-detector-under-image-removal",
+  "name": "summary",
+  "tag": null,
+  "started": "2026-12-21T23:19:58",
+  "attempts": [
+    {
+      "n": 1,
+      "started": "2026-12-21T23:19:58",
+      "host": "<job-host>",
+      "pid": 488988,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E014-dstp-detector-under-image-removal/config.gate.yaml",
+        "summary",
+        "--prefix",
+        ""
+      ],
+      "git_sha": "2a042e051b9edfa90a421a33f42b7a11659576ee",
+      "git_dirty": false,
+      "status": "ok",
+      "ended": "2026-12-21T23:20:11",
+      "seconds": 12.8
+    }
+  ],
+  "git_sha": "2a042e051b9edfa90a421a33f42b7a11659576ee",
+  "git_dirty": false,
+  "argv": [
+    "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+    "worker",
+    "<home>/Research/ICML2027/cuekeep-code/experiments/E014-dstp-detector-under-image-removal/config.gate.yaml",
+    "summary",
+    "--prefix",
+    ""
+  ],
+  "status": "ok",
+  "ended": "2026-12-21T23:20:11",
+  "seconds": 12.8
+}

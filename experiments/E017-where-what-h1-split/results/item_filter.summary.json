@@ -1,0 +1,104 @@
+{
+  "filtered/rule": "image_needed",
+  "filtered/right_min": 0.5,
+  "filtered/source": "runs/E016-where-what-floor",
+  "filtered/n_items": {
+    "t-refcoco": 88,
+    "t-textvqa": 77,
+    "i-chartqa": 61,
+    "i-countbench": 80,
+    "i-refcoco": 81,
+    "i-textvqa": 80,
+    "t-chartqa": 68,
+    "t-countbench": 91
+  },
+  "filtered/d_W1_fastv": -34.1,
+  "filtered/d_R1_fastv": -2.3,
+  "filtered/d_W1_random": -22.7,
+  "filtered/d_R1_random": -30.4,
+  "filtered/p_holm": {
+    "fastv W1": 0.0,
+    "random R1": 0.0,
+    "random W1": 0.0,
+    "fastv \u2212 random W1": 0.1278,
+    "fastv R1": 1.0
+  },
+  "filtered/verdict": "holds",
+  "filtered/pass": true,
+  "filtered/boxes": {
+    "t-refcoco-fastv": {
+      "n": 85,
+      "iou_median": 0.7053114399574457,
+      "area_ratio_median": 0.9091135117663878,
+      "shift_mean": {
+        "top": {
+          "left": 12.4,
+          "top": 62.8,
+          "right": 53.8,
+          "bottom": 41.9,
+          "n": 8
+        },
+        "middle": {
+          "left": -13.1,
+          "top": 2.2,
+          "right": -42.6,
+          "bottom": -31.5,
+          "n": 61
+        },
+        "bottom": {
+          "left": 64.0,
+          "top": -55.3,
+          "right": 68.9,
+          "bottom": -10.5,
+          "n": 16
+        }
+      }
+    },
+    "t-refcoco-random": {
+      "n": 87,
+      "iou_median": 0.7066027524354415,
+      "area_ratio_median": 0.9811611636524529,
+      "shift_mean": {
+        "top": {
+          "left": 9.1,
+          "top": 8.4,
+          "right": 0.4,
+          "bottom": -12.1,
+          "n": 9
+        },
+        "middle": {
+          "left": 5.8,
+          "top": -19.0,
+          "right": 22.1,
+          "bottom": -33.2,
+          "n": 62
+        },
+        "bottom": {
+          "left": -15.9,
+          "top": -23.9,
+          "right": 21.1,
+          "bottom": 1.7,
+          "n": 16
+        }
+      }
+    }
+  },
+  "filtered/coverage": {
+    "t-refcoco-fastv": {
+      "n_ring": 88,
+      "n_interior": 88,
+      "interior": 0.19422272727272727,
+      "border": 0.3224102272727273,
+      "outside": 0.25835862068965515,
+      "interior_gt_border_share": 0.19318181818181818
+    },
+    "t-refcoco-random": {
+      "n_ring": 88,
+      "n_interior": 88,
+      "interior": 0.25274318181818184,
+      "border": 0.2478,
+      "outside": 0.25096666666666667,
+      "interior_gt_border_share": 0.5
+    }
+  }
+}

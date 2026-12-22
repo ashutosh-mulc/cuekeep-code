@@ -15,7 +15,7 @@ and total response time?
 prune-once methods at the same budget, with the largest gap on high-resolution benchmarks. Traces
 do not get longer (Q5).
 
-**Setup (both tiers).** VLMEvalKit harness from E002; the model's own sampling; per-sample seeds
+**Setup (both tiers).** the in-repo harness of E002; the model's own sampling; per-sample seeds
 shared across methods; `max_new_tokens` 40960. Budgets are matched in visual-KV bytes on the GPU.
 Every table reports accuracy, trace length, total response time and visual-KV bytes.
 

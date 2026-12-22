@@ -1,0 +1,20 @@
+{
+  "condition": "t-textvqa-fastv",
+  "kind": "fastv",
+  "keep_ratio": 0.25,
+  "n": 100,
+  "accuracy": 0.67,
+  "hit_cap_rate": 0.03,
+  "think_closed_rate": 0.97,
+  "mean_output_tokens": 361.26,
+  "mean_visible_visual_frac": 0.25,
+  "generation_hours": 0.6665869444444443,
+  "wall_clock_hours_this_attempt": 0.6675032936202155,
+  "attempts": [
+    1
+  ],
+  "dataset": "textvqa",
+  "model_key": "thinking",
+  "model_id": "Qwen/Qwen3-VL-4B-Thinking",
+  "mean_score": 0.775
+}

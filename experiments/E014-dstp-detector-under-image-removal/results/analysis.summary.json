@@ -1,0 +1,156 @@
+{
+  "gate/n_units": 216,
+  "gate/n_problems": 83,
+  "gate/units_not_used": {
+    "mask_never_fired": 17,
+    "mask_too_early": 3,
+    "masked_trace_too_short": 7,
+    "unmasked_trace_too_short": 6
+  },
+  "signal/rvis_cos/1/auroc": 0.5066229423868313,
+  "signal/rvis_cos/1/auroc_ci": [
+    0.4852256121472227,
+    0.5265820095643284
+  ],
+  "signal/rvis_cos/1/effect": 0.0004720509259259271,
+  "signal/rvis_cos/1/effect_ci": [
+    -0.0008514405700188278,
+    0.0017761180341352087
+  ],
+  "signal/rvis_cos/1/reading": "no_reaction",
+  "signal/rvis_cos/1/n": 216,
+  "signal/rvis_cos/18/auroc": 0.47744127229080935,
+  "signal/rvis_cos/18/auroc_ci": [
+    0.43502948513799655,
+    0.522244437731959
+  ],
+  "signal/rvis_cos/18/effect": -0.0014090324074074107,
+  "signal/rvis_cos/18/effect_ci": [
+    -0.0037050879934479954,
+    0.0013701398799615917
+  ],
+  "signal/rvis_cos/18/reading": "no_reaction",
+  "signal/rvis_cos/18/n": 216,
+  "signal/rvis_cos/35/auroc": 0.514778377914952,
+  "signal/rvis_cos/35/auroc_ci": [
+    0.4701108613784,
+    0.5569303133746475
+  ],
+  "signal/rvis_cos/35/effect": 0.001624449074074072,
+  "signal/rvis_cos/35/effect_ci": [
+    -0.0029015048852922666,
+    0.005899520028031553
+  ],
+  "signal/rvis_cos/35/reading": "no_reaction",
+  "signal/rvis_cos/35/n": 216,
+  "signal/key_mass/1/auroc": 0.5673546810699589,
+  "signal/key_mass/1/auroc_ci": [
+    0.5283260213133978,
+    0.6049999135972856
+  ],
+  "signal/key_mass/1/effect": 0.0002425972222222222,
+  "signal/key_mass/1/effect_ci": [
+    0.0001026382257855942,
+    0.0003895068022057932
+  ],
+  "signal/key_mass/1/reading": "no_reaction",
+  "signal/key_mass/1/n": 216,
+  "signal/key_mass/18/auroc": 0.6195987654320988,
+  "signal/key_mass/18/auroc_ci": [
+    0.5758859605735858,
+    0.6639103868560191
+  ],
+  "signal/key_mass/18/effect": 0.007573314814814815,
+  "signal/key_mass/18/effect_ci": [
+    0.004825851334982242,
+    0.01056734830147552
+  ],
+  "signal/key_mass/18/reading": "weak",
+  "signal/key_mass/18/n": 216,
+  "signal/key_mass/35/auroc": 0.4931091392318244,
+  "signal/key_mass/35/auroc_ci": [
+    0.45616110458517123,
+    0.5305299665276408
+  ],
+  "signal/key_mass/35/effect": -4.217129629629631e-05,
+  "signal/key_mass/35/effect_ci": [
+    -0.00013946442575994589,
+    5.708271092919909e-05
+  ],
+  "signal/key_mass/35/reading": "no_reaction",
+  "signal/key_mass/35/n": 216,
+  "signal/entropy/auroc": 0.4679355281207133,
+  "signal/entropy/auroc_ci": [
+    0.42491171127375954,
+    0.516275359885639
+  ],
+  "signal/entropy/effect": -0.01071056944444444,
+  "signal/entropy/effect_ci": [
+    -0.033472842665724846,
+    0.012531757920776215
+  ],
+  "signal/entropy/reading": "no_reaction",
+  "signal/entropy/n": 216,
+  "gate/primary": "rvis_cos/1",
+  "gate/primary_auroc": 0.5066229423868313,
+  "gate/primary_auroc_ci": [
+    0.4852256121472227,
+    0.5265820095643284
+  ],
+  "gate/primary_effect": 0.0004720509259259271,
+  "gate/primary_effect_ci": [
+    -0.0008514405700188278,
+    0.0017761180341352087
+  ],
+  "gate/verdict": "no_reaction",
+  "gate/pass": false,
+  "gate/readings": {
+    "rvis_cos/1": "no_reaction",
+    "rvis_cos/18": "no_reaction",
+    "rvis_cos/35": "no_reaction",
+    "key_mass/1": "no_reaction",
+    "key_mass/18": "weak",
+    "key_mass/35": "no_reaction",
+    "entropy": "no_reaction"
+  },
+  "secondary/hit_rate": 0.8240740740740741,
+  "secondary/false_alarm_rate": 0.8240740740740741,
+  "secondary/hit_minus_false_alarm": 0.0,
+  "secondary/hit_minus_false_alarm_ci": [
+    -0.03588255585090193,
+    0.03687062638675546
+  ],
+  "secondary/below_tau_change_masked": 0.009584819444444444,
+  "secondary/below_tau_change_null": 0.006763620370370371,
+  "by_frac/0.25/auroc": 0.515625,
+  "by_frac/0.25/n": 80,
+  "by_frac/0.5/auroc": 0.4945184685444426,
+  "by_frac/0.5/n": 77,
+  "by_frac/0.75/auroc": 0.517954610744039,
+  "by_frac/0.75/n": 59,
+  "thinking_only/auroc": 0.512890625,
+  "thinking_only/n": 160,
+  "selectivity/full/per_1000_median": 17.386091,
+  "selectivity/full/below_tau_median": 0.049383,
+  "selectivity/full/any_trigger_rate": 0.9518072289156626,
+  "selectivity/img-f25/per_1000_median": 17.530488,
+  "selectivity/img-f25/below_tau_median": 0.051539,
+  "selectivity/img-f25/any_trigger_rate": 0.9879518072289156,
+  "selectivity/img-f50/per_1000_median": 17.667845,
+  "selectivity/img-f50/below_tau_median": 0.053531,
+  "selectivity/img-f50/any_trigger_rate": 0.963855421686747,
+  "selectivity/img-f75/per_1000_median": 18.221574,
+  "selectivity/img-f75/below_tau_median": 0.061728,
+  "selectivity/img-f75/any_trigger_rate": 0.963855421686747,
+  "selectivity/img-f0/per_1000_median": 16.290727,
+  "selectivity/img-f0/below_tau_median": 0.039261,
+  "selectivity/img-f0/any_trigger_rate": 0.963855421686747,
+  "selectivity/fastv33/per_1000_median": 16.923077,
+  "selectivity/fastv33/below_tau_median": 0.053116,
+  "selectivity/fastv33/any_trigger_rate": 0.963855421686747,
+  "selectivity/vo-img-f0/per_1000_median": 31.650485,
+  "selectivity/vo-img-f0/below_tau_median": 0.153339,
+  "selectivity/vo-img-f0/any_trigger_rate": 1.0,
+  "selectivity/item_auroc_f0_changed": 0.5162835249042146,
+  "gate/flag_steps_length_mismatch": 0
+}

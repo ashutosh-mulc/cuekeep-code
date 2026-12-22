@@ -1,0 +1,15 @@
+{
+  "filtered/rule": "image_needed",
+  "filtered/right_min": 0.5,
+  "filtered/source": "runs/E016-where-what-floor",
+  "filtered/n_items": {
+    "i-chartqa": 61,
+    "i-countbench": 80,
+    "i-refcoco": 81,
+    "i-textvqa": 80,
+    "t-chartqa": 68,
+    "t-countbench": 91,
+    "t-refcoco": 88,
+    "t-textvqa": 77
+  }
+}

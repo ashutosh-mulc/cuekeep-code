@@ -1,0 +1,57 @@
+{
+  "exp_id": "E016-where-what-floor",
+  "name": "t-refcoco-blank",
+  "tag": null,
+  "started": "2026-12-21T12:17:25",
+  "attempts": [
+    {
+      "n": 1,
+      "started": "2026-12-21T12:17:25",
+      "host": "<job-host>",
+      "pid": 283867,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E016-where-what-floor/config.gate.yaml",
+        "t-refcoco-blank",
+        "--prefix",
+        "",
+        "--set",
+        "datasets.refcoco.from_disk=<home>/HF_CACHE/from_disk/refcoco",
+        "--set",
+        "datasets.textvqa.from_disk=<home>/HF_CACHE/from_disk/textvqa",
+        "--set",
+        "datasets.countbench.from_disk=<home>/HF_CACHE/from_disk/countbench",
+        "--set",
+        "datasets.chartqa.from_disk=<home>/HF_CACHE/from_disk/chartqa"
+      ],
+      "git_sha": "2a042e051b9edfa90a421a33f42b7a11659576ee",
+      "git_dirty": true,
+      "status": "ok",
+      "loaded": "2026-12-21T12:17:31",
+      "ended": "2026-12-21T12:40:28",
+      "seconds": 1383.0
+    }
+  ],
+  "git_sha": "2a042e051b9edfa90a421a33f42b7a11659576ee",
+  "git_dirty": true,
+  "argv": [
+    "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+    "worker",
+    "<home>/Research/ICML2027/cuekeep-code/experiments/E016-where-what-floor/config.gate.yaml",
+    "t-refcoco-blank",
+    "--prefix",
+    "",
+    "--set",
+    "datasets.refcoco.from_disk=<home>/HF_CACHE/from_disk/refcoco",
+    "--set",
+    "datasets.textvqa.from_disk=<home>/HF_CACHE/from_disk/textvqa",
+    "--set",
+    "datasets.countbench.from_disk=<home>/HF_CACHE/from_disk/countbench",
+    "--set",
+    "datasets.chartqa.from_disk=<home>/HF_CACHE/from_disk/chartqa"
+  ],
+  "status": "ok",
+  "ended": "2026-12-21T12:40:28",
+  "seconds": 1383.0
+}

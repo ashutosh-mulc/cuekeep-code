@@ -7,8 +7,19 @@ repro_lock: null
 repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment (torch/transformers/CUDA/GPU) are recorded per condition in runs/E017-where-what-h1-split/<condition>/."
 planned_vs_executed:
   - planned: "Gate G18 conditions on 100 seeded items per dataset, then `./ck analyze` (gate/* values)"
-    executed: false
-    skip_reason: "not yet run"
-negative_results: []
+    executed: true
+    result_file: "experiments/E017-where-what-h1-split/results/analysis.md"
+  - planned: "Exploratory follow-ups decided after the results (2026-12-22, not pre-registered): failure anatomy, kept-box coverage vs correctness, trace length, smoke reproducibility, FastV vs random on both tasks; then, in the full audit the same day, shared and selection-specific losses, task by selection interaction, other IoU thresholds and box geometry, agreement with Full, traces saying the object is absent, wall time"
+    executed: true
+    result_file: "experiments/E017-where-what-h1-split/results/exploratory.md"
+  - planned: "Laptop audit of the curated runs (2026-12-22, after the results; decides nothing): every item rescored from its raw output with the committed scorer, run integrity (`python scripts/audit_wherewhat.py E017`)"
+    executed: true
+    result_file: "experiments/E017-where-what-h1-split/results/audit.md"
+negative_results:
+  - description: "The pre-registered kept-token prediction (a reported diagnostic, not the decision rule) failed: it said FastV keeps the GT box interior and drops the border. FastV keeps 0.197 of the interior cells, 0.312 of the border ring and 0.260 outside the box (random 0.25 each), interior > border on 22 % of items. FastV keeps less of the referred object than random selection does."
+    result_file: experiments/E017-where-what-h1-split/results/analysis.md
 known_limitations:
   - "Gate sample of 100 items per dataset: a paired difference has a standard error of about 3–5 points, so thresholds of 3 points sit inside the noise; the gate decides on point estimates as pre-registered."
+  - "The server's local code changes at commit 2a042e0 are not in the archive (a plain encode_dir.sh of runs/, not ./ck report). Each condition's config.yaml matches config.gate.yaml except the server's dataset paths (from_disk), the run prefix and the recorded G17 override. Rescoring all 400 items from their raw outputs with the committed scorer reproduced every stored score, and every pruned item masked 34 layers at every generated token."
+  - "FastV against random on RefCOCO is unresolved on all 100 items at every IoU threshold (−3 / −8 / −4 points at 0.3 / 0.5 / 0.7; mean IoU −0.026 [−0.094, +0.042]). The where/what asymmetry itself is FastV's: the task by selection interaction is −28.6 [−42.3, −15.4] points, and random costs both tasks alike."
+  - "Full is read from E016 (a separate run). No rerun floor was measured on these datasets; E016's smoke rerun reproduced 18 of 18 answers on short traces."

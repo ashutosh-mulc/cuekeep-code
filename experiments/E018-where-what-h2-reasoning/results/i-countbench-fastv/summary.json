@@ -1,0 +1,20 @@
+{
+  "condition": "i-countbench-fastv",
+  "kind": "fastv",
+  "keep_ratio": 0.25,
+  "n": 100,
+  "accuracy": 0.57,
+  "hit_cap_rate": 0.0,
+  "think_closed_rate": 0.0,
+  "mean_output_tokens": 2.05,
+  "mean_visible_visual_frac": 0.24987220000000002,
+  "generation_hours": 0.01934777777777778,
+  "wall_clock_hours_this_attempt": 0.020725803640153674,
+  "attempts": [
+    1
+  ],
+  "dataset": "countbench",
+  "model_key": "instruct",
+  "model_id": "Qwen/Qwen3-VL-4B-Instruct",
+  "mean_score": 0.57
+}

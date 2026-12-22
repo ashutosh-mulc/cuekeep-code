@@ -1,0 +1,61 @@
+{
+  "exp_id": "E018-where-what-h2-reasoning",
+  "name": "i-countbench-fastv",
+  "tag": null,
+  "started": "2026-12-21T18:14:27",
+  "attempts": [
+    {
+      "n": 1,
+      "started": "2026-12-21T18:14:27",
+      "host": "<job-host>",
+      "pid": 644181,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E018-where-what-h2-reasoning/config.gate.yaml",
+        "i-countbench-fastv",
+        "--prefix",
+        "",
+        "--set",
+        "datasets.refcoco.from_disk=<home>/HF_CACHE/from_disk/refcoco",
+        "--set",
+        "datasets.textvqa.from_disk=<home>/HF_CACHE/from_disk/textvqa",
+        "--set",
+        "datasets.countbench.from_disk=<home>/HF_CACHE/from_disk/countbench",
+        "--set",
+        "datasets.chartqa.from_disk=<home>/HF_CACHE/from_disk/chartqa",
+        "--override-gates",
+        "G18: gate/pass true in runs/E017-where-what-h1-split/analysis (the ledger is updated on the laptop)"
+      ],
+      "git_sha": "2a042e051b9edfa90a421a33f42b7a11659576ee",
+      "git_dirty": true,
+      "status": "ok",
+      "loaded": "2026-12-21T18:14:34",
+      "ended": "2026-12-21T18:15:49",
+      "seconds": 81.6
+    }
+  ],
+  "git_sha": "2a042e051b9edfa90a421a33f42b7a11659576ee",
+  "git_dirty": true,
+  "argv": [
+    "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+    "worker",
+    "<home>/Research/ICML2027/cuekeep-code/experiments/E018-where-what-h2-reasoning/config.gate.yaml",
+    "i-countbench-fastv",
+    "--prefix",
+    "",
+    "--set",
+    "datasets.refcoco.from_disk=<home>/HF_CACHE/from_disk/refcoco",
+    "--set",
+    "datasets.textvqa.from_disk=<home>/HF_CACHE/from_disk/textvqa",
+    "--set",
+    "datasets.countbench.from_disk=<home>/HF_CACHE/from_disk/countbench",
+    "--set",
+    "datasets.chartqa.from_disk=<home>/HF_CACHE/from_disk/chartqa",
+    "--override-gates",
+    "G18: gate/pass true in runs/E017-where-what-h1-split/analysis (the ledger is updated on the laptop)"
+  ],
+  "status": "ok",
+  "ended": "2026-12-21T18:15:49",
+  "seconds": 81.6
+}

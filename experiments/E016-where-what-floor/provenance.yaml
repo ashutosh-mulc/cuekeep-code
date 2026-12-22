@@ -7,8 +7,18 @@ repro_lock: null
 repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment (torch/transformers/CUDA/GPU) are recorded per condition in runs/E016-where-what-floor/<condition>/."
 planned_vs_executed:
   - planned: "Gate G17 conditions on 100 seeded items per dataset, then `./ck analyze` (gate/* values)"
-    executed: false
-    skip_reason: "not yet run"
+    executed: true
+    result_file: "experiments/E016-where-what-floor/results/analysis.md"
+  - planned: "Laptop audit of the curated runs (2026-12-22, after the results; decides nothing): every item rescored from its raw output with the committed scorer, run integrity, ChartQA format sensitivity (`python scripts/audit_wherewhat.py E016`)"
+    executed: true
+    result_file: "experiments/E016-where-what-floor/results/audit.md"
+  - planned: "Exploratory follow-ups decided after the results (2026-12-22, not pre-registered): answers without the image, Thinking vs Instruct paired per item, TextVQA disagreements"
+    executed: true
+    result_file: "experiments/E016-where-what-floor/results/exploratory.md"
 negative_results: []
 known_limitations:
   - "Gate sample of 100 items per dataset: a paired difference has a standard error of about 3–5 points, so thresholds of 3 points sit inside the noise; the gate decides on point estimates as pre-registered."
+  - "The server's local code changes at commit 2a042e0 are not in the archive (a plain encode_dir.sh of runs/, not ./ck report). Rescoring all 1,600 items from their raw outputs with the committed scorer reproduced every stored score, so the scoring at least was the committed code."
+  - "ChartQA's pre-registered metric (pix2struct relaxed accuracy) also scores format: 13 of Thinking's 21 Full misses are format only ('56.6%' for 56.6, a parenthetical or list gold, 'U.S.' losing its final period to the answer extraction, an unevaluated '62/29'). A format-lenient reading gives Thinking 92 instead of 79 and Instruct 73 instead of 71, which turns the models' ChartQA comparison from +8 [−3, +19] into +19 [+10, +27]. Its 5 % tolerance also credits any year within about ±100 years, so the 7 year items score without the image and cannot show a reading loss."
+  - "CountBenchQA and ChartQA items come from their test splits (CountBenchQA has no other); no method or threshold is tuned on them."
+  - "E016's wall-time estimates for the later gates come from Full's seconds per item. E017's pruned conditions took 1.0 h against the 0.3 h estimated: they write 2–4 times as many tokens, most of them in the few traces that reach the 8,192-token cap."

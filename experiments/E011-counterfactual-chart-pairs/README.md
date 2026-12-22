@@ -145,3 +145,9 @@ task cannot show pruning hiding a failure: there is no long reasoning for prunin
 reason, not tested here, is that the printed value labels let the model read the edited bar from very few
 tokens. This is a result about the task as well as about
 pruning: on easy, short-trace perception, 33 % pruning is harmless.
+
+### DSTP correction (2026-12-22; after the decision)
+`dstp` re-selected tokens with one softmax over all visual tokens; the paper uses two
+([decisions/0008](../../research/decisions/0008-pruning-faithfulness-gates.md), Correction). `fastv-matched`
+took its budget from that run, so both are affected. Rerun all four conditions (about 33 min the first time):
+`./ck run E011 --gpus 0`. Until then the DSTP and budget-matched numbers above are the old variant's.

@@ -1,0 +1,40 @@
+{
+  "exp_id": "E015-image-need-by-step-and-layer",
+  "name": "dstp",
+  "tag": null,
+  "started": "2026-12-21T18:44:58",
+  "attempts": [
+    {
+      "n": 1,
+      "started": "2026-12-21T18:44:58",
+      "host": "<job-host>",
+      "pid": 651698,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E015-image-need-by-step-and-layer/config.gate.yaml",
+        "dstp",
+        "--prefix",
+        ""
+      ],
+      "git_sha": "2a042e051b9edfa90a421a33f42b7a11659576ee",
+      "git_dirty": true,
+      "status": "ok",
+      "ended": "2026-12-21T20:30:39",
+      "seconds": 6340.8
+    }
+  ],
+  "git_sha": "2a042e051b9edfa90a421a33f42b7a11659576ee",
+  "git_dirty": true,
+  "argv": [
+    "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+    "worker",
+    "<home>/Research/ICML2027/cuekeep-code/experiments/E015-image-need-by-step-and-layer/config.gate.yaml",
+    "dstp",
+    "--prefix",
+    ""
+  ],
+  "status": "ok",
+  "ended": "2026-12-21T20:30:39",
+  "seconds": 6340.8
+}

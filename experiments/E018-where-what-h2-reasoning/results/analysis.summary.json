@@ -1,0 +1,41 @@
+{
+  "gate/floor_pts/countbench": 91.0,
+  "gate/floor_pts/chartqa": 68.0,
+  "gate/d_W2_fastv": -41.0,
+  "gate/d_R2_fastv": -42.0,
+  "gate/split_pts": 1.0,
+  "gate/split_ci": [
+    -13.0,
+    16.0
+  ],
+  "gate/rescue_pts": -17.0,
+  "gate/rescue_ci": [
+    -29.0,
+    -5.0
+  ],
+  "gate/split_survives": false,
+  "gate/rescues": false,
+  "gate/floor_ok": true,
+  "gate/instruct_d_fastv": {
+    "W1": -31.0,
+    "R1": -4.0,
+    "W2": -24.0,
+    "R2": -33.0
+  },
+  "gate/p_holm": {
+    "t random R2": 0.0,
+    "t random W2": 0.0,
+    "t fastv W2": 0.0,
+    "i random W2": 0.0,
+    "i random R2": 0.0,
+    "t fastv R2": 0.0,
+    "i fastv R2": 0.0,
+    "i fastv W1": 0.0,
+    "i fastv W2": 0.0,
+    "i random R1": 0.0075,
+    "i random W1": 0.0104,
+    "i fastv R1": 0.3438
+  },
+  "gate/verdict": "does_not_survive",
+  "gate/pass": false
+}

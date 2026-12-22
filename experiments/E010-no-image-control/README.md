@@ -157,3 +157,22 @@ Wilson 95 % CIs; Δ with paired bootstrap CIs; exact McNemar p.
   `fastv-matched` condition tests this.
 - **Vision Only blank.** As expected, it removes the question: traces are short (1,645 tokens) and
   accuracy is 12 %.
+
+### Note on the G11 statistic (2026-12-22, code review; after the decision, changes nothing)
+The registered rule uses FastV − No image, which also shrinks when FastV itself damages the model. The contrast
+that answers "does MathVerse need the image?" is Full − No image: +30 points. G11 passed at exactly +15.0 because
+FastV lost 15. Cite Full − No image for that question (queue item P3).
+
+### DSTP correction (2026-12-22; after the decision, G11 unaffected)
+The `dstp` runs of 2026-11-27 re-selected tokens with one softmax over all visual tokens. The paper uses two
+([decisions/0008](../../research/decisions/0008-pruning-faithfulness-gates.md), Correction). Their accuracy,
+budget, cap rate and trigger counts above are that variant's. The verdict uses FastV − blank only.
+Rerun, `dstp` only (the two arms may run at the same time):
+
+```bash
+./ck run E010 --only dstp --prefix vd- --set dataset.version=vision_dominant --gpus 0
+./ck run E010 --only dstp --prefix vo- --set dataset.version=vision_only --gpus 0
+```
+
+The new runs use torch 2.11.0; the `full`, `fastv33` and `blank` runs above used 2.15.0. E013's `full` and
+`fastv33` are on 2.11.0, on the 83 Vision Dominant problems that G11's `full` finished (queue item P8).

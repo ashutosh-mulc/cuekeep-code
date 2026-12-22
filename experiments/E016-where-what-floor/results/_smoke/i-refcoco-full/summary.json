@@ -1,0 +1,20 @@
+{
+  "condition": "i-refcoco-full",
+  "kind": "full",
+  "keep_ratio": null,
+  "n": 3,
+  "accuracy": 0.6666666666666666,
+  "hit_cap_rate": 0.0,
+  "think_closed_rate": 0.0,
+  "mean_output_tokens": 40.333333333333336,
+  "mean_visible_visual_frac": 1.0,
+  "generation_hours": 0.0018905555555555555,
+  "wall_clock_hours_this_attempt": 0.0019174367189407349,
+  "attempts": [
+    1
+  ],
+  "dataset": "refcoco",
+  "model_key": "instruct",
+  "model_id": "Qwen/Qwen3-VL-4B-Instruct",
+  "mean_score": 0.6666666666666666
+}

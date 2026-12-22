@@ -1,0 +1,20 @@
+{
+  "condition": "t-chartqa-full",
+  "kind": "full",
+  "keep_ratio": null,
+  "n": 100,
+  "accuracy": 0.79,
+  "hit_cap_rate": 0.0,
+  "think_closed_rate": 1.0,
+  "mean_output_tokens": 339.89,
+  "mean_visible_visual_frac": 1.0,
+  "generation_hours": 0.3830994444444445,
+  "wall_clock_hours_this_attempt": 0.3838895301686393,
+  "attempts": [
+    1
+  ],
+  "dataset": "chartqa",
+  "model_key": "thinking",
+  "model_id": "Qwen/Qwen3-VL-4B-Thinking",
+  "mean_score": 0.79
+}

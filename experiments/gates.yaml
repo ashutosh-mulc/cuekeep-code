@@ -187,48 +187,123 @@ gates:
     unlocks:
     - need-specific detector test or per-step reliance probe (human)
     - DSTP-detector main tier (human)
-    status: pending
-    note: Pre-registered 2026-12-15 in E014's README; thresholds approved unchanged 2026-12-17 (review delegated by the human). No generation; runs on the CPU where E013's step logs are.
+    status: failed
+    note: 'Verdict no_reaction. AUROC 0.507 [0.485, 0.527] of DSTP''s score (rvis_cos/1), trace with the
+      image hidden from step t vs the unmasked rerun at the same t; paired difference +0.0005 [-0.0009,
+      +0.0018]; 216 units on 83 problems. The simulated trigger fires in [t, t+128) in 82.4 % of masked
+      and 82.4 % of unmasked traces. No signal reads ''reacts'' (key_mass/18: weak, 0.62). AUROC and difference
+      recomputed on the laptop from the unit rows. Server run clean at 2a042e05. Result for the paper''s
+      DSTP question; (human) whether DSTP work continues.'
+    evidence: runs/E014-dstp-detector-under-image-removal/analysis
+    decided_by: agent
+    decided: '2026-12-22'
   G16:
-    title: When and where does the thinking model need the image, and where does DSTP's repair come from? (teacher-forced, E013's traces)
+    title: When and where does the thinking model need the image, and where does DSTP's repair come from?
+      (teacher-forced, E013's traces)
     experiment: E015-image-need-by-step-and-layer
     unlocks:
-    - free-generation test of an early-image schedule vs DSTP and FastV on MathVerse Vision Dominant (main tier, not built)
-    status: pending
-    note: Pre-registered 2026-12-17 in E015's README; Amendment 1 the same day, before any run (the human delegated the threshold review; A reads the reasoning steps). Approved. Teacher-forced passes on the GPU where E013's token ids are.
+    - free-generation test of an early-image schedule vs DSTP and FastV on MathVerse Vision Dominant (main
+      tier, not built)
+    status: failed
+    note: 'A1 late, so the gate fails: the same-steps reasoning-KL ratio (image hidden from step t vs
+      from step 0) is 0.68 at t=256, 0.52 at t=1024, never <= 0.10 (83 traces; noise floor below 0.02).
+      Recomputed on the laptop. B4 is true (sched256 repairs 0.79 of FastV''s KL departure vs DSTP 0.02).
+      A2 top-sixth, A3 mid. B1-B3 read no_repair; the DSTP passes used the joint-softmax re-selection
+      (runs before 2026-12-22), not the paper''s two, so they are not paper-literal. A1 does not involve
+      DSTP. Exploratory: half of the KL mass from hiding the image from step 0 falls in the first 256
+      of a median 2,356 steps. (human) direction.'
+    evidence: runs/E015-image-need-by-step-and-layer/analysis
+    decided_by: agent
+    decided: '2026-12-22'
   G17:
-    title: '"Where vs what" G0: does each task need the image (Full − No image ≥ 20 points, Thinking), and how long are the traces? (RefCOCO, TextVQA, CountBenchQA, ChartQA; Thinking and Instruct)'
+    title: '"Where vs what" G0: does each task need the image (Full − No image ≥ 20 points, Thinking),
+      and how long are the traces? (RefCOCO, TextVQA, CountBenchQA, ChartQA; Thinking and Instruct)'
     experiment: E016-where-what-floor
     unlocks:
     - G18
-    status: pending
-    note: Pre-registered 2026-12-17 from the human's plan "Narrow experimental design, where vs what" (research/where_vs_what_design.md); the thresholds are the human's. Passes when W1 (RefCOCO) and R1 (TextVQA) are kept; W2/R2 keep flags are read by G19.
+    status: passed
+    note: 'All four Thinking datasets pass the >= 20 pt floor (Full - blank, n=100): W1 refcoco +88.0
+      [81.0, 94.0], R1 textvqa +73.7 [65.5, 81.4], W2 countbench +91.0 [85.0, 96.0], R2 chartqa +68.0
+      [59.0, 77.0]. Instruct also >= 61 pts on all four. Unlocks G18. Audit 2026-12-22 (laptop; decides
+      nothing): all 1,600 items rescore identically from the raw outputs with the committed scorer; every
+      run at 2a042e05 with local changes, one attempt, the same 100 ids in every condition. ChartQA''s
+      official relaxed accuracy marks 13 of Thinking''s 21 Full misses wrong for format alone (lenient
+      reading 92 vs 79; Instruct 73 vs 71) and credits all 7 year items without the image. Curated runs,
+      audit.md and exploratory.md: experiments/E016-where-what-floor/results/.'
+    evidence: runs/E016-where-what-floor/analysis
+    decided_by: agent
+    decided: '2026-12-22'
   G18:
-    title: '"Where vs what" G1 (H1): does FastV 25 % keep what (R1 TextVQA) but lose where (W1 RefCOCO) in Qwen3-VL-4B-Thinking?'
+    title: '"Where vs what" G1 (H1): does FastV 25 % keep what (R1 TextVQA) but lose where (W1 RefCOCO)
+      in Qwen3-VL-4B-Thinking?'
     experiment: E017-where-what-h1-split
     unlocks:
     - G19
-    status: pending
-    note: 'Pre-registered 2026-12-17 (human''s thresholds). Holds if FastV − Full ≤ −15 points on W1 and ≥ −3 on R1; W1 loss < 10 points = negative result, stop (human); otherwise borderline (human: 50 % budget).'
+    status: passed
+    note: 'H1 holds (FastV 25% vs Full, n=100): W1 refcoco -27.0 [-37.0, -17.0] (<= -15), R1 textvqa +0.5
+      [-4.1, 5.0] (>= -3). Random 25%: W1 -19.0 [-27.0, -11.0], R1 -20.1 [-29.2, -10.9]. FastV - Random
+      W1: -8.0 [-18.0, 2.0]. Unlocks G19. Audit 2026-12-22 (laptop; decides nothing): all 400 items rescore
+      identically; 34 layers masked at every step, visible share 0.249-0.250. W1 loss holds at every IoU
+      threshold (FastV - Full -15 / -27 / -42 at 0.3 / 0.5 / 0.7; mean IoU -0.265 [-0.330, -0.203]). The
+      pre-registered kept-token prediction failed (FastV keeps less of the box than random). Curated runs,
+      audit.md and exploratory.md: experiments/E017-where-what-h1-split/results/.'
+    evidence: runs/E017-where-what-h1-split/analysis
+    decided_by: agent
+    decided: '2026-12-22'
   G19:
-    title: '"Where vs what" G2 (H2): does the split survive reasoning (W2 CountBenchQA, R2 ChartQA), and does thinking rescue it against Instruct?'
+    title: '"Where vs what" G2 (H2): does the split survive reasoning (W2 CountBenchQA, R2 ChartQA), and
+      does thinking rescue it against Instruct?'
     experiment: E018-where-what-h2-reasoning
     unlocks:
     - G20
     - G21
-    status: pending
-    note: Pre-registered 2026-12-17 (human's thresholds). Passes if (ΔW2 − ΔR2) ≤ −10 points for Thinking; rescue (Thinking's W2 loss ≥ 10 points smaller than Instruct's) is reported. Needs W2 and R2 above G17's floor.
+    status: failed
+    note: 'H2 does not hold: Thinking (dW2 - dR2) = +3.0 [-11.0, 17.0], needs <= -10. FastV - Full: CountBench
+      -41.0, ChartQA -44.0 (Instruct -24.0, -34.0). No rescue: Instruct''s W2 loss minus Thinking''s =
+      -17.0 [-29.0, -5.0]. Scorer versions 1 and 2 agree (decision 0014). ChartQA FastV traces hit the
+      8,192 cap on 28 % (Full 0 %); 27 of those 28 are loops by G14''s check. All 1,200 rows reproduce
+      with the committed version-1 scorer. On fail: (human) whether G20 runs on W1/R1 only; G20 and G21
+      stay blocked.'
+    evidence: runs/E018-where-what-h2-reasoning/analysis
+    decided_by: agent
+    decided: '2026-12-22'
   G20:
-    title: '"Where vs what" G3 (H3): is the where loss selection or budget? (DivPrune and Downsample at 25 %, all four cells)'
+    title: '"Where vs what" G3 (H3): is the where loss selection or budget? (DivPrune and Downsample at
+      25 %, all four cells)'
     experiment: E019-where-what-h3-selection
     unlocks:
-    - 'method direction (human): coverage-aware selection if selection, coarse context + detail on demand if budget'
+    - 'method direction (human): coverage-aware selection if selection, coarse context + detail on demand
+      if budget'
     status: pending
-    note: Pre-registered 2026-12-17 (human's thresholds). Passes (selection) if one method recovers ≥ half of FastV's loss on both W cells while staying ≥ FastV − 3 points on both R cells.
+    note: Pre-registered 2026-12-17 (human's thresholds). Passes (selection) if one method recovers ≥
+      half of FastV's loss on both W cells while staying ≥ FastV − 3 points on both R cells.
   G21:
-    title: '"Where vs what" G4 (H4): does DSTP restoration fix where? (DSTP vs FastV at DSTP''s measured budget, W2 and R2)'
+    title: '"Where vs what" G4 (H4): does DSTP restoration fix where? (DSTP vs FastV at DSTP''s measured
+      budget, W2 and R2)'
     experiment: E020-where-what-h4-restoration
     unlocks:
     - study of when restoration fires on W2 traces (if it fixes)
     status: pending
-    note: Pre-registered 2026-12-17 (human's thresholds). Passes (fixes) if DSTP's gain over budget-matched FastV on W2 is ≥ 3 points.
+    note: Pre-registered 2026-12-17 (human's thresholds). Passes (fixes) if DSTP's gain over budget-matched
+      FastV on W2 is ≥ 3 points.
+  G24:
+    title: Are the where-vs-what thresholds above the run-to-run noise? (review finding F3)
+    experiment: E023-where-what-noise-floor
+    unlocks:
+    - reading G19-G21 thresholds against a measured noise floor
+    status: pending
+    note: pre-registered 2026-12-22, before any run
+  G22:
+    title: Does DSTP's score drop follow the answer-flip rate over early image cutoffs? (E014 follow-up)
+    experiment: E021-early-cutoff-detector-window-sweep
+    unlocks:
+    - whether DSTP's trigger can be a part of any method
+    status: pending
+    note: pre-registered 2026-12-22, before any run
+  G23:
+    title: Does a late look at the image matter more after a pruned first look? (E013 vs ViMoD)
+    experiment: E022-pruned-view-cutoff-timing
+    unlocks:
+    - a coverage / look-back method if it does
+    status: pending
+    note: pre-registered 2026-12-22, before any run

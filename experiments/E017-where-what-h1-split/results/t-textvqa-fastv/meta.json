@@ -1,0 +1,53 @@
+{
+  "exp_id": "E017-where-what-h1-split",
+  "name": "t-textvqa-fastv",
+  "tag": null,
+  "started": "2026-12-21T14:53:57",
+  "attempts": [
+    {
+      "n": 1,
+      "started": "2026-12-21T14:53:57",
+      "host": "<job-host>",
+      "pid": 596593,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E017-where-what-h1-split/config.gate.yaml",
+        "t-textvqa-fastv",
+        "--prefix",
+        "",
+        "--set",
+        "datasets.refcoco.from_disk=<home>/HF_CACHE/from_disk/refcoco",
+        "--set",
+        "datasets.textvqa.from_disk=<home>/HF_CACHE/from_disk/textvqa",
+        "--override-gates",
+        "G17: gate/pass true in runs/E016-where-what-floor/analysis (the ledger is updated on the laptop)"
+      ],
+      "git_sha": "2a042e051b9edfa90a421a33f42b7a11659576ee",
+      "git_dirty": true,
+      "status": "ok",
+      "loaded": "2026-12-21T14:54:03",
+      "ended": "2026-12-21T15:34:06",
+      "seconds": 2409.4
+    }
+  ],
+  "git_sha": "2a042e051b9edfa90a421a33f42b7a11659576ee",
+  "git_dirty": true,
+  "argv": [
+    "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+    "worker",
+    "<home>/Research/ICML2027/cuekeep-code/experiments/E017-where-what-h1-split/config.gate.yaml",
+    "t-textvqa-fastv",
+    "--prefix",
+    "",
+    "--set",
+    "datasets.refcoco.from_disk=<home>/HF_CACHE/from_disk/refcoco",
+    "--set",
+    "datasets.textvqa.from_disk=<home>/HF_CACHE/from_disk/textvqa",
+    "--override-gates",
+    "G17: gate/pass true in runs/E016-where-what-floor/analysis (the ledger is updated on the laptop)"
+  ],
+  "status": "ok",
+  "ended": "2026-12-21T15:34:06",
+  "seconds": 2409.4
+}

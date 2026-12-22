@@ -1,0 +1,20 @@
+{
+  "condition": "i-chartqa-blank",
+  "kind": "blank_image",
+  "keep_ratio": null,
+  "n": 100,
+  "accuracy": 0.1,
+  "hit_cap_rate": 0.03,
+  "think_closed_rate": 0.0,
+  "mean_output_tokens": 18.76,
+  "mean_visible_visual_frac": 1.0,
+  "generation_hours": 0.0227475,
+  "wall_clock_hours_this_attempt": 0.023158937030368382,
+  "attempts": [
+    1
+  ],
+  "dataset": "chartqa",
+  "model_key": "instruct",
+  "model_id": "Qwen/Qwen3-VL-4B-Instruct",
+  "mean_score": 0.1
+}

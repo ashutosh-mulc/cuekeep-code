@@ -220,10 +220,67 @@ E014's thresholds (G15) were approved unchanged in the same review.
 
 | Run dir | Tier | Date | Overrides | Notes |
 |---|---|---|---|---|
-| | | | | |
+| `runs/E015-image-need-by-step-and-layer/` (`map`, `dstp`) | gate | 2026-12-21/22 | none | commit `2a042e0` with local changes; 83 traces; curated copy in `results/`. The `dstp` passes use the **joint-softmax** re-selection (no `reselect` setting then; see the note below) |
 
 ## Results
 
+Full tables: [results/analysis.md](results/analysis.md). Controls: the second unmasked pass is identical, the
+round-off floor is below 0.02 at every t, argmax agreement 0.995.
+
+**A. When the image is needed** (same-steps reasoning-KL ratio: image hidden from step t ÷ hidden from step 0,
+on the steps from t; 0 = the text before t already holds what the image gave):
+
+| t | 0 | 16 | 64 | 128 | 256 | 512 | 1024 |
+|---|---|---|---|---|---|---|---|
+| ratio (all layers) | 1.000 | 0.960 | 0.891 | 0.790 | 0.681 | 0.590 | 0.520 |
+
+Never ≤ 0.10, never ≤ 0.25. **`late`.** By layer band, hidden from step 0: low (0–11) 0.059, **mid (12–23)
+0.606**, high (24–35) 0.169, top half 0.731, **top sixth (30–35) 0.021**. So the top six layers can give up the
+image from the start, and the mid layers carry most of the need. The answer-token ratios are lower (0.60 at
+t = 256) on very small KL (0.014 nats per answer token when hidden from 0).
+
+**B. DSTP's repair** (share of FastV's KL departure removed; joint-softmax re-selection):
+
+| condition | dstp | dstp-random | fastv-matched | sched128 | sched256 | sched512 |
+|---|---|---|---|---|---|---|
+| repair | 0.019 | 0.054 | 0.117 | 0.619 | 0.795 | 0.893 |
+| visible image share | 0.361 | 0.359 | 0.361 | 0.385 | 0.437 | 0.537 |
+
+DSTP's own repair is below 0.05, so B1–B3 read `no_repair`. In the paired differences, random timing and
+budget-matched FastV both remove more (DSTP minus each: −0.035 [−0.055, −0.018] and −0.098 [−0.139, −0.063]). B4: an
+image-for-256-steps schedule removes 0.776 [0.712, 0.823] more than DSTP, at a larger budget. Read the schedule
+rows with two things in mind: the schedule also shows the whole image to the **prompt**, which FastV does not, so
+prefill and early decode steps cannot be separated here, and its KL is zero by construction for the first N steps
+(later steps still improve: 0.022 → 0.011 nats at 256–1,024 for N = 256).
+
+**Exploratory (decided after the data; [exploratory.py](exploratory.py), [results/exploratory.md](results/exploratory.md)).**
+The ratio is relative. In absolute terms the need is concentrated early: with the image hidden from step 0, the mean
+KL per thinking step is 0.387 nats in steps 0–64, 0.290 in 64–256, 0.065 in 256–1,024 and 0.018 after (the null
+pass: about 0.0004). **The first 256 steps hold 53.8 % of the KL mass in 10.6 % of the thinking steps.** So the
+dependence is front-loaded, and what remains late is not carried by the text.
+
+The think-step ratios (all, mid, high, top sixth at t = 0, 64, 256, 512, 1024) were recomputed independently from
+`results.jsonl` and match the analysis.
+
 ## Gate decision
 
+**G16 FAILED** (2026-12-22): A1 `late` (needs `early` or `gradual`). B4 is true. **(human)** decides.
+
 ## Conclusion
+
+The reading "the image is read early and late look-back is not real use" does not hold in the teacher-forced
+measure. Late steps lose about half as much when the image is hidden from then on as when it was never there. The
+size of that loss is small in nats and falls steeply with step. Both statements are true and the paper must say
+both. DSTP results need the paper-literal re-selection (`reselect: per_set`, now the code's default) before any
+claim about DSTP's repair; the current rows are the repo's earlier joint-softmax variant. No rerun has been made.
+
+### Config note (2026-12-22, code review)
+`profile_passes: [null, ...]` parses as YAML `None`, not the pass named "null", so the null pass's per-step profile
+was not stored. The config is left as run. The null pass's summary values are unaffected. Any later config must
+write `"null"`.
+
+### Rerun of the DSTP passes (2026-12-22)
+The code and config now use the paper's re-selection (`reselect: per_set`). Rerun `dstp` only, where E013 ran:
+`./ck run E015 --only dstp --fresh dstp --gpus 0` (1.8 h the first time). The old folder is kept as
+`dstp.old-<time>`; `map` is not rerun. After a stop, resume **without** `--fresh`. The gate verdict cannot
+change: G16 fails on A1, which comes from `map`. B1–B4 may change.

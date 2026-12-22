@@ -164,10 +164,36 @@ for the predictions.
 
 | Run dir | Tier | Date | Overrides | Notes |
 |---|---|---|---|---|
-| | | | | |
+| `runs/E014-dstp-detector-under-image-removal/` | gate | 2026-12-21 | none | commit `2a042e0`, clean; CPU, 13 s; curated copy in `results/` |
 
 ## Results
 
+216 usable units on 83 problems (33 units not used: the mask never fired 17, masked trace too short 7, unmasked
+too short 6, mask too early 3). Full table: [results/analysis.md](results/analysis.md).
+
+| signal | AUROC [95% CI] | paired difference (masked − unmasked) | reading |
+|---|---|---|---|
+| **`rvis_cos/1`** (primary, DSTP's score) | **0.507 [0.485, 0.527]** | +0.0005 [−0.0009, +0.0018] | **no_reaction** |
+| `rvis_cos/18`, `/35` | 0.477, 0.515 | — | no_reaction |
+| `key_mass/1`, `/18`, `/35` | 0.567, 0.620, 0.493 | — | no_reaction, weak, no_reaction |
+| `entropy` | 0.468 [0.425, 0.516] | −0.0107 [−0.0335, +0.0125] | no_reaction |
+
+- **The simulated trigger does not know the image is gone.** It fires in [t, t+128) in 82.4 % of masked traces
+  and in 82.4 % of unmasked ones. It also fires on almost every trace whether or not the image is visible
+  (95.2 % of full traces, 17.4 per 1,000 steps).
+- The same at every mask fraction (AUROC 0.516, 0.495, 0.518) and inside the thinking part (0.513).
+- AUROC and paired difference recomputed on the laptop from the unit rows: identical.
+
 ## Gate decision
 
+**G15 FAILED** (2026-12-22): verdict `no_reaction` on the primary signal. `gate/pass` needs `reacts`.
+
 ## Conclusion
+
+Removing the whole image from the attention at a known step does not move DSTP's detection score, at any of the
+three layers, beyond what the unmasked rerun does at the same step. The score follows the text, so G11's and
+G12's high trigger rates did not mark evidence need. This is about the score as logged over all visual tokens. DSTP
+computes its score over FastV's retained third, which E013 did not prune (see Design). The probe also computes the
+score from the step's query over the image keys whether or not the mask lets the model read them, so the score can
+react only if hiding the image changes the query. (human): whether DSTP work continues. A negative result for the
+paper's detection question.

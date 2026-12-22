@@ -6,9 +6,19 @@ description: "Gate G19 (the human's plan, G2 (H2)) of the 'where vs what' study:
 repro_lock: null
 repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment (torch/transformers/CUDA/GPU) are recorded per condition in runs/E018-where-what-h2-reasoning/<condition>/."
 planned_vs_executed:
-  - planned: "Gate G19 conditions on 100 seeded items per dataset, then `./ck analyze` (gate/* values)"
-    executed: false
-    skip_reason: "not yet run"
-negative_results: []
+- planned: Gate G19 conditions on 100 seeded items per dataset, then `./ck analyze` (gate/* values)
+  executed: true
+  result_file: experiments/E018-where-what-h2-reasoning/results/analysis.md
+- planned: 'Laptop audit of the curated runs (after the results; decides nothing): every item rescored from its raw output (`python scripts/audit_wherewhat.py E018`)'
+  executed: true
+  result_file: experiments/E018-where-what-h2-reasoning/results/audit.md
+- planned: 'Exploratory, decided after the results (not pre-registered): ChartQA generation length and loops, lost items at the cap, CountBenchQA error direction, FastV minus Random per cell'
+  executed: true
+  result_file: experiments/E018-where-what-h2-reasoning/results/exploratory.md
+negative_results:
+- description: 'G19 failed (does_not_survive): in the thinking model FastV 25 % loses 41.0 points on CountBenchQA and 44.0 on ChartQA against Full, so the where/what split does not extend beyond RefCOCO and TextVQA; (dW2 - dR2) = +3.0 [-11.0, +17.0] (needed <= -10). Reasoning does not rescue counting: Thinking loses 17 points more than Instruct there.'
+  result_file: experiments/E018-where-what-h2-reasoning/results/analysis.md
 known_limitations:
-  - "Gate sample of 100 items per dataset: a paired difference has a standard error of about 3–5 points, so thresholds of 3 points sit inside the noise; the gate decides on point estimates as pre-registered."
+- 'Gate sample of 100 items per dataset: a paired difference has a standard error of about 3–5 points, so thresholds of 3 points sit inside the noise; the gate decides on point estimates as pre-registered.'
+- 28 of 100 Thinking ChartQA traces under FastV (29 under Random) hit the 8,192 cap, nearly all in repetition loops (27 of 28, 29 of 29); capped traces count as wrong.
+- The server's checkout had local changes (git dirty at 2a042e0) that are not in the archive.

@@ -1,0 +1,91 @@
+{
+  "gate/d_W1_fastv": -27.0,
+  "gate/d_R1_fastv": 0.5,
+  "gate/d_W1_random": -19.0,
+  "gate/d_R1_random": -20.1,
+  "gate/p_holm": {
+    "fastv W1": 0.0,
+    "random W1": 0.0001,
+    "random R1": 0.001,
+    "fastv \u2212 random W1": 0.3699,
+    "fastv R1": 0.5488
+  },
+  "gate/verdict": "holds",
+  "gate/pass": true,
+  "gate/boxes": {
+    "t-refcoco-fastv": {
+      "n": 97,
+      "iou_median": 0.6952896237980891,
+      "area_ratio_median": 0.9199104582725489,
+      "shift_mean": {
+        "top": {
+          "left": 46.7,
+          "top": 105.4,
+          "right": 71.4,
+          "bottom": 66.2,
+          "n": 9
+        },
+        "middle": {
+          "left": -28.7,
+          "top": 3.5,
+          "right": -50.9,
+          "bottom": -28.6,
+          "n": 67
+        },
+        "bottom": {
+          "left": 32.7,
+          "top": -63.3,
+          "right": 18.9,
+          "bottom": -6.6,
+          "n": 21
+        }
+      }
+    },
+    "t-refcoco-random": {
+      "n": 98,
+      "iou_median": 0.6856424832106194,
+      "area_ratio_median": 0.9809935611772589,
+      "shift_mean": {
+        "top": {
+          "left": 9.1,
+          "top": 8.4,
+          "right": 0.4,
+          "bottom": -12.1,
+          "n": 9
+        },
+        "middle": {
+          "left": -7.9,
+          "top": -18.0,
+          "right": 13.6,
+          "bottom": -26.9,
+          "n": 68
+        },
+        "bottom": {
+          "left": -46.4,
+          "top": -32.5,
+          "right": -20.0,
+          "bottom": -5.7,
+          "n": 21
+        }
+      }
+    }
+  },
+  "gate/coverage": {
+    "t-refcoco-fastv": {
+      "n_ring": 100,
+      "n_interior": 100,
+      "interior": 0.19716,
+      "border": 0.312115,
+      "outside": 0.2603989898989899,
+      "interior_gt_border_share": 0.22
+    },
+    "t-refcoco-random": {
+      "n_ring": 100,
+      "n_interior": 100,
+      "interior": 0.254476,
+      "border": 0.247852,
+      "outside": 0.25063535353535354,
+      "interior_gt_border_share": 0.5
+    }
+  }
+}
