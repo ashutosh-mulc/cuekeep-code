@@ -1,0 +1,12 @@
+experiment_id: "E026"
+title: "The main findings on Qwen3-VL-8B-Thinking (gate G27)"
+description: "FastV cost and the need for the image during the trace on a second, larger model."
+repro_lock: null
+repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per condition in runs/E026-second-model-8b/<condition>/."
+planned_vs_executed:
+  - planned: "5 conditions on 150 MathVerse test problems, `./ck analyze`"
+    executed: false
+    skip_reason: "Not run yet: pre-registered and dry-run tested on 2026-12-23."
+negative_results: []
+known_limitations:
+  - "Same model family; 150 problems."

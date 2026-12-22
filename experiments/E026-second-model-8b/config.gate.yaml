@@ -1,0 +1,60 @@
+# E026 / gate G27: do the main findings hold on Qwen3-VL-8B-Thinking? The first 150 of E025's problems.
+# Pre-registered in README.md (2026-12-23).
+#
+#   ./ck smoke E026 --gpus 0        (downloads the 8B weights, about 18 GB, if they are not cached)
+#   ./ck run E026 --gpus 0
+#   ./ck report E026
+extends:
+  - configs/base.yaml
+  - configs/model/qwen3_vl_8b_thinking.yaml
+
+tier: gate                    # this file name's tier (plain `./ck run`); it backs the paper, and G25 holds it
+requires_gates: [G25]
+runner: ../E024-protect-the-opening-gate/run.py
+seed: 0
+model:
+  decoding: greedy
+  max_new_tokens: 8192
+
+dataset:
+  name: mathverse
+  hf_id: AI4Math/MathVerse
+  hf_config: testmini
+  split: testmini
+  version: vision_dominant
+  prompt_field: query_cot
+  role: test
+  dev_size: 150
+  limit: 150
+  ids_file: null
+
+condition: full
+conditions:
+  sched256:      {kind: fastv, keep_ratio: 0.333, k_layer: 2, from_step: 256}
+  full:          {kind: full}
+  fastv33:       {kind: fastv, keep_ratio: 0.333, k_layer: 2}
+  img-0:         {kind: region_mask, region: image, from_step: 0}      # the prompt reads the image, the trace cannot
+  fastv-matched: {kind: fastv, k_layer: 2, keep_ratio_from_run: sched256}
+run_conditions: [sched256, full, fastv33, img-0, fastv-matched]
+after:
+  fastv-matched: [sched256]
+jobs: 3                       # about 20 GB each
+
+report:
+  include_gz: [outputs.jsonl.gz]
+
+smoke:
+  set: ["model.max_new_tokens=512", "dataset.limit=2"]
+  show: [condition, id, output_tokens, keep_ratio, visible_visual_frac, peak_gpu_mem]
+
+dryrun:
+  prepare: ["{python} -m cuekeep.testing.fake_mathverse {tmp}/mathverse"]
+  set: ["dataset.from_disk={tmp}/mathverse", "dataset.dev_size=1", "dataset.limit=3", "conditions.sched256.from_step=6", "gate.n_problems=3"]
+  jobs: 3
+
+gate:
+  id: G27
+  conditions: {full: full, fastv: fastv33, matched: fastv-matched, sched: sched256, hide0: img-0}
+  n_problems: 150
+  cap: 8192
+  max_budget_gap: 0.01

@@ -48,7 +48,8 @@ verbatim: Algorithm II and appendices H, L and N.
   - Score the reserved tokens with the step's query "using Eq. (4)" and concatenate with the retained scores
     (Eq. 6): a separate softmax for each set, not one over all visual tokens (re-read 2026-12-22, Sec. 4.2 and
     Algorithm II line 17). Take the top-k of that and form the union with the prefill set (Eq. 7, k ≤ k* ≤ 2k).
-  - Keep the union for L steps, then revert to the prefill set.
+  - Keep the union for L steps, then revert to the prefill set. Fig. 6(b): the set chosen at step l is first used at
+    step l+1 (checked against the figure and Algorithm II on 2026-12-23).
   - Detection only runs when the window is closed (Algorithm II, from the summary).
 - The same tokens are used in all layers (Appendix N). FastV prunes "at the second layer" (Appendix H).
   Decoding is greedy with max_new_tokens 4,096 (Appendix H). The hardware is an L40S.

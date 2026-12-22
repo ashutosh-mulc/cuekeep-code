@@ -156,11 +156,14 @@ def build_policy(spec: Dict[str, Any], item: Dict[str, Any], span, prompt_len: i
                 raise ValueError(f"{item['id']}: divprune needs the projector output for the {n} visual tokens")
             keep = divprune_keep(features, keep_n)
         return KeepSet(visual, prompt_len, keep, spec.get("k_layer", 2)), {}
-    if kind == "fastv":
-        return FastV(visual, prompt_len, spec["keep_ratio"], spec.get("k_layer", 2)), {}
+    if kind == "fastv":                            # from_step N: the prompt and the first N steps see the whole image
+        n = spec.get("from_step")
+        return (FastV(visual, prompt_len, spec["keep_ratio"], spec.get("k_layer", 2), n),
+                {} if n is None else {"pruned_from_step": int(n)})
     if kind == "dstp":
         return DSTP(visual, prompt_len, spec["keep_ratio"], spec.get("k_layer", 2), spec.get("tau", 0.75),
-                    spec.get("window", 20), spec.get("signal_layer"), spec.get("reselect", "per_set")), {}
+                    spec.get("window", 20), spec.get("signal_layer"), spec.get("reselect", "per_set"),
+                    spec.get("apply_from", "next")), {}
     if kind == "fastv_cutoff":                     # FastV, then the whole image hidden from the item's step (E022)
         if "mask_from_step" not in item:
             raise ValueError(f"{item['id']}: fastv_cutoff needs `mask_from_step` on the item")

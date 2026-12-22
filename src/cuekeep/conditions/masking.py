@@ -30,8 +30,9 @@ Policies:
               keys by Eq. 4 and the two vectors are concatenated (Algorithm II lines 13 and 17). Take the top-k
               of that. (Runs before 2026-12-22 used one softmax over all visual keys instead; `reselect="joint"`
               reproduces them.) Their union with the prefill
-              set (k ≤ k* ≤ 2k, Eq. 7) is active for L steps, including this one, after which the prefill set
-              is restored. Detection is skipped while the window is open, so a trigger neither resets nor
+              set (k ≤ k* ≤ 2k, Eq. 7) is active for the L steps after the trigger, l+1 … l+L: Fig. 6(b) feeds the
+              set chosen at step l to step l+1 (`apply_from="next"`). Then the prefill set is restored. (Runs
+              before 2026-12-23 used steps l … l+L−1; `apply_from="same"` reproduces them.) Detection is skipped while the window is open, so a trigger neither resets nor
               extends it. The same set applies to every layer ≥ K (Appendix N).
               Choices the paper leaves open (recorded in decisions/0008): the signal is read at layer
               `signal_layer` (default K−1, FastV's ranking layer), and heads are averaged after the softmax.
@@ -98,6 +99,7 @@ def multi_head_softmax(q: Tensor, k: Tensor, scale: float) -> Tensor:
 
 
 RESELECT = ("per_set", "joint")           # how DSTP scores the visual tokens when its trigger fires
+APPLY_FROM = ("next", "same")             # DSTP: first step that sees the re-selected set, l+1 (Fig. 6b) or l itself
 
 
 def reselect_scores(q: Tensor, k: Tensor, keep: Tensor, scale: float, reselect: str = "per_set") -> Tensor:
@@ -223,13 +225,16 @@ class DSTP(FastV):
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int, keep_ratio: float, k_layer: int = 2,
                  tau: float = 0.75, window: int = 20, signal_layer: Optional[int] = None,
-                 reselect: str = "per_set"):
+                 reselect: str = "per_set", apply_from: str = "next"):
         super().__init__(visual, prompt_len, keep_ratio, k_layer)
         if int(window) < 1:
             raise ValueError("window (L) must be >= 1")
         if reselect not in RESELECT:
             raise ValueError(f"reselect must be one of {RESELECT}, got {reselect!r}")
-        self.tau, self.window, self.reselect = float(tau), int(window), reselect
+        if apply_from not in APPLY_FROM:
+            raise ValueError(f"apply_from must be one of {APPLY_FROM}, got {apply_from!r}")
+        self.tau, self.window, self.reselect, self.apply_from = float(tau), int(window), reselect, apply_from
+        self._pending: Optional[Tensor] = None       # "next": the set the following step switches to
         self.signal_layer = self.k_layer - 1 if signal_layer is None else int(signal_layer)
         if self.signal_layer >= self.k_layer:
             raise ValueError("the signal layer must be below K: a masked signal would depend on DSTP's own set")
@@ -258,6 +263,9 @@ class DSTP(FastV):
         scale = _scale(module, query)
         kv = key[0, :, self.vs:self.ve]
         step = pos0 - (self.P - 1)
+        if self._pending is not None:
+            self._set_active(self._pending)
+            self._pending = None
         if self._anchor is None:
             self._anchor = head_softmax(self._q_anchor, kv[:, keep], scale).mean(0)             # Eq. 4, t0
         if self.remain == 0:
@@ -268,19 +276,26 @@ class DSTP(FastV):
                 full = reselect_scores(query[0, :, 0], kv, keep, scale, self.reselect)          # Eq. 6
                 new = torch.zeros_like(keep)
                 new[torch.topk(full, self.keep_n).indices] = True
-                self._set_active(keep | new)                                                    # Eq. 7
+                self._switch(keep | new)                                                        # Eq. 7
                 self.remain = self.window
                 self.triggers.append(step)
                 self.readmitted.append(int((new & ~keep).sum()))
         else:
             self.remain -= 1
             if self.remain == 0:
-                self._set_active(keep)                                                          # revert
+                self._switch(keep)                                                              # revert
+
+    def _switch(self, active: Tensor) -> None:
+        if self.apply_from == "same":
+            self._set_active(active)
+        else:
+            self._pending = active
 
     def summary(self):
         out = super().summary()
         ss = [s for _, s in self.scores]
-        out.update(dstp_reselect=self.reselect, dstp_triggers=len(self.triggers), dstp_trigger_steps=self.triggers[:200],
+        out.update(dstp_reselect=self.reselect, dstp_apply_from=self.apply_from,
+                   dstp_triggers=len(self.triggers), dstp_trigger_steps=self.triggers[:200],
                    dstp_readmitted_mean=(sum(self.readmitted) / len(self.readmitted)) if self.readmitted else 0.0,
                    dstp_score_min=min(ss) if ss else None, dstp_score_mean=(sum(ss) / len(ss)) if ss else None)
         return out
@@ -536,11 +551,14 @@ class TeacherForcedDSTP(FastV):
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int, keep_ratio: float, k_layer: int = 2,
                  tau: float = 0.75, window: int = 20, signal_layer: Optional[int] = None, windows: str = "all",
-                 split: Optional[int] = None, seed: int = 0, chunk: int = 512, reselect: str = "per_set"):
+                 split: Optional[int] = None, seed: int = 0, chunk: int = 512, reselect: str = "per_set",
+                 apply_from: str = "next"):
         super().__init__(visual, prompt_len, keep_ratio, k_layer)
         if reselect not in RESELECT:
             raise ValueError(f"reselect must be one of {RESELECT}, got {reselect!r}")
-        self.reselect = reselect
+        if apply_from not in APPLY_FROM:
+            raise ValueError(f"apply_from must be one of {APPLY_FROM}, got {apply_from!r}")
+        self.reselect, self.apply_from = reselect, apply_from
         if windows not in ("all", "early", "late", "random"):
             raise ValueError(f"windows must be all, early, late or random, got {windows!r}")
         if windows in ("early", "late") and split is None:
@@ -598,7 +616,7 @@ class TeacherForcedDSTP(FastV):
             full = reselect_scores(query[0, :, self.P - 1 + s], kv, keep, scale, self.reselect)   # Eq. 6
             new = torch.zeros_like(keep)
             new[torch.topk(full, self.keep_n).indices] = True
-            r0 = self.P - 1 + s
+            r0 = self.P - 1 + s + (1 if self.apply_from == "next" else 0)
             active[r0:min(n, r0 + self.window)] |= new
             self.readmitted.append(int((new & ~keep).sum()))
         self.triggers = starts
@@ -624,7 +642,8 @@ class TeacherForcedDSTP(FastV):
 
     def summary(self):
         out = super().summary()
-        out.update(dstp_reselect=self.reselect, dstp_triggers=len(self.dstp_triggers), windows=self.windows,
+        out.update(dstp_reselect=self.reselect, dstp_apply_from=self.apply_from,
+                   dstp_triggers=len(self.dstp_triggers), windows=self.windows,
                    windows_applied=len(self.triggers),
                    window_starts=self.triggers[:200],
                    dstp_readmitted_mean=(sum(self.readmitted) / len(self.readmitted)) if self.readmitted else 0.0)

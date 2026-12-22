@@ -1,0 +1,57 @@
+# E024 / gate G25: does the replay result of E015 (sched256) carry over to free generation? Dev split, 100 problems.
+# Pre-registered in README.md (2026-12-23).
+#
+#   ./ck smoke E024 --gpus 0
+#   ./ck run E024 --gpus 0
+#   ./ck report E024
+extends:
+  - configs/base.yaml
+  - configs/model/qwen3_vl_4b_thinking.yaml
+
+tier: gate
+requires_gates: [G11]
+seed: 0
+model:
+  decoding: greedy
+  max_new_tokens: 8192
+
+dataset:                      # the same 100 problems as E010
+  name: mathverse
+  hf_id: AI4Math/MathVerse
+  hf_config: testmini
+  split: testmini
+  version: vision_dominant
+  prompt_field: query_cot
+  role: dev
+  dev_size: 150
+  limit: 100
+  ids_file: null
+
+condition: sched256
+conditions:
+  sched256:      {kind: fastv, keep_ratio: 0.333, k_layer: 2, from_step: 256}   # prompt and steps < 256 see everything
+  fastv-matched: {kind: fastv, k_layer: 2, keep_ratio_from_run: sched256}       # FastV at sched256's measured budget
+run_conditions: [sched256, fastv-matched]
+after:
+  fastv-matched: [sched256]
+jobs: 2
+
+report:
+  include_gz: [outputs.jsonl.gz]
+
+smoke:
+  set: ["model.max_new_tokens=512", "dataset.limit=2"]
+  show: [condition, id, output_tokens, keep_ratio, pruned_from_step, visible_visual_frac]
+
+dryrun:
+  prepare: ["{python} -m cuekeep.testing.fake_mathverse {tmp}/mathverse"]
+  set: ["dataset.from_disk={tmp}/mathverse", "dataset.dev_size=3", "dataset.limit=3", "conditions.sched256.from_step=6", "gate.n_problems=3"]
+  jobs: 2
+
+gate:
+  id: G25
+  conditions: {sched: sched256, matched: fastv-matched}
+  n_problems: 100
+  cap: 8192
+  min_gain_points: 3
+  max_budget_gap: 0.01

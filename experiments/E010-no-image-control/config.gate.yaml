@@ -29,7 +29,7 @@ condition: full               # set per run by ./ck
 conditions:
   full:       {kind: full}
   fastv33:    {kind: fastv, keep_ratio: 0.333, k_layer: 2}
-  dstp:       {kind: dstp, keep_ratio: 0.333, k_layer: 2, tau: 0.75, window: 20, reselect: per_set}
+  dstp:       {kind: dstp, keep_ratio: 0.333, k_layer: 2, tau: 0.75, window: 20, reselect: per_set, apply_from: next}
   blank:      {kind: blank_image}            # uniform gray (128, 128, 128), same size as the original
   blank-mean: {kind: blank_image_mean}       # defined, not run in the gate (the plan's secondary variant)
 run_conditions: [full, fastv33, dstp, blank]

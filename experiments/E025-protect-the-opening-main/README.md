@@ -1,0 +1,37 @@
+# E025: Protect the opening of the trace: main run on 300 fresh problems
+
+- **Created:** 2026-12-23 · **Status:** ☐ pre-registered, held by G25 · **Gate:** G26
+- **Design:** the agent's, delegated by the human ([decisions/0016](../../research/decisions/0016-protect-the-opening.md)).
+
+## Pre-registration (written 2026-12-23, before any run)
+
+**Questions.**
+1. At one visible budget, is it better to spend image tokens on the opening of the trace than evenly?
+2. How large are FastV's cost, its unfinished traces and DSTP's gain, on three times the problems and with the DSTP code
+   corrected twice (two softmaxes, window from step l+1)?
+
+- **Sample.** The first 300 problems of the MathVerse test split, Vision Dominant. None was used before (dev is separate).
+- **Conditions.** `full`, `fastv33`, `dstp`, `sched256`, `fastv-matched` (FastV at `sched256`'s measured budget) and
+  `prompt-matched` (the same budget and an unpruned prompt).
+- **Cap.** 16,384 tokens. Decoding is greedy, so accuracy at any smaller cap is read from the same traces. **The decision
+  is read at 8,192**, the cap of every earlier run. The larger cap answers whether capped traces would have finished.
+- **Primary test (G26).** `sched256` − `fastv-matched`: 95 % CI above 0 and exact McNemar p < 0.05, budgets within 0.01.
+- **Second test,** read only if the first wins: `sched256` − `prompt-matched`. A win means the first steps matter and not
+  only the unpruned prompt.
+- **Estimates, not tests:** full − FastV, DSTP − FastV, schedule − DSTP (budgets differ), finish rates, the share of
+  FastV's lost problems that are unfinished, and accuracy by cap.
+- **Resolution.** With about 20 % of the pairs differing, the standard error is about 2.6 points. A true gain of 7 to 8
+  points is found about 80 % of the time. A smaller one may stay unresolved, and is then reported as unresolved.
+- **On fail.** `unresolved` or `schedule_loses` is reported as it is. No other length, cap or subset replaces it.
+- **If G25 failed:** `./ck run E025 --gpus 0 --only full fastv33 dstp --override-gates "G25 failed: estimates only"`.
+- **Cost.** About 120 job-hours, about 40 h of wall time (four conditions in parallel, then two).
+
+## Runs
+
+| Date | Conditions | Run | Notes |
+|---|---|---|---|
+
+## Results
+
+## Gate decision
+Not decided.

@@ -113,3 +113,13 @@ summary. Both texts were re-read from the arXiv HTML on 2026-12-22.
   conditions, E014's simulated trigger and E021's score are not touched.
 - **Runs made with the old rule:** E010 `dstp` (both arms), E011 `dstp` and `fastv-matched` (its budget comes
   from `dstp`), E015 `dstp`. No E020 result has reached the laptop.
+
+## Correction (2026-12-23): when DSTP's window starts
+
+Our window covered the trigger step l and the L - 1 steps after it. Fig. 6(b) of the paper feeds the set chosen at step l
+to step l+1, and Algorithm II does not say which step comes first, so the figure decides.
+
+- **Code now:** `apply_from="next"` (the default, stated in every DSTP config): the set is used at steps l+1 to l+L.
+  `apply_from="same"` reproduces the old runs. Trigger steps follow the same schedule under both.
+- **Runs made with the old timing:** every DSTP run so far (E010, E011, E015), which also used the old one-softmax rule.
+- The effect on accuracy has not been measured.

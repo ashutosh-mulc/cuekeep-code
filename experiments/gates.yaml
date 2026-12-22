@@ -326,3 +326,24 @@ gates:
     evidence: null
     decided_by: agent
     decided: '2026-12-22'
+  G25:
+    title: 'Does a whole-image opening beat even pruning at the same budget in free generation? (first check)'
+    experiment: E024-protect-the-opening-gate
+    unlocks:
+    - E025 and E026
+    status: pending
+    note: 'Pre-registered 2026-12-23, before any run (decision 0016, delegated by the human). Passes if sched256 - fastv-matched >= 3 points with budgets within 0.01.'
+  G26:
+    title: 'The same on 300 fresh problems, with FastV and DSTP estimates (main table)'
+    experiment: E025-protect-the-opening-main
+    unlocks:
+    - a recommendation to spend the budget on the opening
+    status: pending
+    note: 'Pre-registered 2026-12-23, before any run (decision 0016, delegated by the human). Passes if the 95 % CI of sched256 - fastv-matched is above 0 and McNemar p < 0.05 at 8,192 tokens.'
+  G27:
+    title: 'Do the main findings hold on Qwen3-VL-8B-Thinking?'
+    experiment: E026-second-model-8b
+    unlocks:
+    - claims beyond one model size
+    status: pending
+    note: 'Pre-registered 2026-12-23, before any run (decision 0016, delegated by the human). Passes if full beats FastV and full beats hiding the image from step 0, each resolved.'

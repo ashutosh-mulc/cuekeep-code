@@ -13,9 +13,9 @@ requires_gates: [G19]
 
 condition: t-countbench-dstp
 conditions:                   # DSTP on FastV 25 % (E010's settings); FastV at DSTP's measured mean visible share
-  t-countbench-dstp:         {kind: dstp, keep_ratio: 0.25, k_layer: 2, tau: 0.75, window: 20, reselect: per_set, dataset: countbench}
+  t-countbench-dstp:         {kind: dstp, keep_ratio: 0.25, k_layer: 2, tau: 0.75, window: 20, reselect: per_set, apply_from: next, dataset: countbench}
   t-countbench-fastv-matched: {kind: fastv, keep_ratio_from_run: t-countbench-dstp, k_layer: 2, dataset: countbench}
-  t-chartqa-dstp:            {kind: dstp, keep_ratio: 0.25, k_layer: 2, tau: 0.75, window: 20, reselect: per_set, dataset: chartqa}
+  t-chartqa-dstp:            {kind: dstp, keep_ratio: 0.25, k_layer: 2, tau: 0.75, window: 20, reselect: per_set, apply_from: next, dataset: chartqa}
   t-chartqa-fastv-matched:   {kind: fastv, keep_ratio_from_run: t-chartqa-dstp, k_layer: 2, dataset: chartqa}
 run_conditions: [t-countbench-dstp, t-countbench-fastv-matched, t-chartqa-dstp, t-chartqa-fastv-matched]
 after:

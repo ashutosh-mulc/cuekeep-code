@@ -1,0 +1,12 @@
+experiment_id: "E024"
+title: "Protect the opening of the trace: first free-generation check (gate G25)"
+description: "Free generation with the whole image for the prompt and the first 256 steps and FastV after it, against FastV at the same visible budget, on 100 dev problems."
+repro_lock: null
+repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per condition in runs/E024-protect-the-opening-gate/<condition>/."
+planned_vs_executed:
+  - planned: "2 conditions on 100 MathVerse dev problems, `./ck analyze`"
+    executed: false
+    skip_reason: "Not run yet: pre-registered and dry-run tested on 2026-12-23."
+negative_results: []
+known_limitations:
+  - "100 problems; screens only, the main run decides."

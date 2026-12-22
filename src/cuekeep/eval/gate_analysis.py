@@ -1091,3 +1091,7 @@ ANALYZERS.update(_WHERE_WHAT)
 from .followup_analysis import ANALYZERS as _FOLLOWUP  # noqa: E402  (G22, G23: E021, E022)
 
 ANALYZERS.update(_FOLLOWUP)
+
+from .schedule_analysis import ANALYZERS as _SCHEDULE  # noqa: E402  (G25-G27: E024-E026)
+
+ANALYZERS.update(_SCHEDULE)

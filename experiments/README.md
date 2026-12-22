@@ -53,4 +53,7 @@ All results so far, with the numbers and caveats, are collected in [research/res
 | [E021](E021-early-cutoff-detector-window-sweep/) | Early image cutoffs and the detector window (E014 follow-up) | G22 | — (gate only) | ☐ approved, last (0015) | — | 2026-12-22 |
 | [E022](E022-pruned-view-cutoff-timing/) | Image cutoff on a FastV-pruned view (ViMoD gap) | G23 | — (gate only) | ✗ not run (0015) | — | 2026-12-22 |
 | [E023](E023-where-what-noise-floor/) | Where vs what: run-to-run noise floor (review F3) | G24 | — (gate only) | ☐ approved, first (0015) | — | 2026-12-22 |
+| [E024](E024-protect-the-opening-gate/) | Protect the opening: whole image for 256 steps, then FastV, in free generation (dev, first check) | G25 | E025, E026 | ☐ pre-registered (0016) | — | 2026-12-23 |
+| [E025](E025-protect-the-opening-main/) | Protect the opening: main run, 300 fresh MathVerse problems, 16k cap, with FastV and DSTP | G26 | itself | ☐ pre-registered, held by G25 (0016) | — | 2026-12-23 |
+| [E026](E026-second-model-8b/) | The main findings on Qwen3-VL-8B-Thinking (150 problems) | G27 | itself | ☐ pre-registered, held by G25 (0016) | — | 2026-12-23 |
 <!-- index:end -->

@@ -468,17 +468,20 @@ def test_dstp_readmitted_set_matches_an_independent_computation(adapter, prompt)
     class Record(DSTP):
         def __init__(self, *a, **k):
             super().__init__(*a, **k)
-            self.sets = []
+            self.sets, self.due = [], False
 
         def observe(self, layer, module, query, key, pos0):
             before = len(self.triggers)
             super().observe(layer, module, query, key, pos0)
-            if len(self.triggers) > before:
+            if layer == self.signal_layer and self.due:         # the step after a trigger is the first to see the set
                 self.sets.append(self.active().clone())
+                self.due = False
+            if len(self.triggers) > before:
+                self.due = True
 
     pol = Record((sp.start, sp.end), P, 0.25, tau=1.01, window=3)
     _gen(adapter, inp, VisualKeyMasking(adapter.model, pol, observers=[Capture()]))
-    assert len(pol.triggers) >= 3 and len(pol.sets) == len(pol.triggers)
+    assert len(pol.triggers) >= 3 and len(pol.sets) >= 3 and len(pol.triggers) - len(pol.sets) in (0, 1)
     for step, got in zip(pol.triggers, pol.sets):
         q, k, scale = seen[step - 1]                        # decode calls are steps 1, 2, ...
         rep = q.shape[0] // k.shape[0]
@@ -490,3 +493,23 @@ def test_dstp_readmitted_set_matches_an_independent_computation(adapter, prompt)
         want = pol.keep.clone()
         want[torch.topk(score, pol.keep_n).indices] = True
         assert torch.equal(got, want), step
+
+
+def test_fastv_from_step_shows_the_whole_image_first(adapter, prompt):
+    """The schedule of E024-E026 through the runner's own spec: until step N decoding is the full model's, bit for bit;
+    from N on the visible share is FastV's. N = 0 prunes the trace but not the prompt, so its first token may differ."""
+    from cuekeep.conditions import VisualKeyMasking
+    from cuekeep.conditions.runner import build_policy
+    inp, sp, P = prompt
+    base_t, base_l = _gen(adapter, inp)
+    spec = {"kind": "fastv", "keep_ratio": 0.25, "k_layer": 2}
+    for n in (0, 5):
+        pol, info = build_policy({**spec, "from_step": n}, {"id": "x"}, sp, P, None)
+        _, l = _gen(adapter, inp, VisualKeyMasking(adapter.model, pol))
+        assert info == {"pruned_from_step": n}
+        assert torch.equal(l[:n], base_l[:n]) and not torch.equal(l[n], base_l[n])
+        share = pol.keep_n / pol.n_vis
+        assert pol.visible[:n] == [1.0] * n and pol.visible[n:] == pytest.approx([share] * (len(pol.visible) - n))
+    static, info = build_policy(spec, {"id": "x"}, sp, P, None)
+    _gen(adapter, inp, VisualKeyMasking(adapter.model, static))
+    assert info == {} and torch.equal(static.keep, pol.keep)                    # the same kept set, ranked at prefill

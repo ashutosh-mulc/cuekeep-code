@@ -71,7 +71,7 @@ def test_dstp_readmits_by_the_chosen_rule(reselect, added):
         k[0, 0, vs + j, j] = 1.0
     q = torch.zeros(1, 1, P, d)
     q[0, 0, P - 1, :2] = 4.0                                                        # prefill keeps tokens 0, 1
-    pol = DSTP((vs, ve), P, keep_ratio=1 / 3, tau=1.01, window=3, reselect=reselect)
+    pol = DSTP((vs, ve), P, keep_ratio=1 / 3, tau=1.01, window=3, reselect=reselect, apply_from="same")
     pol.observe(1, _Mod(1.0), q, k, 0)
     assert torch.nonzero(pol.keep).flatten().tolist() == [0, 1]
     step = torch.zeros(1, 1, 1, d)
@@ -85,6 +85,9 @@ def test_dstp_readmits_by_the_chosen_rule(reselect, added):
 def test_dstp_defaults_to_the_papers_rule_and_checks_its_arguments():
     for cls in (DSTP, TeacherForcedDSTP):
         assert cls((0, 4), 6, 0.5).reselect == "per_set"
+        assert cls((0, 4), 6, 0.5).apply_from == "next"
+        with pytest.raises(ValueError, match="apply_from"):
+            cls((0, 4), 6, 0.5, apply_from="other")
         with pytest.raises(ValueError, match="reselect"):
             cls((0, 4), 6, 0.5, reselect="other")
         with pytest.raises(ValueError, match="signal layer"):
@@ -98,6 +101,6 @@ def test_every_dstp_config_states_the_papers_rule():
     for name in ("E010-no-image-control", "E011-counterfactual-chart-pairs", "E020-where-what-h4-restoration"):
         cfg = load_config(next(exps.glob(name)) / "config.gate.yaml", [])
         specs = [s for s in cfg["conditions"].values() if s["kind"] == "dstp"]
-        assert specs and all(s["reselect"] == "per_set" for s in specs), name
+        assert specs and all(s["reselect"] == "per_set" and s["apply_from"] == "next" for s in specs), name
     cfg = load_config(exps / "E015-image-need-by-step-and-layer" / "config.gate.yaml", [])
-    assert cfg["dstp"]["reselect"] == "per_set"
+    assert cfg["dstp"]["reselect"] == "per_set" and cfg["dstp"]["apply_from"] == "next"

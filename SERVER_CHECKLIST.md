@@ -7,34 +7,23 @@ on 2026-12-14; G15 (E014) added 2026-12-15; G16 (E015) added 2026-12-17; the "wh
 **PAUSED by the human (2026-12-22): start nothing below until they say so.** The code and the write-up are being
 fixed first, then the experiments are redesigned one by one.
 
-**Next round, in this order** ([decisions/0015](research/decisions/0015-queue-decided-2026-12-22.md)). E014–E018 have
-run. E020 and E022 are not run.
+**Next round, in this order** ([decisions/0016](research/decisions/0016-protect-the-opening.md)). E014–E018 have run.
+E020 and E022 are not run, and the E010 and E011 DSTP reruns are replaced by E025.
 
-| | Step | Status |
+| | Step | Time |
 |---|---|---|
-| ☐ | Step 0: `git pull`, `uv sync`, `./ck check` | |
-| ☐ | Step 1: `./ck run E023 --gpus 0`: the noise floor, 10 reruns (about 3 GPU-h). Same weights as E016 (pinned revisions; a download error means the cache lacks them) | |
-| ☐ | Step 2: `./ck smoke E019 --gpus 0`, then `./ck run E019 --gpus 0`: DivPrune and Downsample on RefCOCO and TextVQA (about 1–2 h) | |
-| ☐ | Step 3: the DSTP reruns, A to D in the next table | |
-| ☐ | Step 4: `./ck run E021 --gpus 0`, on the machine where E013 ran (it reads E013's step logs): early image cutoffs (about 5 GPU-h) | |
-| ☐ | Step 5: `./ck report <E###>` as each one finishes, and paste the file back | |
+| ☐ | 0: `git pull`, `uv sync`, `./ck check` | |
+| ☐ | 1: `./ck run E023 --gpus 0`: rerun noise. Same weights as E016 (a download error means the cache lacks them) | 3 h |
+| ☐ | 2: `./ck smoke E024 --gpus 0`, then `./ck run E024 --gpus 0`: whole image for 256 steps, then FastV | 9 h |
+| ☐ | 3: `./ck smoke E019 --gpus 0`, then `./ck run E019 --gpus 0`: DivPrune and Downsample | 1–2 h |
+| ☐ | 4: where E013 ran: `./ck run E015 --only dstp --fresh dstp --gpus 0`. To resume after a stop, leave out `--fresh dstp` | 2 h |
+| ☐ | 5: `./ck run E025 --gpus 0`: the main run. Starts only if E024 passed. If it failed, use the command in E025's README | 40 h |
+| ☐ | 6: `./ck smoke E026 --gpus 0`, then `./ck run E026 --gpus 0`: the 8B model (downloads about 18 GB) | 20 h |
+| ☐ | 7: where E013 ran: `./ck run E021 --gpus 0`: early image cutoffs. First to drop if time is short | 5 h |
 
-### DSTP rerun (added 2026-12-22): the token re-selection was wrong
-
-After `git pull` and `./ck check`. These can run at the same time; each condition needs about 10 GB of GPU
-memory, so with less than about 60 GB free, start E011 after E015 has finished.
-
-| | Step | Status |
-|---|---|---|
-| ☐ | A: `./ck run E010 --only dstp --prefix vd- --set dataset.version=vision_dominant --gpus 0` (about 6 h) | |
-| ☐ | B: `./ck run E010 --only dstp --prefix vo- --set dataset.version=vision_only --gpus 0` (about 5 h) | |
-| ☐ | C: `./ck run E011 --gpus 0` (about 35 min) | |
-| ☐ | D: on the machine where E013 ran: `./ck run E015 --only dstp --fresh dstp --gpus 0` (about 2 h). To resume after a stop, leave out `--fresh dstp` | |
-| ☐ | E: `./ck report E010 E011 E015`, and paste the file back | |
-
-If `./ck run` says a DSTP condition is "already finished" and "finished with a different config", that folder
-holds the old variant: add `--fresh <condition>` once. To check a new run: E010 and E011 `dstp` rows carry
-`"dstp_reselect": "per_set"`; E015 `dstp` rows carry `"reselect": "per_set"` under `settings`.
+- After each step: `./ck report <E###>`, and paste the file back.
+- Steps 1 to 4 can share the GPU if memory allows: about 10 GB per 4B condition and about 20 GB per 8B condition.
+- Every new DSTP row must carry `"dstp_reselect": "per_set"` and `"dstp_apply_from": "next"`.
 
 Read this file before doing anything on the server.
 - **How `./ck` works, and what to do when something fails:** [RUNNING.md](RUNNING.md).
@@ -55,7 +44,7 @@ Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
 | ☐ | Step 2: `./ck run E016 --gpus 0`: 16 conditions, 4 at a time, then the G17 analysis (about 2–5 h; the smoke's seconds per item give a better estimate) | |
 | ☐ | Step 3: `./ck report E016`, and paste the file back | |
 
-### Done 2026-12-21/22 (G15, E014; G16, E015). Do not repeat, except the DSTP rerun above
+### Done 2026-12-21/22 (G15, E014; G16, E015). Do not repeat, except step 4 above
 
 | | Step | Status |
 |---|---|---|

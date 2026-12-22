@@ -1,0 +1,12 @@
+experiment_id: "E025"
+title: "Protect the opening of the trace: main run (gate G26)"
+description: "Six conditions on 300 MathVerse test problems no earlier run used, 16,384-token cap, decision read at 8,192."
+repro_lock: null
+repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per condition in runs/E025-protect-the-opening-main/<condition>/."
+planned_vs_executed:
+  - planned: "6 conditions on 300 MathVerse test problems, `./ck analyze`"
+    executed: false
+    skip_reason: "Not run yet: pre-registered and dry-run tested on 2026-12-23."
+negative_results: []
+known_limitations:
+  - "One model and one benchmark; tokens are hidden by masks, so no memory or speed is measured."

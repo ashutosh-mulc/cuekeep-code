@@ -1,0 +1,57 @@
+# E025 / gate G26: the paper's main MathVerse table. 300 problems no earlier run has touched (the test split).
+# Pre-registered in README.md (2026-12-23).
+#
+#   ./ck run E025 --gpus 0          (after E024 passes; resumes if stopped)
+#   ./ck report E025
+extends:
+  - configs/base.yaml
+  - configs/model/qwen3_vl_4b_thinking.yaml
+
+tier: gate                    # this file name's tier (plain `./ck run`); it backs the paper, and G25 holds it
+requires_gates: [G25]
+runner: ../E024-protect-the-opening-gate/run.py
+seed: 0
+model:
+  decoding: greedy
+  max_new_tokens: 16384       # one run gives the accuracy at every cap up to this; the gate reads it at 8,192
+
+dataset:
+  name: mathverse
+  hf_id: AI4Math/MathVerse
+  hf_config: testmini
+  split: testmini
+  version: vision_dominant
+  prompt_field: query_cot
+  role: test                  # disjoint from the 150 dev problems of E010, E013, E015 and E024
+  dev_size: 150
+  limit: 300
+  ids_file: null
+
+condition: full
+conditions:
+  sched256:       {kind: fastv, keep_ratio: 0.333, k_layer: 2, from_step: 256}
+  full:           {kind: full}
+  fastv33:        {kind: fastv, keep_ratio: 0.333, k_layer: 2}
+  dstp:           {kind: dstp, keep_ratio: 0.333, k_layer: 2, tau: 0.75, window: 20, reselect: per_set, apply_from: next}
+  fastv-matched:  {kind: fastv, k_layer: 2, keep_ratio_from_run: sched256}                 # same budget, spread evenly
+  prompt-matched: {kind: fastv, k_layer: 2, from_step: 0, keep_ratio_from_run: sched256}   # same, and an unpruned prompt
+run_conditions: [sched256, full, fastv33, dstp, fastv-matched, prompt-matched]
+after:
+  fastv-matched: [sched256]
+  prompt-matched: [sched256]
+jobs: 4
+
+report:
+  include_gz: [outputs.jsonl.gz]
+
+dryrun:
+  prepare: ["{python} -m cuekeep.testing.fake_mathverse {tmp}/mathverse"]
+  set: ["dataset.from_disk={tmp}/mathverse", "dataset.dev_size=1", "dataset.limit=3", "conditions.sched256.from_step=6", "gate.n_problems=3"]
+  jobs: 4
+
+gate:
+  id: G26
+  conditions: {full: full, fastv: fastv33, matched: fastv-matched, prompt: prompt-matched, sched: sched256, dstp: dstp}
+  n_problems: 300
+  cap: 8192
+  max_budget_gap: 0.01

@@ -59,7 +59,7 @@ def test_fastv_keep_all_hides_nothing():
     assert pol.hidden(3, 0, 10, 10, "cpu") is None
 
 
-def _dstp_setup(tau=0.75, window=3):
+def _dstp_setup(tau=0.75, window=3, apply_from="next"):
     """6 visual tokens with orthogonal keys, so attention is controlled by the query direction."""
     P, vs, ve, d = 9, 1, 7, 8
     k = torch.zeros(1, 1, P, d)
@@ -67,7 +67,7 @@ def _dstp_setup(tau=0.75, window=3):
         k[0, 0, vs + j, j] = 1.0
     q = torch.zeros(1, 1, P, d)
     q[0, 0, P - 1, :3] = 4.0                                    # prefill attends to visual 0, 1, 2
-    pol = DSTP((vs, ve), P, keep_ratio=0.5, k_layer=2, tau=tau, window=window)
+    pol = DSTP((vs, ve), P, keep_ratio=0.5, k_layer=2, tau=tau, window=window, apply_from=apply_from)
     pol.observe(1, _Mod(1.0), q, k, 0)                          # FastV ranking + DSTP anchor at layer 1
     return pol, k, P, vs
 
@@ -85,8 +85,20 @@ SHIFT = {0: 3.0, 3: 4.2, 4: 4.1, 5: 4.0}         # retained attention collapses 
                                                   # is {0, 3, 4}: token 0 among the retained, 3 and 4 among the rest
 
 
-def test_dstp_triggers_readmits_for_l_steps_then_reverts():
+def test_dstp_uses_the_readmitted_set_from_the_step_after_the_trigger():
+    """Fig. 6(b): the set chosen at step l feeds step l+1. L = 3: steps 3, 4, 5 after a trigger at step 2."""
     pol, k, P, vs = _dstp_setup(window=3)
+    seen = {}
+    for s in range(1, 10):
+        _step(pol, k, P, SAME if s == 1 else SHIFT, s)
+        seen[s] = int(pol.active().sum())
+    assert pol.triggers == [2, 6]                                # the same trigger steps as with apply_from="same"
+    assert seen == {1: 3, 2: 3, 3: 5, 4: 5, 5: 5, 6: 3, 7: 5, 8: 5, 9: 5}
+    assert pol.summary()["dstp_apply_from"] == "next"
+
+
+def test_dstp_same_step_variant_readmits_for_l_steps_then_reverts():
+    pol, k, P, vs = _dstp_setup(window=3, apply_from="same")     # the runs before 2026-12-23
     assert set(torch.nonzero(pol.keep).flatten().tolist()) == {0, 1, 2}
     _step(pol, k, P, SAME, 1)
     assert pol.triggers == [] and pol.scores[-1][1] == pytest.approx(1.0)
