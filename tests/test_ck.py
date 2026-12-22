@@ -39,6 +39,14 @@ def main(cfg, run):
             raise RuntimeError("boom at " + iid)
         time.sleep(cfg.get("sleep_s", 0))
         append_jsonl(run.dir / "results.jsonl", {"id": iid, "attempt": run.attempt, "correct": True})
+        # The scheduler stop test needs a worker that is definitely still live after
+        # its first completed item.  Keep this test hook out of later attempts so a
+        # normal resume, with the unchanged config, can finish immediately.
+        hold = cfg.get("hold_after_first_flag")
+        if i == 0 and run.attempt == 1 and hold:
+            (run.dir / "test_hold.ready").write_text("ready")
+            while os.path.exists(hold):
+                time.sleep(0.01)
     return {"n": 4}
 '''
 
@@ -119,24 +127,37 @@ def test_changed_config_is_refused_until_fresh(exp):
 
 
 def test_background_run_stop_and_resume(exp):
-    r = ck(exp, "run", str(exp["cfg"]), "--only", "a", "--set", "sleep_s=1.5", "--set", "crash_condition=none", check=0)
-    assert "started in the background" in r.stdout
+    # Hold attempt 1 directly after its first result.  Waiting only for a row used
+    # to race the two extra CLI invocations below against the remaining work.
+    hold = Path(exp["tmp"] / "hold-after-first")
+    hold.touch()
+    cfg = yaml.safe_load(exp["cfg"].read_text())
+    cfg["hold_after_first_flag"] = str(hold)
+    exp["cfg"].write_text(yaml.safe_dump(cfg))
     d = exp["dir"] / "a"
-    deadline = time.time() + 60
-    while len(rows(d)) < 1 and time.time() < deadline:
-        time.sleep(0.2)
-    assert "| a | running |" in ck(exp, "status", str(exp["cfg"]), check=0).stdout
-    r = ck(exp, "run", str(exp["cfg"]), "--only", "b", check=2)              # one scheduler per experiment
-    assert "already being run by ./ck" in r.stderr
-    ck(exp, "stop", str(exp["cfg"]), check=0)
-    st = ck(exp, "status", str(exp["cfg"]), check=0).stdout
-    assert "| a | stopped |" in st and "./ck run E998 resumes" in st
-    n = len(rows(d))
-    assert 1 <= n < 4
-    r = ck(exp, "run", str(exp["cfg"]), "--only", "a", "--set", "sleep_s=1.5", "--set", "crash_condition=none",
-           "--foreground", check=0)
-    assert [x["id"] for x in rows(d)] == ["i0", "i1", "i2", "i3"]
-    assert json.loads((d / "meta.json").read_text())["attempts"][0]["status"] == "stopped"
+    try:
+        r = ck(exp, "run", str(exp["cfg"]), "--only", "a", "--set", "crash_condition=none", check=0)
+        assert "started in the background" in r.stdout
+        ready = d / "test_hold.ready"
+        deadline = time.time() + 60
+        while not ready.exists() and time.time() < deadline:
+            time.sleep(0.2)
+        assert ready.exists(), "worker did not reach the post-item test hold"
+        assert len(rows(d)) == 1
+        assert "| a | running |" in ck(exp, "status", str(exp["cfg"]), check=0).stdout
+        r = ck(exp, "run", str(exp["cfg"]), "--only", "b", check=2)          # one scheduler per experiment
+        assert "already being run by ./ck" in r.stderr
+        ck(exp, "stop", str(exp["cfg"]), check=0)
+        st = ck(exp, "status", str(exp["cfg"]), check=0).stdout
+        assert "| a | stopped |" in st and "./ck run E998 resumes" in st
+        assert len(rows(d)) == 1
+        hold.unlink()
+        r = ck(exp, "run", str(exp["cfg"]), "--only", "a", "--set", "crash_condition=none", "--foreground", check=0)
+        assert [x["id"] for x in rows(d)] == ["i0", "i1", "i2", "i3"]
+        assert json.loads((d / "meta.json").read_text())["attempts"][0]["status"] == "stopped"
+    finally:
+        hold.unlink(missing_ok=True)
+        ck(exp, "stop", str(exp["cfg"]), check=0)
 
 
 def test_report_is_one_decodable_file_without_gz(exp):
