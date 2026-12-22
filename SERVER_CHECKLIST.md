@@ -4,16 +4,35 @@ Rewritten 2026-12-03; commands changed to `./ck` on 2026-12-08; G14's round done
 on 2026-12-14; G15 (E014) added 2026-12-15; G16 (E015) added 2026-12-17; the "where vs what" gates G17–G21
 (E016–E020) added 2026-12-17.
 
-**Next round: G17 (E016), "where vs what" G0.** The human narrowed the project on 2026-12-17
-([research/where_vs_what_design.md](research/where_vs_what_design.md)): does visual-token pruning keep *what*
-but lose *where* in Qwen3-VL-4B-Thinking? E016 runs Full and No image on RefCOCO, TextVQA, CountBenchQA and
-ChartQA (100 items each), with Qwen3-VL-4B-Thinking and Qwen3-VL-4B-Instruct.
-- It downloads the four test splits from the Hugging Face Hub on first use: RefCOCO val 1.1 GB, TextVQA val
-  0.9 GB, ChartQA test 66 MB, CountBenchQA 22 MB. It also downloads the Instruct model, about 9 GB.
-- E017–E020 (G18–G21) follow one at a time, each after the laptop records the previous gate.
+**Next round (2026-12-22): the noise floor, then the follow-ups.** E014–E018 have run; their results are
+on the laptop. Run these in order. Steps 2–5 are new experiments whose thresholds the human has not yet approved
+([research/decision_queue.md](research/decision_queue.md), P6): ask before starting them.
 
-**On hold: G15 (E014) and G16 (E015).** They were approved on 2026-12-17, but the new plan puts MathVerse and
-step-level masking out of scope until its gates pass. Run them only if the human asks.
+| | Step | Status |
+|---|---|---|
+| ☐ | Step 0: `git pull`, `uv sync`, `./ck check` | |
+| ☐ | Step 1: `./ck run E023 --gpus 0`: the noise floor, 10 reruns (about 3 GPU-h). Same weights as E016 (pinned revisions; a download error means the cache lacks them) | |
+| ✗ | Step 2: E019 (G20) and E020 (G21): **do not run.** G19 failed, so both are blocked until the human decides (queue P8) | blocked 2026-12-22 |
+| ☐ | Step 3: `./ck run E021 --gpus 0`: early image cutoffs and the detector window (about 5 GPU-h) | |
+| ☐ | Step 4: `./ck smoke E022 --gpus 0`, then `./ck run E022 --gpus 0`: cutoffs on a FastV-pruned view (about 4 GPU-h) | |
+| ☐ | Step 5: `./ck report E023` (and E021, E022 as they finish) and paste each file back | |
+
+### DSTP rerun (added 2026-12-22): the token re-selection was wrong
+
+After `git pull` and `./ck check`. These can run at the same time; each condition needs about 10 GB of GPU
+memory, so with less than about 60 GB free, start E011 after E015 has finished.
+
+| | Step | Status |
+|---|---|---|
+| ☐ | A: `./ck run E010 --only dstp --prefix vd- --set dataset.version=vision_dominant --gpus 0` (about 6 h) | |
+| ☐ | B: `./ck run E010 --only dstp --prefix vo- --set dataset.version=vision_only --gpus 0` (about 5 h) | |
+| ☐ | C: `./ck run E011 --gpus 0` (about 35 min) | |
+| ☐ | D: on the machine where E013 ran: `./ck run E015 --only dstp --fresh dstp --gpus 0` (about 2 h). To resume after a stop, leave out `--fresh dstp` | |
+| ☐ | E: `./ck report E010 E011 E015`, and paste the file back | |
+
+If `./ck run` says a DSTP condition is "already finished" and "finished with a different config", that folder
+holds the old variant: add `--fresh <condition>` once. To check a new run: E010 and E011 `dstp` rows carry
+`"dstp_reselect": "per_set"`; E015 `dstp` rows carry `"reselect": "per_set"` under `settings`.
 
 Read this file before doing anything on the server.
 - **How `./ck` works, and what to do when something fails:** [RUNNING.md](RUNNING.md).

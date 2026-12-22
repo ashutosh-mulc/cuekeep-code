@@ -94,3 +94,22 @@ conditions are reimplemented here.
   G12's pair-accuracy criterion, are noted in the READMEs before any data.
 - **Framing.** The analysis-paper framing ([overview.md](../overview.md)) stands; this plan tests the
   premise of its RQ3 first.
+
+## Correction (2026-12-22): how DSTP re-selects tokens
+
+The first implementation ranked the visual tokens with **one** softmax over all of them when the trigger fired.
+The paper (arXiv 2604.12358 v2, Sec. 4.2) builds the score as `[a_pruned, a_reserved]` (Eq. 6), and computes the
+reserved part "using Eq. (4)" (Algorithm II, line 17): **two** softmaxes, one over the retained keys and one over
+the reserved keys, concatenated. The choice was never recorded here, because Algorithm II had been read from a
+summary. Both texts were re-read from the arXiv HTML on 2026-12-22.
+
+- **Code now:** `reselect="per_set"` (the default, and stated in the configs of E010, E011, E015 and E020). `reselect="joint"` is the
+  old rule, kept to reproduce the old runs. Rows and run configs record which one ran.
+- **A consequence of the paper's rule:** each softmax sums to 1, so at least one retained token is in the top-k.
+  A trigger re-admits at most k − 1 tokens (the old rule could re-admit k).
+- **Still our own reading:** the paper never writes the reserved equation out and has released no code. It also
+  names no layer for the signal and no head aggregation (unchanged here: layer K − 1, mean after the softmax).
+- **Unchanged:** the trigger (RISD, Eq. 4–5, τ), the 20-step window and the reversion. FastV, the blank and mask
+  conditions, E014's simulated trigger and E021's score are not touched.
+- **Runs made with the old rule:** E010 `dstp` (both arms), E011 `dstp` and `fastv-matched` (its budget comes
+  from `dstp`), E015 `dstp`. No E020 result has reached the laptop.

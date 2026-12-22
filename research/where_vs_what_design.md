@@ -158,3 +158,21 @@ budget (only for a borderline gate result), and building any method.
    - G18: about 1–2 h. G19: about 2–3 h. G20: about 2–4 h. G21: about 1–2 h.
 10. **Test 2 and stage 1 sources** (`claude/experiments-2026-10-21-...`, `...-10-30-...`, `analyze2.py`) are
     from another harness and are not in this repo. Their numbers are quoted from the human's plan only.
+
+## Item-level filter (2026-12-22, the human's walkthrough)
+
+The human asked for a filter on items, not on tasks, from E016 on. G17 kept or dropped a whole task on a 20-point
+gap between Full and the gray image.
+- **Rule.** An item counts for a model and task when the image changes its answer: right with the full image and
+  wrong with the gray one, in E016's runs of that model. Right means a score ≥ 0.5: correct on the 0/1 metrics,
+  and on TextVQA at least two of the ten annotators.
+- **Reported, not deciding.** Every condition still runs on all items. Each gate's analysis repeats itself on the
+  kept items (`filtered/*`, a section at the end of analysis.md). The rule lives in the analysis
+  (`ITEM_FILTER_DEFAULTS`, overridable by `gate.item_filter`), so it can change without a rerun. No experiment's
+  config changed, so runs already made on the server resume as before.
+- **Kept items** (E016): Thinking 88 / 77 / 91 / 68 of 100 (RefCOCO / TextVQA / CountBench / ChartQA);
+  Instruct 81 / 80 / 80 / 61; both models 75 / 70 / 78 / 49.
+- **Bias.** On the kept items Full is right by construction, so a difference from Full also holds Full's own
+  run-to-run luck. Contrasts between two pruned conditions do not carry it.
+- **First readout** (G18, [E017's README](../experiments/E017-where-what-h1-split/README.md)): H1 holds on the
+  kept items too (RefCOCO −34.1, TextVQA −2.3), and FastV − Random on RefCOCO is −11.4 [−21.6, −1.1].

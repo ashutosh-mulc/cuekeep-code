@@ -45,8 +45,9 @@ verbatim: Algorithm II and appendices H, L and N.
 - Eq. 4–5: s_l = cos(a^Pruned_t0, a^Pruned_tl), with both softmaxes over the k retained keys. The trigger
   fires when s_l < τ.
 - CPTS:
-  - Score the reserved tokens with the step's query (Eq. 6), take the top-k over all visual tokens, and
-    form the union with the prefill set (Eq. 7, k ≤ k* ≤ 2k).
+  - Score the reserved tokens with the step's query "using Eq. (4)" and concatenate with the retained scores
+    (Eq. 6): a separate softmax for each set, not one over all visual tokens (re-read 2026-12-22, Sec. 4.2 and
+    Algorithm II line 17). Take the top-k of that and form the union with the prefill set (Eq. 7, k ≤ k* ≤ 2k).
   - Keep the union for L steps, then revert to the prefill set.
   - Detection only runs when the window is closed (Algorithm II, from the summary).
 - The same tokens are used in all layers (Appendix N). FastV prunes "at the second layer" (Appendix H).

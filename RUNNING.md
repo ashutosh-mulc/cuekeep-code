@@ -59,6 +59,10 @@ local changes; `./ck report` includes `git diff`.
 
 ## How a run proceeds
 
+One experiment has one scheduler per `--prefix`. A second `./ck run` of the same experiment is accepted only with
+another prefix (other folders), as for G11's two arms (`--prefix vd-`, `--prefix vo-`). `./ck stop` stops all of
+them.
+
 `./ck run E011` reads `experiments/E011-*/config.gate.yaml`:
 
 - `run_conditions`: what to run.

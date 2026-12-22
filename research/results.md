@@ -1,6 +1,6 @@
 # Results so far
 
-_Last updated: 2026-12-15, from the server runs decoded up to that date._
+_Last updated: 2026-12-22, from the server runs decoded up to that date._
 
 This is the one place to read what has run and what it showed. It aims to answer without re-decoding or
 re-analysing anything.
@@ -22,6 +22,11 @@ re-analysing anything.
 | [E011](../experiments/E011-counterfactual-chart-pairs/) | G12 | When accuracy looks fine, does pruning still lose the specific evidence? | ✗ **Fail** (`no_gap`): the full model is at ceiling with ~120-token traces | Recorded 2026-12-08 |
 | [E012](../experiments/E012-evidence-mask-timing/) | G13 | When in the trace does the answer depend on the key region? | — | Held: the question moved to G14 (decisions/0011) |
 | [E013](../experiments/E013-mathverse-image-cutoff-timing/) | G14 | When does the reasoning need the image? (MathVerse, image hidden from part of the trace) | ✓ **Pass; verdict `spread`, but inside rerun noise** (noise flag raised) | Recorded 2026-12-14 |
+| [E014](../experiments/E014-dstp-detector-under-image-removal/) | G15 | Does DSTP's detection score react when the image is hidden mid-trace? | ✗ **Fail** (`no_reaction`): AUROC 0.507 | Recorded 2026-12-22 |
+| [E015](../experiments/E015-image-need-by-step-and-layer/) | G16 | When and in which layers does the thinking model need the image; where does DSTP's repair come from? | ✗ **Fail** (A1 `late`): the text does not carry what the image gave the later steps | Recorded 2026-12-22 |
+| [E016](../experiments/E016-where-what-floor/) | G17 | Where vs what: does each task need the image, and how long are the traces? | ✓ **Pass**: all four tasks kept (+68 to +91 points over a gray image); traces short (median 78–164 tokens) | Recorded 2026-12-22 |
+| [E017](../experiments/E017-where-what-h1-split/) | G18 | Does FastV 25 % keep *what* (TextVQA) but lose *where* (RefCOCO) in the thinking model? | ✓ **Pass (H1 holds)**: −27.0 on RefCOCO, +0.5 on TextVQA; the pre-registered kept-token prediction failed | Recorded 2026-12-22 |
+| [E018](../experiments/E018-where-what-h2-reasoning/) | G19 | Does the split survive reasoning (counting, charts)? | ✗ **Fail** (`does_not_survive`): FastV loses 41 and 44 points there | Recorded 2026-12-22 |
 | E001, E002, E004, E006 | G2, G6, G4, G7 | Paging fidelity, full-model reference, paging pilot | — | Dropped (0009); never run on real data |
 | E007 | G8, G9 | Attention vs causal reliance per decode step | — | Not built; candidate after G14 |
 
@@ -167,6 +172,9 @@ Server runs that only checked code (`pytest`, `tiny-*`, `cuda-dryrun-*`, `pt…`
   - The gap sits exactly on the threshold, and the CI reaches the inconclusive band (5–15).
   - `gate/flag_truncation` is true: FastV hits the cap on 26 % of problems.
   - Recorded in the ledger on 2026-12-03.
+- **DSTP numbers in this section are from a wrong re-selection** (one softmax where the paper uses two;
+  [decisions/0008](decisions/0008-pruning-faithfulness-gates.md), Correction, 2026-12-22). Rerun pending. FastV,
+  full and blank are unaffected.
 - **Pruning costs accuracy.** FastV costs 15 points (p = 0.0015) and DSTP 10 points (p = 0.03) on vd.
   On vo, FastV costs 12 points, against about 8 in the earlier run outside this repo at a 4,096-token cap.
 - **Files:** in `experiments/E010-no-image-control/results/`: `analysis_20261128-012946.md` (the tables),
@@ -248,7 +256,7 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
 - **Why:** the full model is at ceiling. It answers every image right after about 120 tokens of thinking
   (at most 173). There is no long reasoning for pruning to break.
 - **FastV's three errors are all runaway traces** that hit the 8,192 cap, as on MathVerse.
-- **DSTP vs budget-matched FastV:** FastV at DSTP's budget is as good (single −0.5 [−1.5, 0.0]), so DSTP's
+- **DSTP vs budget-matched FastV** (old DSTP re-selection, as above; rerun pending)**:** FastV at DSTP's budget is as good (single −0.5 [−1.5, 0.0]), so DSTP's
   edge over FastV 33 % is its extra budget (`gate/dstp_gain_is_budget`).
 - **Files:** `experiments/E011-counterfactual-chart-pairs/results/` (the analysis, its `gate/*` summary and
   the four condition runs).
@@ -309,6 +317,145 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
 - **Files:** `experiments/E013-mathverse-image-cutoff-timing/results/` (analysis, loop list, exploratory
   table, the seven runs and, from 2026-12-15, their full texts).
 
+
+## E014: DSTP's detector under image removal (G15) ✗
+
+- **Used to:** test whether DSTP's detection score (RVIS, layer 1) notices the image being hidden mid-trace.
+  No generation: it reads E013's step logs.
+- **Run:** `runs/E014-dstp-detector-under-image-removal/` on 2026-12-21, commit `2a042e0`, clean. 216 units on
+  83 problems (one problem at one mask fraction). Curated copy in the experiment's `results/`.
+
+| Signal | AUROC, masked vs unmasked rerun [95 % CI] |
+|---|---|
+| **RVIS, layer 1 (primary)** | **0.507 [0.485, 0.527]** |
+| RVIS, layers 18 / 35 | 0.477 / 0.515 |
+| Attention mass on the image, layers 1 / 18 / 35 | 0.567 / 0.620 / 0.493 |
+| Entropy | 0.468 |
+
+- **Verdict: `no_reaction`; G15 failed (recorded 2026-12-22).** The simulated trigger fires in the next 128
+  steps in 82.4 % of masked and 82.4 % of unmasked traces.
+- **Reading:** DSTP's score follows the text, not whether the image is there. It is the score over all visual
+  tokens, not DSTP's run-time score over FastV's retained ones (E013 did not prune). The probe computes it from
+  the query over the image keys even when the mask hides them, so it can react only through a change of the query.
+
+## E015: when and where the thinking model needs the image (G16) ✗
+
+- **Used to:** map how far the text carries what the image gave (hide the image from step t, in some layers,
+  teacher-forced on E013's traces), and to split DSTP's repair of FastV into timing, budget and windows.
+- **Runs:** `runs/E015-image-need-by-step-and-layer/{map,dstp}/` on 2026-12-21/22, commit `2a042e0` with local
+  changes. 83 traces (median 2,356 tokens). KL of the next-token prediction on a fixed text, not accuracy.
+
+| Image hidden from step | 0 | 16 | 64 | 128 | 256 | 512 | 1,024 |
+|---|---|---|---|---|---|---|---|
+| Same-steps ratio, all layers | 1.00 | 0.96 | 0.89 | 0.79 | 0.68 | 0.59 | 0.52 |
+
+- **Verdict: A1 `late`; G16 failed (recorded 2026-12-22).** By layer band from step 0: low 0.06, mid 0.61,
+  high 0.17; hiding the top six layers costs 0.02.
+- **In absolute terms the need is front-loaded (exploratory).** With the image hidden from step 0, the mean KL
+  per thinking step is 0.39 nats (steps 0–64), 0.29 (64–256), 0.065 (256–1,024), 0.018 (after). The first 256
+  steps hold 54 % of the KL mass in 11 % of the steps.
+- **DSTP repair** (share of FastV's KL departure removed; **joint-softmax re-selection, not the paper's two
+  softmaxes**): DSTP 0.019, random timing 0.054, FastV at DSTP's budget 0.117; whole image for the first
+  128 / 256 / 512 steps then FastV: 0.62 / 0.80 / 0.89 (at 0.39 / 0.44 / 0.54 visible share, DSTP 0.36). The
+  schedule also shows the whole image to the prompt, which FastV does not, so prefill and early steps are mixed.
+
+## E016: where vs what, does each task need the image (G17) ✓
+
+- **Used to:** check that the four "where vs what" tasks need the image at all, and measure their trace
+  lengths. Qwen3-VL-4B-Thinking, with Qwen3-VL-4B-Instruct as a control, 100 seeded items per task, Full vs a
+  gray image of the same size.
+- **Runs:** `runs/E016-where-what-floor/<condition>/` on 2026-12-21, commit `2a042e0` with local changes.
+  Curated copies in `experiments/E016-where-what-floor/results/`.
+
+| Task (cell) | Full | No image | Full − no image [CI] | Median tokens, Full |
+|---|---|---|---|---|
+| RefCOCO (W1) | 88.0 | 0.0 | +88.0 [81.0, 94.0] | 164 |
+| TextVQA (R1) | 77.0 | 3.3 | +73.7 [65.5, 81.4] | 78 |
+| CountBenchQA (W2) | 91.0 | 0.0 | +91.0 [85.0, 96.0] | 98 |
+| ChartQA (R2) | 79.0 | 11.0 | +68.0 [59.0, 77.0] | 141 |
+
+- **Verdict: all four kept; G17 passed (recorded 2026-12-22).** Instruct's floor is at least 61 points on
+  every task.
+- **The traces are short.** The thinking model's median trace is 78 to 164 tokens here, against more than
+  2,000 on MathVerse. These tasks test what survives pruning at prefill much more than late reasoning.
+- **Audit (2026-12-22, laptop; decides nothing).** All 1,600 items rescore to their stored scores from the raw
+  outputs with the committed scorer, so the server's unknown local changes did not reach the scoring. Every
+  wrong Full answer was read by hand: the CountBench, TextVQA and RefCOCO misses are real errors.
+- **ChartQA's metric also scores format.** 13 of Thinking's 21 Full misses are format only (`56.6%` for 56.6, a
+  parenthetical or list gold, `U.S.` losing its final period, an unevaluated `62/29`). A format-lenient reading
+  gives 92 instead of 79 (Instruct 73 instead of 71). The 7 year items score without the image, since the 5 %
+  tolerance accepts any nearby year. G17 stands under either reading. Gates keep the official metric, and the
+  lenient reading is reported beside it (open question Q30).
+- **Thinking against Instruct** on Full, paired: TextVQA −7.4 [−13.3, −1.8], CountBench +10.0 [+3.0, +17.0],
+  RefCOCO and ChartQA unresolved (ChartQA +19.0 [+10.0, +27.0] when read leniently).
+- **Files:** `experiments/E016-where-what-floor/results/` (`analysis.md`, `audit.md`, `exploratory.md`,
+  `item_filter.md`, the 16 runs and the smoke rerun).
+
+## E017: where vs what, H1 (G18) ✓, mechanism reversed
+
+- **Used to:** test whether FastV at 25 % keeps *what* (TextVQA) but loses *where* (RefCOCO) in the thinking
+  model. Random selection at the same budget is the control. Full is E016's run.
+- **Runs:** `runs/E017-where-what-h1-split/<condition>/` on 2026-12-21, commit `2a042e0` with local changes.
+  Measured visible share 0.249 to 0.250 on every item. Curated copies in
+  `experiments/E017-where-what-h1-split/results/`.
+
+| Condition | RefCOCO | Δ vs Full [CI] | TextVQA | Δ vs Full [CI] |
+|---|---|---|---|---|
+| Full | 88.0 | | 77.0 | |
+| FastV 25 % | 61.0 | −27.0 [−37.0, −17.0] | 77.5 | +0.5 [−4.1, 5.0] |
+| Random 25 % | 69.0 | −19.0 [−27.0, −11.0] | 56.9 | −20.1 [−29.2, −10.9] |
+
+- **Verdict: H1 holds; G18 passed (recorded 2026-12-22).** Rule: FastV − Full ≤ −15 on W1 and ≥ −3 on R1, on
+  point estimates.
+- **FastV's ranking helps reading and not location.** Against random selection it is +20.6 [11.7, 29.6] on
+  TextVQA (exploratory) and −8.0 [−18.0, 2.0] on RefCOCO.
+- **The pre-registered kept-token prediction failed.** It said FastV keeps the box interior and drops the
+  border. FastV keeps 0.197 of the interior cells, 0.312 of the border ring and 0.260 outside the box
+  (random: 0.25 each).
+- **Exploratory (2026-12-22):**
+  - On the 88 items Full solves, the share of the gold box FastV kept predicts which items it loses
+    (AUROC 0.79 [0.68, 0.89]; random 0.55). This holds within each third of box size.
+  - Of FastV's 30 lost items, 14 are near misses (IoU 0.25–0.5) and 6 miss the object entirely.
+- **Full audit (2026-12-22, exploratory):**
+  - Random costs both tasks about 20 points. The task by selection interaction is −28.6 [−42.3, −15.4]:
+    the where/what asymmetry belongs to FastV's selection, not to pruning as such.
+  - The RefCOCO loss holds at every IoU threshold (FastV − Full −15 / −27 / −42 at 0.3 / 0.5 / 0.7). Over
+    all 100 items FastV and random cannot be told apart on locating.
+  - Each selection loses the items where it kept little of the object. On the 17 items only FastV loses,
+    FastV kept 0.15 of the box (random 0.25). On the 7 only random loses, FastV kept 0.37 (random 0.22).
+  - In 5 FastV traces, all wrong, the model says the named object is not in the image. FastV kept 0.13 to
+    0.17 of its box in each. Random: 1 such trace. Full: none.
+  - On TextVQA, FastV gives Full's answer on 82 of 100 items, random on 60.
+- **Reading:** the outcome split replicates. The grounding loss goes with FastV's ranking missing the
+  referred object, not with a dropped border.
+- **Not known:** the server's local code changes (not in the archive), though rescoring all 400 items from
+  the raw outputs reproduces every stored score. No rerun floor on these tasks, though the loss is one-sided
+  (30 lost, 3 gained) and a 3-item smoke rerun per condition reproduced 18 of 18 answers.
+- **Files:** `experiments/E017-where-what-h1-split/results/` (analysis, `audit.md`, `exploratory.md`, the
+  four runs).
+
+## E018: where vs what, H2 (G19) ✗
+
+- **Used to:** test whether the where/what split extends to tasks with a reasoning step (CountBenchQA, ChartQA),
+  Thinking with Instruct as control. FastV and random at 25 %, 100 items per cell, scorer version 2.
+- **Runs:** `runs/E018-where-what-h2-reasoning/<condition>/` on 2026-12-21/22, commit `2a042e0` with local
+  changes. Curated copies in the experiment's `results/`.
+
+| Cell | Thinking: Full / FastV / Random | Instruct: Full / FastV / Random |
+|---|---|---|
+| W1 RefCOCO | 88.0 / 61.0 / 69.0 | 87.0 / 56.0 / 71.0 |
+| R1 TextVQA | 77.0 / 77.5 / 56.9 | 84.4 / 80.4 / 68.7 |
+| W2 CountBench | 91.0 / 50.0 / 37.0 | 81.0 / 57.0 / 34.0 |
+| R2 ChartQA | 86.0 / 42.0 / 27.0 | 72.0 / 38.0 / 40.0 |
+
+- **Verdict: `does_not_survive`; G19 failed (recorded 2026-12-22).** Thinking ΔW2 − ΔR2 = +3.0 [−11.0, +17.0]
+  (needed ≤ −10). Scorer versions 1 and 2 give the same verdict, as does the item filter.
+- **FastV now loses three of four tasks**, TextVQA alone is kept. Reasoning gives no rescue: on counting the
+  thinking model loses 17 points more than Instruct.
+- **Exploratory:** 28 % of Thinking ChartQA traces under FastV (29 % under random) reach the 8,192 cap, none
+  under Full. 27 of the 28 (all 29) are loops by G14's check. Counting errors are undercounts (45 of 50 wrong FastV counts are too low).
+- **Files:** `experiments/E018-where-what-h2-reasoning/results/` (analysis, `audit.md`, `exploratory.md`, 12 runs).
+
 ---
 
 ## What the results say about the current questions
@@ -323,19 +470,37 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
    token changes 65 % of answers, although prefill had read it. From a quarter of the trace on, hiding it
    changes no more answers than rerunning the unmasked model (about 13 %). So late dependence, if any, is
    below what E013 could detect.
+
+   **E015 changes this reading.** On the same traces, the later steps still move when the image is hidden from
+   them: about half as much (at step 1,024) as if it had never been there. E013's answers-changed measure was
+   too coarse to show it. The need is largest early in absolute terms and persists late in relative terms.
 2. **Does attention move during decoding?** Somewhat: by about 5–8 points of attention mass at a 10 %
    budget (E003), and the runs are not consistent. That limits how much any re-admission scheme can recover.
-3. **Is DSTP's detector robust?** Not yet tested properly.
+3. **Is DSTP's detector robust?** No, on the removal test (G15): the score does not react when the whole image
+   is hidden mid-trace (AUROC 0.507), and its trigger fires as often without the image as with it.
    - From E010: it fires in nearly every trace, often near its maximum rate; its rate tracks where pruning
      hurts (AUROC 0.65–0.77); it does not predict its own failures.
    - Budget-matched FastV (G12): on chart pairs, DSTP's edge is explained by its extra budget. On
      MathVerse this is still untested.
-   - The detection score under a known evidence removal now has data: E013's per-step logs (DSTP score,
-     attention mass on the image, entropy, under each mask) are on the server, not yet analysed.
+   - Teacher-forced (E015, joint-softmax re-selection): DSTP removes about 2 % of FastV's KL departure, less
+     than random timing or FastV at DSTP's budget. This needs a re-run with the paper's re-selection before it
+     is a claim about DSTP.
 4. **Does pruning hide failures that accuracy misses?** Not on synthetic chart pairs (G12 `no_gap`): the
    task is too easy, with ~120-token traces, so it could not show a gap there.
+5. **What does pruning lose, where things are or what they are? (G17, G18)** At a quarter of the tokens,
+   FastV keeps reading (TextVQA +0.5) and loses grounding (RefCOCO −27.0), in the thinking model too. It is
+   20.6 points better than random selection on reading and no better on grounding. The loss is not the
+   predicted dropped border: FastV keeps less of the referred object than random selection does, and it loses
+   the items where it kept least of it (exploratory). **The split does not survive reasoning (G19):** counting
+   and chart reading lose as much as grounding (−41 and −44), so only TextVQA is kept. G20 and G21 stay blocked.
 
 ## Open decisions (human)
+
+- **G15, G16 and G19 failed (2026-12-22).** Each is pre-registered as the human's call:
+  - G19: run G20 (selection or budget) on W1/R1 only, or not at all.
+  - G16: what the paper says about when the image is needed, and whether to re-run E015's DSTP passes with
+    the paper's two-softmax re-selection (about 1.8 GPU-hours, the `dstp` condition's earlier wall time).
+  - G15: whether DSTP work continues beyond reporting the negative result.
 
 - **G14: how to read `spread` with the noise flag raised** (pre-registered as the human's call). The late masks
   do not differ from the unmasked rerun, and the noise (13 %) is above both thresholds. Options:

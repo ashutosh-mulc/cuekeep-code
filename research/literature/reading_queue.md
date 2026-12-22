@@ -5,7 +5,7 @@ P0 = must contrast head-on in the paper.
 
 | P | Paper | ID | Why | Status |
 |---|---|---|---|---|
-| P0 | ViMoD: Look Back, Think Ahead: Visual Memory on Demand | arXiv 2610.12060 | Closest work; Qwen3-VL-4B; memory numbers | ☐ |
+| P0 | ViMoD: Look Back, Think Ahead: Visual Memory on Demand | arXiv 2610.12060 | Closest work; Qwen3-VL-4B; memory numbers | ☑ skimmed 2026-12-22 → [xue2026vimod](papers/xue2026vimod.md) (Instruct + CoT, not Thinking; below Full on MathVerse) |
 | P0 | VisionPulse: Dynamic Visual Sparsity for Efficient Multimodal Reasoning | arXiv 2605.31457 | Same model family (Thinking-4B); per-step selection | ☐ |
 | P0 | SparseVILA / SparseVILA-R1 | arXiv 2510.17777 | Decode-time query-aware visual KV retrieval | ☐ |
 | P0 | ShadowKV | arXiv 2410.21465 | Landmarks + offload mechanism we port | ☐ |
