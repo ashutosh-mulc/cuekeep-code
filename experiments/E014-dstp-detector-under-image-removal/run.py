@@ -23,6 +23,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from cuekeep.eval.gate_analysis import load_rows
 from cuekeep.conditions.runner import require_finished
 from cuekeep.eval.gate_analysis import same_answer
 from cuekeep.eval.step_signals import signals_of, trace_summary, window_stats
@@ -63,7 +64,7 @@ class Condition:
         steps = self.dir / "steps.jsonl.gz"
         if not steps.exists():
             raise FileNotFoundError(f"{display_path(steps)} is missing. " + GZ_HELP.format(exp=src.name))
-        self.rows = {r["id"]: r for r in read_jsonl(self.dir / "results.jsonl")[0]}
+        self.rows = {r["id"]: r for r in load_rows(self.dir)}
         recs, clean = read_jsonl_gz(steps)
         if not clean:
             print(f"[E014] {display_path(steps)} ends in a broken record; {len(recs)} records read", flush=True)

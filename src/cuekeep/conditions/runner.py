@@ -36,6 +36,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import torch
 
+from ..eval.gate_stats import TOKEN_CAPS
 from ..tracking.records import append_jsonl, append_jsonl_gz, read_jsonl, repair
 from ..tracking.run import RunConfigChanged, read_json
 from .masking import (DSTP, FastV, FastVCutoff, KeepSet, MaskPolicy, RegionMask, StepProbe, VisualKeyMasking,
@@ -70,13 +71,25 @@ def require_finished(run_dir: Path, why: str) -> None:
         raise RuntimeError(f"{run_dir} has not finished (status {meta.get('status')}, {len(rows)}/{n} items); {why}")
 
 
-def mean_visible_fraction(run_dir: Path) -> float:
-    """Mean `visible_visual_frac` over a finished run's results (budget-matched FastV in G12)."""
+def visible_by_cap(visible: List[float]) -> Dict[str, float]:
+    """The mean visible image share over the first `cap` decode steps of one trace, for each token cap."""
+    return {str(cap): round(sum(visible[:cap]) / len(visible[:cap]), 5) for cap in TOKEN_CAPS} if visible else {}
+
+
+def mean_visible_fraction(run_dir: Path, cap: Optional[int] = None) -> float:
+    """The visible image share of a finished run, averaged over its problems. It sets the keep ratio of a
+    budget matched FastV run. With `cap`, only the first `cap` decode steps of each trace count, so that the
+    budgets match at the cap where the comparison is read."""
     require_finished(run_dir, "the matched budget needs the whole run")
-    vals = [r["visible_visual_frac"] for r in read_jsonl(Path(run_dir) / "results.jsonl")[0]]
-    if not vals:
+    rows = read_jsonl(Path(run_dir) / "results.jsonl")[0]
+    if not rows:
         raise ValueError(f"{run_dir}/results.jsonl has no rows")
-    return sum(vals) / len(vals)
+    if cap is None:
+        return sum(r["visible_visual_frac"] for r in rows) / len(rows)
+    missing = [r["id"] for r in rows if str(cap) not in (r.get("visible_by_cap") or {})]
+    if missing:
+        raise ValueError(f"{run_dir}: {len(missing)} rows have no visible share at {cap} steps. Rerun it with --fresh.")
+    return sum(r["visible_by_cap"][str(cap)] for r in rows) / len(rows)
 
 
 def unsupported(cfg: Dict[str, Any], spec: Dict[str, Any]) -> Optional[str]:
@@ -106,8 +119,10 @@ def resolve_condition(cfg: Dict[str, Any], run_dir: Optional[Path] = None) -> Di
         src = spec.get("keep_ratio_from_run")
         if src:
             d = source_run_dir(src, cfg, run_dir)
-            spec["keep_ratio"] = round(mean_visible_fraction(d), 4)
-            spec["keep_ratio_source"] = f"mean visible_visual_frac of {d}"
+            cap = spec.get("share_at_cap")
+            spec["keep_ratio"] = round(mean_visible_fraction(d, cap), 4)
+            spec["keep_ratio_source"] = (f"mean visible image share of {d}"
+                                         + (f" over the first {cap} decode steps" if cap else ""))
         if spec.get("keep_ratio") is None:
             raise ValueError(f"condition {name}: set keep_ratio, or keep_ratio_from_run=<run dir>")
     if kind in SELECT_KINDS and not 0.0 < float(spec.get("keep_ratio") or 0) <= 1.0:
@@ -354,6 +369,10 @@ def make_entropy_recorder():
 
 # ----------------------------------------------------------------------------- the loop
 
+# Settings that change the model's output. A resumed run must have the same ones.
+SAME_ON_RESUME = ("model_id", "model_revision", "decoding", "max_new_tokens", "dtype", "seed")
+
+
 def _resume_state(out_dir: Path, run_config: Dict[str, Any], items: List[Dict[str, Any]]) -> set:
     """Ids already done in this folder. Checks that the earlier attempts ran the same condition on items this
     config still selects, and trims the .gz files to the done items (a crash can leave one extra record)."""
@@ -366,6 +385,12 @@ def _resume_state(out_dir: Path, run_config: Dict[str, Any], items: List[Dict[st
         raise RunConfigChanged(f"{out_dir}: the condition resolved differently from the earlier attempt\n"
                                f"  before: {old['condition']}\n  now:    {now}\n"
                                "Start it over with --fresh if that is intended.")
+    changed = [k for k in SAME_ON_RESUME
+               if old.get(k) is not None and run_config.get(k) is not None and old[k] != run_config[k]]
+    if changed:
+        raise RunConfigChanged(f"{out_dir}: {', '.join(changed)} differ from the earlier attempt\n"
+                               + "".join(f"  {k}: {old[k]} then, {run_config[k]} now\n" for k in changed)
+                               + "Rows made with different settings cannot be mixed. Start it over with --fresh.")
     done = {r["id"] for r in rows}
     unknown = done - {it["id"] for it in items}
     if unknown:
@@ -482,6 +507,8 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
         if ds_info:                                   # downsampled: every step sees this share of the full tokens
             pol_sum["visible_visual_frac"] = span.num_tokens / ds_info["full_visual_tokens"]
         kept = getattr(policy, "keep", None)          # FastV's prefill set, a fixed set, or DSTP's base set
+        if kept is not None:
+            cond_info["kept_tokens"] = int(kept.sum())
         if kept is not None and region is not None:
             cond_info.update(box_coverage(kept, region["rect"], span.grid_w))
         forced_row: Dict[str, Any] = {}
@@ -508,6 +535,9 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
             "hit_cap": bool(g["truncated"]), "wall_clock_s": round(wall, 3),
             "peak_gpu_mem": max(peaks) if peaks else None,
             "visible_visual_frac": round(float(pol_sum["visible_visual_frac"]), 5),
+            # A condition that hides nothing sees the same share at every step.
+            "visible_by_cap": (visible_by_cap(policy.visible) if policy is not None else
+                               {str(c): round(float(pol_sum["visible_visual_frac"]), 5) for c in TOKEN_CAPS}),
             "visual_tokens": span.num_tokens, "prompt_tokens": P, "grid": [span.grid_h, span.grid_w],
             "gold": item.get("answer"), "masked_calls": hook.masked_calls, "attempt": attempt,
             **(item.get("row_extra") or {}), **cond_info, **forced_row,

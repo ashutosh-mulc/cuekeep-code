@@ -513,3 +513,36 @@ def test_fastv_from_step_shows_the_whole_image_first(adapter, prompt):
     static, info = build_policy(spec, {"id": "x"}, sp, P, None)
     _gen(adapter, inp, VisualKeyMasking(adapter.model, static))
     assert info == {} and torch.equal(static.keep, pol.keep)                    # the same kept set, ranked at prefill
+
+
+def test_budget_matched_fastv_and_the_resume_check(adapter, tmp_path):
+    """E025's matched conditions take their keep ratio from the schedule's share over the first `cap` steps.
+    A resumed folder refuses a different token cap, because its rows could not be compared."""
+    from cuekeep.conditions.runner import resolve_condition, run_condition
+    from cuekeep.data.synthetic import load_synthetic
+    from cuekeep.tracking import Run, RunConfigChanged
+    from cuekeep.tracking.records import read_jsonl
+
+    items = load_synthetic({"n": 2, "size": (352, 288)})
+    conditions = {"sched": {"kind": "fastv", "keep_ratio": 0.25, "from_step": 4},
+                  "matched": {"kind": "fastv", "keep_ratio_from_run": "sched", "share_at_cap": 1024}}
+    cfg = {"condition": "sched", "conditions": conditions, "seed": 0}
+    score = lambda it, text: {"pred": None, "correct": False}
+    with Run("E999-pytest", cfg, name="sched", root=tmp_path) as run:
+        run.finish(run_condition(cfg, run, items, score, adapter=adapter))
+
+    rows = read_jsonl(run.dir / "results.jsonl")[0]
+    for r in rows:
+        keep = r["kept_tokens"] / r["visual_tokens"]
+        want = (4 + keep * (r["output_tokens"] - 4)) / r["output_tokens"]         # 4 whole steps, then FastV
+        assert r["visible_by_cap"]["1024"] == pytest.approx(want, abs=1e-4)
+    spec = resolve_condition({**cfg, "condition": "matched"}, run.dir.parent / "matched")
+    assert spec["keep_ratio"] == pytest.approx(sum(r["visible_by_cap"]["1024"] for r in rows) / 2, abs=1e-4)
+
+    adapter.cfg["max_new_tokens"] = 12
+    try:
+        with pytest.raises(RunConfigChanged, match="max_new_tokens"):
+            with Run("E999-pytest", cfg, name="sched", root=tmp_path) as again:
+                run_condition(cfg, again, items, score, adapter=adapter)
+    finally:
+        adapter.cfg["max_new_tokens"] = 16

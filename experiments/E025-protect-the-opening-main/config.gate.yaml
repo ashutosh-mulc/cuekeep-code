@@ -12,6 +12,7 @@ requires_gates: [G25]
 runner: ../E024-protect-the-opening-gate/run.py
 seed: 0
 model:
+  revision: 1de27d8c51f12e819435303b9e84c4e25ba8401e    # the weights of every earlier run
   decoding: greedy
   max_new_tokens: 16384       # one run gives the accuracy at every cap up to this; the gate reads it at 8,192
 
@@ -20,6 +21,7 @@ dataset:
   hf_id: AI4Math/MathVerse
   hf_config: testmini
   split: testmini
+  revision: 3bc86196678bad115a923d2851c6821dbe235939
   version: vision_dominant
   prompt_field: query_cot
   role: test                  # disjoint from the 150 dev problems of E010, E013, E015 and E024
@@ -33,16 +35,24 @@ conditions:
   full:           {kind: full}
   fastv33:        {kind: fastv, keep_ratio: 0.333, k_layer: 2}
   dstp:           {kind: dstp, keep_ratio: 0.333, k_layer: 2, tau: 0.75, window: 20, reselect: per_set, apply_from: next}
-  fastv-matched:  {kind: fastv, k_layer: 2, keep_ratio_from_run: sched256}                 # same budget, spread evenly
-  prompt-matched: {kind: fastv, k_layer: 2, from_step: 0, keep_ratio_from_run: sched256}   # same, and an unpruned prompt
+  fastv-matched:  {kind: fastv, k_layer: 2, keep_ratio_from_run: sched256, share_at_cap: 8192}                 # same budget, spread evenly
+  prompt-matched: {kind: fastv, k_layer: 2, from_step: 0, keep_ratio_from_run: sched256, share_at_cap: 8192}   # same, and an unpruned prompt
 run_conditions: [sched256, full, fastv33, dstp, fastv-matched, prompt-matched]
 after:
   fastv-matched: [sched256]
   prompt-matched: [sched256]
 jobs: 4
 
+probe:                        # logged per decode step in steps.jsonl.gz, without changing the output
+  layers: [1, 18, 35]
+  mass_on: image
+
 report:
   include_gz: [outputs.jsonl.gz]
+
+smoke:
+  set: ["model.max_new_tokens=512", "dataset.limit=2"]
+  show: [condition, id, output_tokens, keep_ratio, visible_visual_frac, dstp_triggers]
 
 dryrun:
   prepare: ["{python} -m cuekeep.testing.fake_mathverse {tmp}/mathverse"]

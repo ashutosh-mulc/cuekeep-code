@@ -11,6 +11,8 @@ import ast
 import re
 from typing import Any, Dict, List, Optional
 
+from .mathverse_scoring import score_mathverse
+
 _NUM = re.compile(r"-?\d+(?:,\d{3})*(?:\.\d+)?")
 _LETTER_PATTERNS = [
     re.compile(r"\\boxed\{\s*\(?([A-H])\)?\s*\}"),
@@ -98,91 +100,6 @@ def score_sample(sample: Dict[str, Any], text: str) -> Dict[str, Any]:
         return {"pred": c["point"], "correct": bool(c["hit_rel1000"]), "hit_pixels": bool(c["hit_pixels"]),
                 "parsed": c["parsed"]}
     raise ValueError(f"no scorer for sample {sid}")
-
-
-# ----------------------------------------------------------------------------- MathVerse (gate G11)
-
-_TEXT_CMD = re.compile(r"\\(?:text|mathrm|textbf|mbox)\{([^{}]*)\}")
-_UNITS = re.compile(r"(?<![A-Za-z])(?:cm|mm|km|m|units?|degrees?|deg|inches|inch|feet|ft|meters?|square)(?:\^?\{?[23]\}?|²|³)?(?![A-Za-z])")
-
-
-def _norm_math(s: str) -> str:
-    s = s.strip().strip(".").replace("$", "")
-    s = _TEXT_CMD.sub(r"\1", s)
-    for a, b in (("\\dfrac", "\\frac"), ("\\tfrac", "\\frac"), ("\\left", ""), ("\\right", ""), ("^\\circ", ""),
-                 ("^{\\circ}", ""), ("\\circ", ""), ("°", ""), ("\\,", ""), ("\\!", ""), ("\\ ", ""), ("π", "\\pi")):
-        s = s.replace(a, b)
-    s = _UNITS.sub("", s)
-    return re.sub(r"\s+", "", s).lower()
-
-
-def _math_value(s: str) -> Optional[float]:
-    """A number from a normalised answer: 3, -2.5, 3/4, \\frac{a}{b}, k\\sqrt{n}, \\sqrt{n}, kπ. None otherwise,
-    including text that only looks numeric (".", "1.2.3") and a zero denominator ("3/0")."""
-    try:
-        return _math_value_unchecked(s)
-    except (ValueError, ZeroDivisionError, OverflowError):
-        return None
-
-
-def _math_value_unchecked(s: str) -> Optional[float]:
-    import math
-
-    s = s.replace("{", "(").replace("}", ")")
-    m = re.fullmatch(r"\\frac\((-?[\d.]+)\)\((-?[\d.]+)\)", s)
-    if m:
-        return float(m.group(1)) / float(m.group(2))
-    m = re.fullmatch(r"(-?[\d.]*)\\sqrt\(?([\d.]+)\)?", s)
-    if m:
-        k = m.group(1)
-        k = -1.0 if k == "-" else (float(k) if k else 1.0)
-        return k * math.sqrt(float(m.group(2)))
-    m = re.fullmatch(r"(-?[\d.]*)\\pi", s)
-    if m:
-        k = m.group(1)
-        return (-1.0 if k == "-" else (float(k) if k else 1.0)) * math.pi
-    m = re.fullmatch(r"(-?[\d.]+)/([\d.]+)", s)
-    if m:
-        return float(m.group(1)) / float(m.group(2))
-    try:
-        return float(s.replace(",", ""))
-    except ValueError:
-        return None
-
-
-def score_mathverse(text: str, answer: str, question_type: str) -> Dict[str, Any]:
-    """MathVerse by rule (the official protocol uses a GPT judge, so free-form accuracy here is a lower
-    bound; the gates compare conditions on the same items, so the scorer's bias is shared).
-
-    Multiple choice: the upper-case option letter after </think> (\\boxed{} first). Free form: numeric equality
-    within 1e-2 × max(1, |gold|) after removing units, degrees and LaTeX wrappers (1 % relative for |gold| ≥ 1,
-    0.01 absolute below 1), else normalised string equality.
-    A trace without </think> (cut by the token cap) has no answer.
-    """
-    if "</think>" not in text:
-        return {"pred": None, "correct": False, "parsed": False}
-    final = final_answer_text(text)
-    region = last_boxed(final) or final
-    gold = str(answer).strip()
-    if question_type == "multi-choice":
-        pred = None
-        for pat in _LETTER_PATTERNS:
-            hits = pat.findall(region) or pat.findall(final)
-            if hits:
-                pred = hits[-1]
-                break
-        g = re.match(r"\(?([A-H])\b", gold)
-        return {"pred": pred, "correct": pred is not None and g is not None and pred == g.group(1), "parsed": pred is not None}
-    p_norm, g_norm = _norm_math(region), _norm_math(gold)
-    pv, gv = _math_value(p_norm), _math_value(g_norm)
-    if pv is None and region:                 # e.g. "the length is 5" → last number
-        x = _last_number(region)
-        pv = x if x is not None else None
-    if pv is not None and gv is not None:
-        ok = abs(pv - gv) <= 1e-2 * max(1.0, abs(gv))
-    else:
-        ok = bool(p_norm) and p_norm == g_norm
-    return {"pred": (pv if pv is not None else p_norm[-60:]) if region else None, "correct": ok, "parsed": bool(region)}
 
 
 def score_item(item: Dict[str, Any], text: str) -> Dict[str, Any]:

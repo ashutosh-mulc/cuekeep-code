@@ -9,11 +9,12 @@ from __future__ import annotations
 import json
 import math
 
+from cuekeep.eval.gate_analysis import load_rows
 from cuekeep.conditions.runner import require_finished, resolve_condition, run_condition
 from cuekeep.data.mathverse import load_mathverse
 from cuekeep.eval.scoring import score_item
 from cuekeep.tracking.config import display_path, resolve_path
-from cuekeep.tracking.records import read_jsonl, read_jsonl_gz
+from cuekeep.tracking.records import read_jsonl_gz
 
 
 def select_items(cfg: dict, arm: str) -> tuple:
@@ -27,7 +28,7 @@ def select_items(cfg: dict, arm: str) -> tuple:
     rc = json.loads((src / "run_config.json").read_text())
     if rc["condition"]["kind"] != "full":
         raise ValueError(f"source_runs.{arm} must be a full-condition run, got {rc['condition']['name']}")
-    rows, _ = read_jsonl(src / "results.jsonl")
+    rows = load_rows(src)          # reference answers read by the same scorer as this run's answers
     by_id = {r["id"]: r for r in rows}
     arms = {r.get("arm") for r in rows}
     if arms != {arm}:

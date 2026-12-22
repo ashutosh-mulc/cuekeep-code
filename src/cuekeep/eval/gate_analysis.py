@@ -15,6 +15,7 @@ from statistics import median
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from .gate_stats import discordant, fmt_ci, fmt_pct, paired_diff, wilson
+from .mathverse_scoring import rescore_rows
 
 Rows = List[Dict[str, Any]]
 
@@ -38,7 +39,9 @@ def _pct_or_dash(p: Optional[float]) -> str:
 # ----------------------------------------------------------------------------- loading
 
 def load_rows(run_dir: Path) -> Rows:
-    return [json.loads(l) for l in (Path(run_dir) / "results.jsonl").read_text().splitlines() if l.strip()]
+    """The rows of one run. MathVerse rows are judged again by the current scorer (see rescore_rows)."""
+    rows = [json.loads(l) for l in (Path(run_dir) / "results.jsonl").read_text().splitlines() if l.strip()]
+    return rescore_rows(Path(run_dir), rows)
 
 
 def run_key(run_dir: Path, model_id: Optional[str] = None) -> Optional[str]:

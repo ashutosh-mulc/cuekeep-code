@@ -4,25 +4,35 @@ Rewritten 2026-12-03; commands changed to `./ck` on 2026-12-08; G14's round done
 on 2026-12-14; G15 (E014) added 2026-12-15; G16 (E015) added 2026-12-17; the "where vs what" gates G17–G21
 (E016–E020) added 2026-12-17.
 
-**PAUSED by the human (2026-12-22): start nothing below until they say so.** The code and the write-up are being
-fixed first, then the experiments are redesigned one by one.
-
-**Next round, in this order** ([decisions/0016](research/decisions/0016-protect-the-opening.md)). E014–E018 have run.
-E020 and E022 are not run, and the E010 and E011 DSTP reruns are replaced by E025.
+**Next round, in this order** ([decisions/0016](research/decisions/0016-protect-the-opening.md)). E014 to E018 have
+run. E020 and E022 are not run, and the E010 and E011 DSTP reruns are replaced by E025.
 
 | | Step | Time |
 |---|---|---|
 | ☐ | 0: `git pull`, `uv sync`, `./ck check`. If the pull reports diverged branches (history was rewritten on 2026-12-23): `git fetch && git reset --keep origin/main` | |
-| ☐ | 1: `./ck run E023 --gpus 0`: rerun noise. Same weights as E016 (a download error means the cache lacks them) | 3 h |
-| ☐ | 2: `./ck smoke E024 --gpus 0`, then `./ck run E024 --gpus 0`: whole image for 256 steps, then FastV | 9 h |
-| ☐ | 3: `./ck smoke E019 --gpus 0`, then `./ck run E019 --gpus 0`: DivPrune and Downsample | 1–2 h |
-| ☐ | 4: where E013 ran: `./ck run E015 --only dstp --fresh dstp --gpus 0`. To resume after a stop, leave out `--fresh dstp` | 2 h |
-| ☐ | 5: `./ck run E025 --gpus 0`: the main run. Starts only if E024 passed. If it failed, use the command in E025's README | 40 h |
-| ☐ | 6: `./ck smoke E026 --gpus 0`, then `./ck run E026 --gpus 0`: the 8B model (downloads about 18 GB) | 20 h |
-| ☐ | 7: where E013 ran: `./ck run E021 --gpus 0`: early image cutoffs. First to drop if time is short | 5 h |
+| ☐ | 1: rescore the finished MathVerse runs, on the machines that hold them (no GPU). Commands below | minutes |
+| ☐ | 2: `./ck run E023 --gpus 0`: rerun noise. Same weights as E016 (a download error means the cache lacks them) | 3 h |
+| ☐ | 3: `./ck smoke E024 --gpus 0`, then `./ck run E024 --gpus 0`: whole image for 256 steps, then FastV | 9 h |
+| ☐ | 4: `./ck smoke E019 --gpus 0`, then `./ck run E019 --gpus 0`: DivPrune and Downsample | 1 to 2 h |
+| ☐ | 5: where E013 ran: `./ck run E015 --only dstp --fresh dstp --gpus 0`. To resume after a stop, leave out `--fresh dstp` | 2 h |
+| ☐ | 6: `./ck smoke E025 --gpus 0`, then `./ck run E025 --gpus 0`: the main run. Starts only if E024 passed. If it failed, use the command in E025's README | 40 h |
+| ☐ | 7: `./ck smoke E026 --gpus 0`, then `./ck run E026 --gpus 0`: the 8B model (downloads about 18 GB) | 20 h |
+| ☐ | 8: where E013 ran: `./ck run E021 --gpus 0`: early image cutoffs. First to drop if time is short | 5 h |
 
-- After each step: `./ck report <E###>`, and paste the file back.
-- Steps 1 to 4 can share the GPU if memory allows: about 10 GB per 4B condition and about 20 GB per 8B condition.
+Step 1's commands:
+
+```bash
+./ck analyze E010 --runs runs/E010-no-image-control/20261127-131231-vd-* runs/E010-no-image-control/20261127-202754-vo-*
+./ck analyze E013
+./ck report E010 E013
+```
+
+- Each `analysis.md` must end with `MathVerse scorer version 2` and must not say **Not rescored**. If it does, the
+  run folder there lacks `outputs.jsonl.gz`: report it.
+- After each later step: `./ck report <E###>`, and paste the file back.
+- A smoke that ends with `SMOKE FAILED`: do not start that run. Send the report.
+- Steps 2 to 5 can share the GPU if memory allows: about 10 GB per 4B condition and about 20 GB per 8B condition.
+  The times do not include the step logs added for E024 to E026, which slow each step somewhat.
 - Every new DSTP row must carry `"dstp_reselect": "per_set"` and `"dstp_apply_from": "next"`.
 
 Read this file before doing anything on the server.
@@ -34,34 +44,6 @@ Read this file before doing anything on the server.
 
 The laptop ticks these from the decoded reports; the server cannot push, so it does not tick them.
 Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
-
-### Done 2026-12-21 (G17, E016): "where vs what" G0. Do not repeat
-
-| | Step | Status |
-|---|---|---|
-| ☐ | Step 0: `git pull`, then `./ck check` (tests and dry runs, now with E016–E020 on fake copies of the four datasets) | |
-| ☐ | Step 1: `./ck smoke E016 --gpus 0`: 3 items of six Full conditions on the real models (four Thinking, two Instruct). The datasets and the Instruct model download first. `SMOKE.md` must show answers that parse: a box `[x1, y1, x2, y2]` on RefCOCO, a word on TextVQA, a number on CountBenchQA and ChartQA. Note the seconds per Thinking item. If a download fails, report the error instead of going on | |
-| ☐ | Step 2: `./ck run E016 --gpus 0`: 16 conditions, 4 at a time, then the G17 analysis (about 2–5 h; the smoke's seconds per item give a better estimate) | |
-| ☐ | Step 3: `./ck report E016`, and paste the file back | |
-
-### Done 2026-12-21/22 (G15, E014; G16, E015). Do not repeat, except step 4 above
-
-| | Step | Status |
-|---|---|---|
-| ☐ | Step 0: `git pull`, then `./ck check` (tests and dry runs, now with E014 and E015) | |
-| ☐ | Step 1: `./ck run E014`, on the machine whose `runs/E013-mathverse-image-cutoff-timing/<condition>/` folders have their `.gz` files (where E013 ran). CPU only, about a minute. If it says `steps.jsonl.gz is missing`, you are on a copy: go to the machine where E013 ran | |
-| ☐ | Step 2: `./ck smoke E015 --gpus 0`: 2 traces on the real model. Note its time per problem (`seconds`) and `argmax_agreement` (should be close to 1). If seconds × 83 is above 6 hours, stop and report the smoke instead of running Step 3 | |
-| ☐ | Step 3: `./ck run E015 --gpus 0`: conditions `map` and `dstp` side by side, then the G16 analysis (about 1 h; the smoke's estimate is better). If it says `tokens.jsonl.gz` or `run_config.json is missing`, run it where E013 ran | |
-| ☐ | Step 4: `./ck report E014` and `./ck report E015`, and paste both files back (each a few thousand lines) | |
-
-### Last round (G14)
-
-| | Step | Status |
-|---|---|---|
-| ☑ | Step 0: `git pull`, `uv sync`, `./ck check` | done: torch 2.11.0+cu130 on an H100, commit `4f99348` |
-| ? | Step 1: `./ck smoke E013 --gpus 0`: the forced close on the real model (about 10 min) | not reported (no `_smoke` folder in either archive); no longer needed: the main run's forced closes parsed in 60 of 61 traces |
-| ☑ | Step 2: `./ck run E013 --gpus 0`: seven conditions and the analysis (about 7–9 h) | done 2026-12-08, 7.9 h; all seven conditions complete |
-| ☑ | Step 3: report | sent as an `encode_dir.sh` archive of the run folder (decoded 2026-12-14), then as `./ck report E013` with the full texts (merged from three parts and decoded 2026-12-15). Both came from the workstation's copy of the runs, which lacks each condition's `config.yaml` and `run_config.json`, and any `_smoke` folder. **Next time, copy whole condition folders** (or run `./ck report` where the runs were made) |
 
 ### Done in earlier rounds (do not rerun)
 
@@ -78,6 +60,8 @@ Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
 | ☑ | G12 | E011, chart pairs (4 conditions + analysis) | 2026-11-27, 33 min | `runs/E011-counterfactual-chart-pairs/20261127-194228-*`, `20261127-201548-fastv-matched`, `20261127-202749-analysis` | **failed** (`no_gap`; full at ceiling), recorded 2026-12-08 |
 | ☑ | G14 | E013, MathVerse image cutoff (7 conditions + analysis) | 2026-12-08, 7.9 h | `runs/E013-mathverse-image-cutoff-timing/{full,img-f0,img-f25,img-f50,img-f75,vo-img-f0,fastv33,analysis}` | **passed**, verdict `spread` with the noise flag raised (recorded 2026-12-14) |
 | ☑ | G12 | E011, two repeats of the same config | 2026-12-07 | `runs/E011-counterfactual-chart-pairs/20261207-105647-*`, `20261207-121534-*`, `20261207-181029-fastv-matched` | same verdict; not needed |
+| ☑ | G15, G16 | E014, E015 | 2026-12-21/22 | `runs/E014-*`, `runs/E015-*` | both failed |
+| ☑ | G17 to G19 | E016, E017, E018 (where vs what) | 2026-12-21/22 | `runs/E016-*` to `runs/E018-*` | G17, G18 passed. G19 failed |
 | ✗ | G13 | E012, evidence-mask timing on chart pairs | — | — | held after G12's `no_gap`; the question moved to G14 ([decisions/0011](research/decisions/0011-after-g12-timing-on-mathverse.md)). Do not run |
 
 ### Not run
@@ -113,119 +97,3 @@ Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
   - the pre-registration in `experiments/E013-*/README.md`;
   - [research/decisions/0011](research/decisions/0011-after-g12-timing-on-mathverse.md), which explains why
     this round runs it.
-
----
-
-> **G14's round is done.** Steps 0–3 below are kept for reference. Do not run them again: `./ck run E013`
-> would only find every condition finished.
-
-## Step 0: sync, install, check (about 20 minutes)
-
-```bash
-cd <repo>                                        # <home>/Research/ICML2027/cuekeep-code
-git stash push -u -m "server-local-$(date +%F)"  # only if `git pull` complains about local changes; `git stash pop` brings them back
-git pull
-git log -1 --oneline                             # the commit named in the laptop's message
-uv sync                                          # the whole env: torch 2.11.0+cu130 (was 2.15.0+cu132), transformers 5.23.0, ...
-./ck check                                       # tests, then a dry run of E010-E013 on the tiny model, on CUDA
-```
-
-**New this round: torch 2.11.0 with CUDA 13.0** (was 2.15.0 with CUDA 13.2). `uv sync` swaps it in; the wheel
-brings its own CUDA 13.0 runtime, so the driver must support CUDA 13.0 (`nvidia-smi` shows "CUDA Version:
-13.0" or higher).
-
-`./ck check` prints:
-- the commit, the torch version (expect `2.11.0+cu130`), whether CUDA is there, and the GPU memory in use;
-- then the tests (expect about 140 passed);
-- then `DRY RUN OK: E010, E011, E012, E013`, and `CHECK OK` at the end.
-
-Our real jobs need about 35–45 GB free on one GPU. The dry run writes to a temp folder, never to `runs/`.
-
-- **Any failure: stop and report.** Paste the output.
-- **One test may skip:** `test_bf16_hook_exact_where_nothing_is_hidden` skips if generation is not
-  bitwise repeatable on the GPU. Report the skip, then continue.
-
-## Step 1: smoke check on the real model (about 10 minutes)
-
-E013 has a new part (amendment 1): a trace that hits the 8,192-token cap is closed with Qwen's stop phrase
-("Considering the limited time by the user, ...", then `</think>`) and answered within 1,024 more tokens.
-The dry run only checks the mechanics on a tiny random model. This step checks, on the real model, that the
-answers after the forced close can be parsed.
-
-```bash
-./ck smoke E013 --gpus 0
-```
-
-- **What it does.** It runs `img-f0` and `fastv33` on 3 problems with a 768-token cap, so every trace is
-  cut and closed by force. It prints a table of the forced answers.
-- **Where it writes.** Its runs go to `runs/E013-mathverse-image-cutoff-timing/_smoke/`, not to the real
-  condition folders. Running it again starts it over.
-- **It ends with `SMOKE OK`:** go on to step 2.
-- **It ends with `SMOKE FAILED`:** do not start step 2. Run `./ck report E013` and send it. The report
-  includes the smoke table and the forced texts.
-
-## Step 2: G14, MathVerse image cutoff (about 7–9 h)
-
-**Question.** When does the reasoning need the image? If the image is hidden from part-way through the
-trace, does the answer change?
-
-**Design.**
-- **Problems.** The 83 MathVerse Vision Dominant problems that G11's full run finished, with exactly G11's
-  prompts and settings: greedy, 8,192-token cap.
-  - The problems, prompts, reference answers and trace lengths are read from G11's run folders here:
-    `runs/E010-no-image-control/20261127-131231-vd-full`, and `20261127-202754-vo-full` for Vision Only.
-- **Conditions,** seven in all:
-  - `full`: a rerun, with per-step logs;
-  - `img-f0`, `img-f25`, `img-f50`, `img-f75`: the whole image hidden from 0, 25, 50 or 75 % of G11's
-    trace length on;
-  - `fastv33`: FastV, rerun with saved traces;
-  - `vo-img-f0`: Vision Only (85 problems), image hidden from the start.
-- **Per-step logs.** Every condition logs DSTP's score, the attention on the image and the entropy at
-  layers 1, 18 and 35, in `steps.jsonl.gz`. **Keep those files.**
-
-```bash
-./ck run E013 --gpus 0
-```
-
-- **What it does.** It runs the seven conditions 4 at a time, then the analysis, which includes the loop
-  check over E013's and G11's capped traces. It runs in the background, so you can log out.
-- **Progress:** `./ck status E013`. Each condition shows items done out of 83, or 85 for `vo-img-f0`.
-- **After about 20 minutes, check** with `./ck log E013 full` that items are coming in. Report early if:
-  - a condition shows `failed`;
-  - or the log says `tokens.jsonl.gz not found`. G11's token ids are missing: the run still works, but say so.
-- **Capped traces** show `(hit cap); forced close: right/wrong, N tokens` in the log, for example
-  `./ck log E013 fastv33`. This is expected: such a trace is answered after the forced close and counted
-  separately. Nothing to do.
-- **If it stops** (failure, `./ck stop E013`, machine restart): run `./ck run E013 --gpus 0` again. It resumes.
-- **At the end:** `./ck status E013` shows the verdict line. The tables are in
-  `runs/E013-mathverse-image-cutoff-timing/analysis/analysis.md`, and `./ck analyze E013` prints them again.
-
-## Step 3: report
-
-```bash
-./ck report E013
-```
-
-This writes one file, `report-<date>-<time>.txt`, and prints its readable part. **Paste the whole file**
-back to the laptop. It may be a few MB, because it brings back E013's full texts; upload it as a file. It
-contains:
-- the smoke check's table (step 1);
-- the status tables, the analysis tables and the `gate/*` values;
-- the run folders (results, configs, logs, meta, full texts), but not the token ids or step logs, which stay
-  here;
-- the loop check's list of capped traces (`analysis/loops.jsonl`);
-- the last lines of the log of anything that failed or stopped;
-- the size of the `.gz` files, which sizes the next analyses;
-- `git status`, `git diff --stat`, and the full `git diff` of any local change.
-
-Add a short note with anything you changed or worked around. Elapsed times and the hit-cap rates are
-already in the report.
-
----
-
-## After this round (on the laptop, not here)
-
-The laptop records G14, ticks the progress table above and updates `research/results.md`. The human then
-decides the direction. The next analyses run here, over the `.gz` files:
-- **DSTP's detector** (roadmap C), from E013's step logs;
-- **attention vs causal reliance per decoding step** (G8/G9, E007).

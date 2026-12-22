@@ -18,6 +18,12 @@
 - **Cost.** About 50 job-hours, about 20 h of wall time, scaled from the 4B runs (not measured on 8B). About 20 GB of GPU
   memory per condition, also not measured: `./ck smoke E026` prints it.
 
+## Amendment 1 (2026-12-23, before any run)
+
+- **Scorer.** MathVerse answers are scored by rule, version 2 (`src/cuekeep/eval/mathverse_scoring.py`). Version 1 marked many correct free form answers wrong, for example 113.1 against the gold "Area =113.1 cm^2". On E013's saved outputs version 2 accepts 68 more of 583 answers and rejects none it had accepted. All 68 state the gold value.
+- **Pins.** The model and MathVerse revisions are fixed in the config.
+- **Logging.** Each step's attention on the image, DSTP score and entropy at layers 1, 18 and 35, without changing any output.
+
 ## Runs
 
 | Date | Conditions | Run | Notes |

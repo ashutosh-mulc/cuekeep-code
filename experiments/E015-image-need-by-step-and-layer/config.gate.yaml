@@ -12,6 +12,9 @@ tier: gate
 requires_gates: [G14]
 seed: 0
 
+model:
+  revision: 1de27d8c51f12e819435303b9e84c4e25ba8401e    # the weights that wrote E013's traces
+
 source: runs/E013-mathverse-image-cutoff-timing/full   # E013's unmasked rerun: token ids, lengths, G11's problems
 
 # --- map: the image hidden from decode step t on, in one layer set (decode only; the prompt still reads it)

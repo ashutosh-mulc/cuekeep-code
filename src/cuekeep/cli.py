@@ -724,8 +724,12 @@ def analyze(exp: str, cfg: dict[str, object], runs: list[str] | None = None, wri
         print(f"[analysis] not used (not finished): {show(Path(d))}: {st['state']}, {st['done']}/{st['total']} items")
     if not found:
         die(f"no finished condition runs under {show(exp_runs)}")
-    md, summary = ANALYZERS[gid]({k: load_rows(v) for k, v in found.items()}, g, dirs=found)
+    rows = {k: load_rows(v) for k, v in found.items()}
+    md, summary = ANALYZERS[gid](rows, g, dirs=found)
     extra_files = summary.pop("_files", {})
+    note, scorer_summary = scorer_note(rows)
+    md += note
+    summary.update(scorer_summary)
     used = {k: show(v) for k, v in found.items()}
     md += "\n\nRuns used:\n" + "\n".join(f"- {k}: {v}" for k, v in sorted(used.items())) + "\n"
     print(md)
@@ -742,6 +746,21 @@ def analyze(exp: str, cfg: dict[str, object], runs: list[str] | None = None, wri
             run.finish(summary)
         print(f"[analysis] wrote {show(out)}")
     return summary
+
+
+def scorer_note(rows: dict[str, list[dict[str, object]]]) -> tuple[str, dict[str, object]]:
+    """Say which MathVerse verdicts were judged again, and which runs still hold an older scorer's verdicts."""
+    from .eval.mathverse_scoring import SCORER_VERSION
+
+    mathverse = {k: [r for r in v if r.get("dataset") == "mathverse"] for k, v in rows.items()}
+    if not any(mathverse.values()):
+        return "", {}
+    changed = sum(r.get("correct_at_run", r["correct"]) != r["correct"] for v in mathverse.values() for r in v)
+    old = sorted(k for k, v in mathverse.items() if any(r.get("scorer") != SCORER_VERSION for r in v))
+    note = f"\nMathVerse scorer version {SCORER_VERSION}. Verdicts that differ from the ones given at run time: {changed}."
+    if old:
+        note += (f" **Not rescored** (no saved outputs, so these keep an older scorer's verdicts): {', '.join(old)}.")
+    return note + "\n", {"scorer/version": SCORER_VERSION, "scorer/changed": changed, "scorer/not_rescored": old}
 
 
 def cmd_analyze(a) -> None:

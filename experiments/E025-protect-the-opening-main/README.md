@@ -26,6 +26,14 @@
 - **If G25 failed:** `./ck run E025 --gpus 0 --only full fastv33 dstp --override-gates "G25 failed: estimates only"`.
 - **Cost.** About 120 job-hours, about 40 h of wall time (four conditions in parallel, then two).
 
+## Amendment 1 (2026-12-23, before any run)
+
+- **Matched budget.** `fastv-matched` and `prompt-matched` take `sched256`'s visible share over the first 8,192 steps of each trace, the cap at which G26 is read. Before, the share was taken over whole traces of up to 16,384 steps. The budget check in the analysis uses the same 8,192 steps. The rule is unchanged.
+- **Scorer.** MathVerse answers are scored by rule, version 2 (`src/cuekeep/eval/mathverse_scoring.py`). Version 1 marked many correct free form answers wrong, for example 113.1 against the gold "Area =113.1 cm^2". On E013's saved outputs version 2 accepts 68 more of 583 answers and rejects none it had accepted. All 68 state the gold value.
+- **Pins.** The model and MathVerse revisions are fixed in the config.
+- **Logging.** Each step's attention on the image, DSTP score and entropy at layers 1, 18 and 35, without changing any output.
+- **Smoke.** `./ck smoke E025` runs all six conditions on 2 problems first.
+
 ## Runs
 
 | Date | Conditions | Run | Notes |

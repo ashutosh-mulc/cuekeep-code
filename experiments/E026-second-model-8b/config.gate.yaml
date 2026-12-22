@@ -13,6 +13,7 @@ requires_gates: [G25]
 runner: ../E024-protect-the-opening-gate/run.py
 seed: 0
 model:
+  revision: 92f3c4b4feadd3a016ef468d103bb5f58b2a2c6b    # main on 2026-12-23
   decoding: greedy
   max_new_tokens: 8192
 
@@ -21,6 +22,7 @@ dataset:
   hf_id: AI4Math/MathVerse
   hf_config: testmini
   split: testmini
+  revision: 3bc86196678bad115a923d2851c6821dbe235939
   version: vision_dominant
   prompt_field: query_cot
   role: test
@@ -39,6 +41,10 @@ run_conditions: [sched256, full, fastv33, img-0, fastv-matched]
 after:
   fastv-matched: [sched256]
 jobs: 3                       # about 20 GB each
+
+probe:                        # logged per decode step in steps.jsonl.gz, without changing the output
+  layers: [1, 18, 35]
+  mass_on: image
 
 report:
   include_gz: [outputs.jsonl.gz]

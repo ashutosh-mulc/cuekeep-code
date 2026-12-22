@@ -85,7 +85,7 @@ def load_mathverse(cfg: Dict[str, Any], ds=None) -> List[Dict[str, Any]]:
     if ds is None:
         from datasets import load_dataset
         ds = load_dataset(cfg.get("hf_id", "AI4Math/MathVerse"), cfg.get("hf_config", "testmini"),
-                          split=cfg.get("split", "testmini"))
+                          split=cfg.get("split", "testmini"), revision=cfg.get("revision"))
     pv, pidx = list(ds["problem_version"]), [str(p) for p in ds["problem_index"]]
     row_of = {p: i for i, (p, v) in enumerate(zip(pidx, pv)) if v == VERSIONS[version]}
     problems = select_problems(pidx, cfg)          # from all problems, so every version picks the same ones

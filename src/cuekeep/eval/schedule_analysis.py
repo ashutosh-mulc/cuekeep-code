@@ -9,11 +9,9 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Sequence, Tuple
 
-from .gate_stats import discordant, fmt_ci, fmt_pct, paired_diff
+from .gate_stats import TOKEN_CAPS, discordant, fmt_ci, fmt_pct, paired_diff
 
 Rows = List[Dict[str, Any]]      # gate_analysis imports this module, so its helpers are imported inside the functions
-
-CAPS = (1024, 2048, 4096, 8192, 16384)
 
 
 def right_at(row: Dict[str, Any], cap: int) -> bool:
@@ -22,6 +20,11 @@ def right_at(row: Dict[str, Any], cap: int) -> bool:
 
 def finished_at(row: Dict[str, Any], cap: int) -> bool:
     return not row["hit_cap"] and row["output_tokens"] <= cap
+
+
+def share_at(rows: Rows, cap: int) -> float:
+    """Mean visible image share over the first `cap` decode steps of each trace."""
+    return sum((r.get("visible_by_cap") or {}).get(str(cap), r["visible_visual_frac"]) for r in rows) / len(rows)
 
 
 def compare(a: Rows, b: Rows, cap: int, measure=right_at) -> Dict[str, Any]:
@@ -72,7 +75,7 @@ def _report(runs: Dict[str, Rows], g: Dict[str, Any], title: str,
     for c, s in stats.items():
         out.update({f"{c}/accuracy": s["acc"], f"{c}/visible": s["visible"], f"{c}/hit_cap_rate": s["hit_cap"]})
     longest = max((r["output_tokens"] for v in have.values() for r in v), default=0)
-    caps = [c for c in CAPS if c <= max(cap, longest)]
+    caps = [c for c in TOKEN_CAPS if c <= max(cap, longest)]
     md += ["### Accuracy / finished traces (%) by token cap", "",
            "| condition | " + " | ".join(str(c) for c in caps) + " |", "|---|" + "---|" * len(caps)]
     for r, v in have.items():
@@ -100,10 +103,10 @@ def _report(runs: Dict[str, Rows], g: Dict[str, Any], title: str,
                 out[f"{conds[r]}/lost"], out[f"{conds[r]}/lost_unfinished"] = k, u
                 md.append(f"- {conds[r]}: of the {k} problems full solves and it does not, {u} are unfinished at {cap}.")
     if "sched" in have and "matched" in have:
-        gap = stats[conds["sched"]]["visible"] - stats[conds["matched"]]["visible"]
+        gap = share_at(have["sched"], cap) - share_at(have["matched"], cap)
         out["gate/budget_gap"] = gap
         out["gate/flag_budget"] = abs(gap) > float(g["max_budget_gap"])
-        md.append(f"\nVisible budget, schedule − matched: {gap:+.4f}"
+        md.append(f"\nVisible budget over the first {cap} steps, schedule − matched: {gap:+.4f}"
                   + (" (**flag**: above the limit, the budgets are not matched)" if out["gate/flag_budget"] else "."))
     if bad:
         md.append("\nIncomplete: " + "; ".join(bad) + ".")

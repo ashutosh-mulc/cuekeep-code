@@ -12,6 +12,7 @@ tier: gate
 requires_gates: [G14]
 seed: 0
 model:
+  revision: 1de27d8c51f12e819435303b9e84c4e25ba8401e    # the weights of E010 and E013
   decoding: greedy            # E013's settings
   max_new_tokens: 8192
 

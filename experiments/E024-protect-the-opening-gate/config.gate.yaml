@@ -12,6 +12,7 @@ tier: gate
 requires_gates: [G11]
 seed: 0
 model:
+  revision: 1de27d8c51f12e819435303b9e84c4e25ba8401e    # the weights of every earlier run
   decoding: greedy
   max_new_tokens: 8192
 
@@ -20,6 +21,7 @@ dataset:                      # the same 100 problems as E010
   hf_id: AI4Math/MathVerse
   hf_config: testmini
   split: testmini
+  revision: 3bc86196678bad115a923d2851c6821dbe235939
   version: vision_dominant
   prompt_field: query_cot
   role: dev
@@ -35,6 +37,10 @@ run_conditions: [sched256, fastv-matched]
 after:
   fastv-matched: [sched256]
 jobs: 2
+
+probe:                        # logged per decode step in steps.jsonl.gz, without changing the output
+  layers: [1, 18, 35]
+  mass_on: image
 
 report:
   include_gz: [outputs.jsonl.gz]

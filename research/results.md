@@ -1,5 +1,10 @@
 # Results so far
 
+> **MathVerse accuracies from E010 to E015 are too low (found 2026-12-23).** They were scored by version 1 of
+> the scorer, which marked many correct free form answers wrong. Rescored from E013's saved outputs: full
+> 56.6 to 74.7 %, FastV 37.3 to 48.2 %, image hidden from step 0 28.9 to 31.3 % (83 problems). G14's verdict
+> (`spread`) does not change. Rescore on the server (`SERVER_CHECKLIST.md`, step 1) before quoting any of them.
+
 _Last updated: 2026-12-22, from the server runs decoded up to that date._
 
 This is the one place to read what has run and what it showed. It aims to answer without re-decoding or

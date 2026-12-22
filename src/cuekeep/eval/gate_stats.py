@@ -17,6 +17,9 @@ import numpy as np
 Z95 = 1.959963984540054
 
 
+# Token caps at which accuracy and the visible image share are reported.
+TOKEN_CAPS = (1024, 2048, 4096, 8192, 16384)
+
 def wilson(k: int, n: int, z: float = Z95) -> Tuple[float, float]:
     if n == 0:
         return float("nan"), float("nan")

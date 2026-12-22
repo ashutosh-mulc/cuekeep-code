@@ -13,6 +13,9 @@ extends:
 tier: gate
 requires_gates: [G18]          # Amendment 2: G19 failed, so W1/R1 only, which G18 supports
 
+model:
+  revision: 1de27d8c51f12e819435303b9e84c4e25ba8401e    # the weights of E016 and E017, its baselines
+
 condition: t-refcoco-divprune
 conditions:                   # DivPrune: max-min diversity over the projector output, masked as FastV masks (layers ≥ 2);
                               # Downsample: the image resized so the encoder emits about 25 % of the tokens

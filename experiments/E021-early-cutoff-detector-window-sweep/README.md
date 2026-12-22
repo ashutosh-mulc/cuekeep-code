@@ -41,6 +41,12 @@ about 0.04-0.05: `follows` (0.10) is about two standard errors, and `flat` again
 ## Cost
 About 4 × 83 generations, ~5 GPU-hours (E013's time per condition).
 
+## Amendment (2026-12-23, before any run)
+
+- **Scorer.** MathVerse answers are scored by rule, version 2 (`src/cuekeep/eval/mathverse_scoring.py`). Version 1 marked many correct free form answers wrong, for example 113.1 against the gold "Area =113.1 cm^2". On E013's saved outputs version 2 accepts 68 more of 583 answers and rejects none it had accepted. All 68 state the gold value.
+- Reference answers from E010 and E013 are read again with the same scorer, so that "answer changed" compares like with like.
+- **Pins.** The model and MathVerse revisions are fixed in the config.
+
 ## Runs
 | date | condition | run directory | commit | result |
 |---|---|---|---|---|

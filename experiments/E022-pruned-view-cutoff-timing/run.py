@@ -9,11 +9,12 @@ import importlib.util
 import json
 import math
 
+from cuekeep.eval.gate_analysis import load_rows
 from cuekeep.conditions.runner import require_finished, resolve_condition, run_condition
 from cuekeep.eval.scoring import score_item
 from cuekeep.tracking import REPO_ROOT
 from cuekeep.tracking.config import display_path, resolve_path
-from cuekeep.tracking.records import read_jsonl, read_jsonl_gz
+from cuekeep.tracking.records import read_jsonl_gz
 
 
 def e013():
@@ -31,7 +32,7 @@ def select_items(cfg: dict) -> tuple:
     rc = json.loads((src / "run_config.json").read_text())
     if rc["condition"]["kind"] != "fastv":
         raise ValueError(f"ref_run must be a FastV run, got {rc['condition']['name']}")
-    rows = {r["id"]: r for r in read_jsonl(src / "results.jsonl")[0]}
+    rows = {r["id"]: r for r in load_rows(src)}      # answers read by the same scorer as this run's answers
     tok = src / "tokens.jsonl.gz"
     tokens = {d["id"]: d["tokens"] for d in read_jsonl_gz(tok)[0]} if tok.exists() else {}
     only_finished = cfg.get("only_finished", True)

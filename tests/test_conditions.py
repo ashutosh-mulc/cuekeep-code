@@ -534,3 +534,54 @@ def test_g14_forced_readout_2x2_rule_and_reading():
     # without forced fields (no amendment) there is no secondary block
     runs = _g14_runs(30, 12)
     assert not any(k.startswith("forced/") for k in analyze_g14(runs, G14)[1])
+
+
+def test_score_mathverse_labelled_units_and_latex_golds():
+    """Gold forms that version 1 marked wrong even when the model answered with the gold value."""
+    from cuekeep.eval.scoring import score_mathverse
+
+    area, circle = "Area $=113.1 \\mathrm{~cm}^{2}$", "Area $=121 \\pi \\mathrm{cm}^{2}$"
+    surd = "$\\frac{-2 \\sqrt{13}}{13}$"
+    cases = [
+        ("\\boxed{113.1}", area, True), ("The area is 113.1 cm^2.", area, True), ("\\boxed{114.5}", area, False),
+        ("\\boxed{2}", area, False),                                   # the exponent in cm^2 is not an answer
+        ("**Final Answer:** $121\\pi$", circle, True), ("\\boxed{121}", circle, False),
+        ("\\boxed{-\\frac{2\\sqrt{13}}{13}}", surd, True), ("\\boxed{\\frac{2\\sqrt{13}}{13}}", surd, False),
+        ("\\boxed{58}", "$h=58$", True), ("\\boxed{x = 0}", "$x=0$", True), ("\\boxed{y = 0}", "$x=0$", False),
+        ("\\boxed{4\\sqrt{6}}", "4\\sqrt{6}", True), ("\\boxed{6}", "4\\sqrt{6}", False),
+        ("\\boxed{315}", "315^\\circT", True), ("So the point is (0,0).", "(0,0)", True),
+        ("\\boxed{(3,1)}", "(1,3)", False), ("\\boxed{-5}", "5", False), ("\\boxed{2x+1}", "x+1", False),
+        ("\\boxed{x^2+(y+4)^2=4^2}", "x^2+(y+4)^2=4^2", True), ("\\boxed{16}", "x^2+(y+4)^2=4^2", False),
+        ("\\boxed{(x-1)^2+y^2=16}", "x^2+(y+4)^2=4^2", False),
+        ("\\boxed{9^{99999}}", "7", False), ("\\boxed{\\frac{1}{0}}", "7", False),
+    ]
+    for text, gold, want in cases:
+        assert score_mathverse("</think> " + text, gold, "free-form")["correct"] is want, (text, gold)
+
+
+def test_load_rows_rescores_from_saved_outputs(tmp_path):
+    """A run scored by an older scorer is judged again when its outputs are there, and left alone when not."""
+    import json
+
+    from cuekeep.eval.gate_analysis import load_rows
+    from cuekeep.tracking.records import append_jsonl, append_jsonl_gz
+
+    gold = "Area $=113.1 \\mathrm{~cm}^{2}$"
+    row = {"id": "a", "dataset": "mathverse", "arm": "vd", "question_type": "free-form", "gold": gold,
+           "correct": False, "extracted_answer": 2.0, "ref_answer": 2.0}
+    source = tmp_path / "runs" / "E000-ref" / "full"
+    run = tmp_path / "runs" / "E001-x" / "masked"
+    for d in (source, run):
+        d.mkdir(parents=True)
+    append_jsonl(run / "results.jsonl", row)
+    assert load_rows(run)[0]["correct"] is False                   # no outputs: the stored verdict stays
+
+    append_jsonl_gz(run / "outputs.jsonl.gz", {"id": "a", "text": "</think> \\boxed{113.1}"})
+    got = load_rows(run)[0]
+    assert got["correct"] is True and got["correct_at_run"] is False
+    assert got["extracted_answer"] == 2.0 and got["ref_answer"] == 2.0      # reference outputs missing: both kept
+
+    (run / "run_config.json").write_text(json.dumps({"config": {"source_runs": {"vd": "runs/E000-ref/full"}}}))
+    append_jsonl_gz(source / "outputs.jsonl.gz", {"id": "a", "text": "</think> \\boxed{113.1 cm^2}"})
+    got = load_rows(run)[0]
+    assert got["extracted_answer"] == 113.1 and got["ref_answer"] == 113.1

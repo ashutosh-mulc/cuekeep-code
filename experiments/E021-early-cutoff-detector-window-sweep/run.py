@@ -19,6 +19,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from cuekeep.eval.gate_analysis import load_rows
 from cuekeep.conditions.runner import source_run_dir
 from cuekeep.eval.step_signals import window_mean
 from cuekeep.tracking import REPO_ROOT
@@ -94,7 +95,7 @@ def sweep(cfg: dict, run) -> dict:
         d = folder(name)
         if lam in answers_only:                                   # answers only: no window before t = 0
             e14.require_finished(d, "E021 reads its answers")
-            rows = {r["id"]: r for r in read_jsonl(d / "results.jsonl")[0]}
+            rows = {r["id"]: r for r in load_rows(d)}
             answers += [{"frac": lam, "condition": str(display_path(d)), "id": i, "T": int(r["output_tokens"]),
                          "t": r.get("mask_from_step"), "hit_cap": r["hit_cap"], "changed": e14.changed(r, tol)}
                         for i, r in rows.items()]
