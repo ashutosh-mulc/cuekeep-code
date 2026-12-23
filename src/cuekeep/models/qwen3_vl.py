@@ -56,12 +56,16 @@ class Qwen3VLAdapter(VLMAdapter):
         """`images_kwargs`: per-call image-processor settings (E019's Downsample lowers the minimum pixel count)."""
         messages = [{"role": "user", "content": [{"type": "image", "image": image}, {"type": "text", "text": question}]}]
         if system:
-            messages.insert(0, {"role": "system", "content": [{"type": "text", "text": system}]})
+            messages.insert(0, self.system_message(system))
         extra = {"processor_kwargs": {"images_kwargs": images_kwargs}} if images_kwargs else {}
         inputs = self.processor.apply_chat_template(
             messages, tokenize=True, add_generation_prompt=True, return_dict=True, return_tensors="pt", **extra
         )
         return inputs.to(self.model.device)
+
+    def system_message(self, system: str) -> Dict[str, Any]:
+        """The system prompt as a chat message."""
+        return {"role": "system", "content": [{"type": "text", "text": system}]}
 
     def visual_spans(self, inputs: Dict[str, Any]) -> List[VisualSpan]:
         """The start, end and merged grid of every image in the prompt. It raises if the token count does not match

@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..tracking.records import read_jsonl_gz
+from .answer_format import plain_text
 
 SCORER_VERSION = 3
 
@@ -465,10 +466,13 @@ def rescore_rows(run_dir: Path, rows: List[Dict[str, Any]]) -> List[Dict[str, An
         if r.get("dataset") != "mathverse" or r.get("id") not in outputs:
             continue
         saved = outputs[r["id"]]
-        score = score_mathverse(saved["text"], r["gold"], r.get("question_type"))
+        fmt = r.get("answer_format")
+        text = plain_text(saved["text"], fmt)
+        score = score_mathverse(text, r["gold"], r.get("question_type"))
         forced = None
         if r.get("forced") and "forced_text" in saved:
-            forced = score_mathverse(saved["text"] + saved["forced_text"], r["gold"], r.get("question_type"))
+            forced = score_mathverse(plain_text(saved["text"] + saved["forced_text"], fmt), r["gold"],
+                                     r.get("question_type"))
             r["forced_correct"] = forced["correct"]
         r.setdefault("correct_at_run", r["correct"])
         r["correct"], r["scorer"] = score["correct"], SCORER_VERSION
@@ -478,5 +482,6 @@ def rescore_rows(run_dir: Path, rows: List[Dict[str, Any]]) -> List[Dict[str, An
         if forced is not None:
             r["forced_answer"] = forced["pred"]
         if "ref_answer" in r:
-            r["ref_answer"] = score_mathverse(references[r["id"]]["text"], r["gold"], r.get("question_type"))["pred"]
+            r["ref_answer"] = score_mathverse(plain_text(references[r["id"]]["text"], fmt), r["gold"],
+                                              r.get("question_type"))["pred"]
     return rows

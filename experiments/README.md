@@ -56,4 +56,5 @@ All results so far, with the numbers and caveats, are collected in [research/res
 | [E024](E024-protect-the-opening-gate/) | Protect the opening: whole image for 256 steps, then FastV, in free generation (dev, first check) | G25 | E025, E026 | ☐ pre-registered (0016) | — | 2026-12-23 |
 | [E025](E025-protect-the-opening-main/) | Protect the opening: main run, 300 fresh MathVerse problems, 16k cap, with FastV and DSTP | G26 | itself | ☐ pre-registered, held by G25 (0016) | — | 2026-12-23 |
 | [E026](E026-second-model-8b/) | The main findings on Qwen3-VL-8B-Thinking (150 problems) | G27 | itself | ☐ pre-registered, held by G25 (0016) | — | 2026-12-23 |
+| [E027](E027-position-ids-after-fastv-original-vs-renumbered/) | Position IDs after FastV pruning: original vs renumbered (finding study) | — (no gate) | — | ☐ pre-registered, built, not run | — | 2026-12-23 |
 <!-- index:end -->

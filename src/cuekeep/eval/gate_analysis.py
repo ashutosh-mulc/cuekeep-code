@@ -1108,3 +1108,7 @@ ANALYZERS.update(_FOLLOWUP)
 from .schedule_analysis import ANALYZERS as _SCHEDULE  # noqa: E402  (G25-G27: E024-E026)
 
 ANALYZERS.update(_SCHEDULE)
+
+from .positions_analysis import ANALYZERS as _POSITIONS  # noqa: E402  (E027, a finding study)
+
+ANALYZERS.update(_POSITIONS)

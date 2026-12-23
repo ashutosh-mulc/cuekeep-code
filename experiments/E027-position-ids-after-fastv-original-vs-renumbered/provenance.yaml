@@ -1,0 +1,19 @@
+# ARS Material Passport `experiment_provenance[]` entry (schema: ARS shared/contracts/passport/experiment_provenance_entry.schema.json).
+# Exported with `python scripts/export_provenance.py`. Keep it honest: ARS integrity gates check claims against it.
+experiment_id: "E027"
+title: "Position IDs after FastV pruning: original vs renumbered"
+description: "Finding study without gates: does renumbering the kept image tokens change grounding and reading accuracy and the reasoning traces, across two model families and base, instruct and thinking models?"
+repro_lock: null
+repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per run in runs/E027-*/."
+planned_vs_executed:
+  - planned: "RefCOCO and TextVQA, 100 items each; full, orig, orig-rerun, renum_seq, renum_grid and shift_only on Qwen3-VL-4B Instruct and Thinking and on GLM-4.1V-9B Base and Thinking"
+    executed: false
+    skip_reason: "built, not run yet"
+  - planned: "MathVerse Vision Dominant, 100 dev problems; full, orig, orig-rerun, renum_seq and renum_grid on the two thinking models"
+    executed: false
+    skip_reason: "built, not run yet"
+negative_results: []
+known_limitations:
+  - "No base model in the Qwen family and no instruct model in the GLM family, so base and instruct are not compared within a family."
+  - "Thinking traces on RefCOCO and TextVQA are short (about 200 tokens). Long traces are covered by MathVerse only, on thinking models."
+  - "The trace word lists count phrases and do not understand them."

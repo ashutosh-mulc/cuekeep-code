@@ -7,6 +7,19 @@ on 2026-12-14; G15 (E014) added 2026-12-15; G16 (E015) added 2026-12-17; the "wh
 **Next round, in this order** ([decisions/0016](research/decisions/0016-protect-the-opening.md)). E014 to E018 have
 run. E020 and E022 are not run, and the E010 and E011 DSTP reruns are replaced by E025.
 
+**Now, on idle GPU time:** E027 ([README](experiments/E027-position-ids-after-fastv-original-vs-renumbered/README.md)),
+a finding study without gates. It does not wait for any step below and can run beside E024.
+
+| | Step | Time |
+|---|---|---|
+| ☐ | `git pull`, `uv sync`, then `./ck dryrun E027` | minutes |
+| ☐ | `./ck smoke E027 --gpus 1` (downloads GLM-4.1V Thinking and Base, about 20 GB each) | under an hour |
+| ☐ | `./ck run E027 --gpus 1`, then `./ck report E027`. RefCOCO and TextVQA first, MathVerse last | a few hours, then about a day |
+
+E027's smoke: if only `gb-` rows fail to parse (GLM Base may not follow the prompt), start the run anyway and send the
+report. If anything else fails, do not start. About 22 GB per GLM condition and 10 GB per 4B condition. If you stop
+the run early, do `./ck analyze E027` before the report.
+
 | | Step | Time |
 |---|---|---|
 | ☐ | 0: `git pull`, `uv sync`, `./ck check`. If git refuses the pull, see the commands below | |

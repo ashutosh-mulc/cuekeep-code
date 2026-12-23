@@ -47,4 +47,7 @@ def get_adapter(cfg: Dict[str, Any], device: str) -> VLMAdapter:
     if family == "qwen3_vl":
         from .qwen3_vl import Qwen3VLAdapter
         return Qwen3VLAdapter(cfg, device)
+    if family == "glm4v":
+        from .glm4v import GLM4vAdapter
+        return GLM4vAdapter(cfg, device)
     raise ValueError(f"unknown model family: {family}")

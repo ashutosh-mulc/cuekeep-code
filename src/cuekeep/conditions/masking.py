@@ -702,12 +702,15 @@ class StepProbe:
               only, averaged over heads) and that of step 0. This is DSTP's detection score without pruning.
     key_mass  the share of the step's attention that falls on key_positions, computed without any mask. Under a
               region mask this is what the step would give the hidden region, not what it receives. When the
-              positions are the whole image (G14), it is the step's attention on the image."""
+              positions are the whole image (G14), it is the step's attention on the image.
+    seen_mass the share of the step's attention that falls on the image tokens it can see (E027), recorded with
+              record_seen=True. Under FastV the pruned tokens are taken out from layer K on, as the mask does."""
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int, layers: Sequence[int],
-                 key_positions: Optional[Sequence[int]] = None):
+                 key_positions: Optional[Sequence[int]] = None, policy: Optional["FastV"] = None,
+                 record_seen: bool = False):
         """`layers` are the layers to record. `key_positions` is an optional region whose share of the attention is
-        recorded too."""
+        recorded too. `policy` is the FastV policy in force, if any, for seen_mass."""
         self.vs, self.ve, self.P = int(visual[0]), int(visual[1]), int(prompt_len)
         self.layers = sorted({int(l) for l in layers})
         self.key = sorted({int(p) for p in key_positions}) if key_positions else []
@@ -715,6 +718,8 @@ class StepProbe:
         self._cos: Dict[int, List[Tensor]] = {l: [] for l in self.layers}
         self._mass: Dict[int, List[Tensor]] = {l: [] for l in self.layers}
         self._key_idx: Optional[Tensor] = None
+        self.policy, self.record_seen = policy, bool(record_seen)
+        self._seen: Dict[int, List[Tensor]] = {l: [] for l in self.layers}
 
     def observe(self, layer, module, query, key, pos0):
         """At every decode step, record how similar the attention over the image is to that of the last prompt
@@ -731,15 +736,33 @@ class StepProbe:
             if p == self.P - 1:
                 self._anchor[layer] = vis
             self._cos[layer].append(F.cosine_similarity(vis, self._anchor[layer], dim=0))
+            if self._key_idx is None and not self.record_seen:
+                continue
+            heads = head_softmax(q, key[0, :, :p + 1], scale)                        # [H, p+1]
             if self._key_idx is not None:
-                full = head_softmax(q, key[0, :, :p + 1], scale).mean(0)
-                self._mass[layer].append(full[self._key_idx].sum())
+                self._mass[layer].append(heads.mean(0)[self._key_idx].sum())
+            if self.record_seen:
+                self._seen[layer].append(self._seen_share(layer, heads).mean())
+
+    def _seen_share(self, layer: int, heads: Tensor) -> Tensor:
+        """Per head, the share of attention on visible image tokens. Removing keys from a softmax is the same as
+        dividing by the weight that is left."""
+        image = heads[:, self.vs:self.ve]
+        pol = self.policy
+        if pol is None or layer < pol.k_layer:
+            return image.sum(-1)
+        act = pol.active().to(heads.device)
+        hidden = (image * ~act).sum(-1)
+        return (image * act).sum(-1) / (heads.sum(-1) - hidden).clamp_min(1e-12)
 
     def result(self) -> Dict[str, Dict[str, List[float]]]:
         def to_list(xs: List[Tensor]) -> List[float]:
             return [round(float(v), 5) for v in torch.stack(xs).cpu()] if xs else []
-        return {"rvis_cos": {str(l): to_list(v) for l, v in self._cos.items()},
-                "key_mass": {str(l): to_list(v) for l, v in self._mass.items()} if self.key else {}}
+        out = {"rvis_cos": {str(l): to_list(v) for l, v in self._cos.items()},
+               "key_mass": {str(l): to_list(v) for l, v in self._mass.items()} if self.key else {}}
+        if self.record_seen:
+            out["seen_mass"] = {str(l): to_list(v) for l, v in self._seen.items()}
+        return out
 
 
 class VisualKeyMasking:

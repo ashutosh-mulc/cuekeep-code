@@ -35,6 +35,7 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
+from contextlib import nullcontext
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import torch
@@ -44,6 +45,8 @@ from ..tracking.records import append_jsonl, append_jsonl_gz, read_jsonl, repair
 from ..tracking.run import RunConfigChanged, read_json
 from .masking import (DSTP, FastV, FastVCutoff, KeepSet, MaskPolicy, RegionMask, StepProbe, VisualKeyMasking,
                       divprune_keep, keep_count, random_keep)
+from .positions import MODES as POSITION_MODES
+from .positions import Repositioner
 from .regions import bbox_to_cells, blank_like, random_rect_like, rect_positions
 
 KINDS = ("full", "fastv", "dstp", "blank_image", "blank_image_mean", "region_mask", "random", "divprune", "downsample",
@@ -102,6 +105,13 @@ def unsupported(cfg: Dict[str, Any], spec: Dict[str, Any]) -> Optional[str]:
     if cfg.get("forced_close") and spec.get("kind") == "dstp":
         return (f"condition {spec.get('name')}: forced_close does not support DSTP (its trigger state does not replay "
                 "under teacher forcing); drop forced_close from the config or the DSTP condition from the run")
+    if cfg.get("forced_close") and spec.get("positions"):
+        return (f"condition {spec.get('name')}: forced_close does not renumber positions; drop forced_close from the "
+                "config or the renumbered condition from the run")
+    plain = spec.get("kind") == "full" or (spec.get("kind") == "fastv" and spec.get("from_step") is None)
+    if (cfg.get("probe") or {}).get("seen_mass") and not plain:
+        return (f"condition {spec.get('name')}: probe.seen_mass is defined for full and plain fastv only, because "
+                "other conditions change what is visible from step to step")
     return None
 
 
@@ -129,6 +139,11 @@ def resolve_condition(cfg: Dict[str, Any], run_dir: Optional[Path] = None) -> Di
                                          + (f" over the first {cap} decode steps" if cap else ""))
         if spec.get("keep_ratio") is None:
             raise ValueError(f"condition {name}: set keep_ratio, or keep_ratio_from_run=<run dir>")
+    if spec.get("positions") is not None:
+        if kind != "fastv" or spec.get("from_step") is not None:
+            raise ValueError(f"condition {name}: positions applies to fastv without from_step")
+        if spec["positions"] not in POSITION_MODES:
+            raise ValueError(f"condition {name}: positions must be one of {POSITION_MODES}")
     if kind in SELECT_KINDS and not 0.0 < float(spec.get("keep_ratio") or 0) <= 1.0:
         raise ValueError(f"condition {name}: set keep_ratio in (0, 1]")
     if kind == "downsample" and not 0.0 < float(spec.get("token_ratio") or 0) < 1.0:
@@ -504,14 +519,20 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
             # key_mass: attention on the item's key region (G13), or on the whole image (probe.mass_on: image, G14)
             mass_on = list(range(span.start, span.end)) if probe_cfg.get("mass_on") == "image" else \
                 (region["positions"] if region else None)
-            probe = StepProbe((span.start, span.end), P, probe_layers, mass_on)
+            probe = StepProbe((span.start, span.end), P, probe_layers, mass_on,
+                              policy=policy if isinstance(policy, FastV) else None,
+                              record_seen=bool(probe_cfg.get("seen_mass")))
             observers.append(probe)
             entropy = make_entropy_recorder()
         gen_kwargs = {"logits_processor": [entropy]} if entropy is not None else {}
+        renumber = (Repositioner(adapter.model, policy, span, spec["positions"], spec.get("k_layer", 2))
+                    if spec.get("positions") else None)
         t0 = time.perf_counter()
-        with VisualKeyMasking(adapter.model, policy, observers) as hook:
+        with VisualKeyMasking(adapter.model, policy, observers) as hook, renumber or nullcontext():
             g = adapter.generate(inputs, seed=int(cfg.get("seed", 0)) * 1_000_003 + j, **gen_kwargs)
         wall = time.perf_counter() - t0
+        if renumber is not None:
+            cond_info.update(position_mode=spec["positions"], **renumber.info)
         ids = g["token_ids"].tolist()
         text = g["text"]
         sc = score_fn(item, text)

@@ -38,6 +38,8 @@ the laptop from the decoded runs.
   it with `scripts/gate.py`, and treat a failed gate as a result. Only the human waives a gate or
   changes a threshold. Tune only on the dev split. The general pattern, with templates, is the
   user-level `staged-experiments` skill; use it when designing any new experiment here.
+- **At least two model families** in every new experiment, so a finding is not read off one architecture
+  (human, 2026-12-23). Avoid 32B-scale models unless they bring a large advantage.
 - New experiment: `python scripts/new_experiment.py "title"`, then fill in the **pre-registration
   before running**. Never edit a pre-registration after results exist. Add to Results/Conclusion
   instead.

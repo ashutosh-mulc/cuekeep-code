@@ -30,6 +30,7 @@ import json
 import re
 from typing import Any, Dict, List, Optional, Sequence
 
+from .answer_format import plain_text
 from .scoring import last_boxed
 
 SCORER_VERSION = 2
@@ -259,7 +260,8 @@ LAST_CHANGE = {"refcoco": 1, "countbench": 1, "textvqa": 2, "chartqa": 2}
 
 def item_from_row(r: Dict[str, Any]) -> Dict[str, Any]:
     """The scorer's view of an item, rebuilt from a stored results row (not RefCOCO, which needs the image size)."""
-    return {"row_extra": {"dataset": r["dataset"]}, "answer": r["gold"], "answer_whole": r.get("model_key") == "instruct"}
+    return {"row_extra": {"dataset": r["dataset"]}, "answer": r["gold"],
+            "answer_whole": r.get("answer_whole", r.get("model_key") == "instruct")}
 
 
 def needs_rescoring(r: Dict[str, Any]) -> bool:
@@ -269,7 +271,7 @@ def needs_rescoring(r: Dict[str, Any]) -> bool:
 def rescore_row(r: Dict[str, Any], text: str) -> Dict[str, Any]:
     """`r` scored with the current scorer from its output `text`. The stored score and correctness are kept as
     `stored_score` / `stored_correct` (and the stored version as `stored_scorer`)."""
-    sc = score_wherewhat(item_from_row(r), text)
+    sc = score_wherewhat(item_from_row(r), plain_text(text, r.get("answer_format")))
     out = {**r, "stored_score": r.get("score"), "stored_correct": r.get("correct"),
            "stored_scorer": int(r.get("scorer") or 1)}
     out.update({k: v for k, v in sc.items() if k != "pred"})

@@ -9,6 +9,7 @@ import ast
 import re
 from typing import Any, Dict, List, Optional
 
+from .answer_format import plain_text
 from .mathverse_scoring import score_mathverse
 
 _NUM = re.compile(r"-?\d+(?:,\d{3})*(?:\.\d+)?")
@@ -105,6 +106,7 @@ def score_sample(sample: Dict[str, Any], text: str) -> Dict[str, Any]:
 def score_item(item: Dict[str, Any], text: str) -> Dict[str, Any]:
     """Score one gate item with the scorer of its dataset."""
     ds = (item.get("row_extra") or {}).get("dataset")
+    text = plain_text(text, (item.get("row_extra") or {}).get("answer_format"))
     if ds == "mathverse":
         return score_mathverse(text, item["answer"], item["meta"].get("question_type"))
     if ds == "chart_pairs":
