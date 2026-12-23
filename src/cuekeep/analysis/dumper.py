@@ -33,6 +33,8 @@ def choose_steps(n: int, spread: int, dense_len: int = 0, dense_start_frac: floa
 def dump_sample(adapter, sample: Dict[str, Any], seed: int, layers: List[int], out_dir: Path,
                 spread_steps: int = 64, dense_len: int = 0, dense_start_frac: float = 0.25,
                 min_trace: int = 16, dataset: str = "?") -> Dict[str, Any]:
+    """Generate a trace for one sample, capture the chosen layers at chosen steps and save one file for each layer
+    and kind. Returns the sample's row for the manifest."""
     t0 = time.perf_counter()
     inputs = adapter.build_inputs(sample["image"], sample["question"], sample.get("system"))
     spans = adapter.visual_spans(inputs)

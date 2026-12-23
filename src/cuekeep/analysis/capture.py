@@ -33,8 +33,12 @@ def _text_attention_modules(model) -> Dict[int, torch.nn.Module]:
 
 
 class KVCapture:
+    """While active, records the queries, the image keys and values and a summary of the text keys at the chosen
+    layers and query positions."""
     def __init__(self, model, layers: Iterable[int], visual: Tuple[int, int],
                  query_positions: Dict[str, Tensor], chunk: int = 64, store_dtype=torch.bfloat16):
+        """`query_positions` maps a name to the token positions to record. `chunk` is the number of queries computed
+        at once."""
         mods = _text_attention_modules(model)
         missing = [l for l in layers if l not in mods]
         if missing:
@@ -52,6 +56,7 @@ class KVCapture:
 
     # ---- install and remove the wrapper
     def __enter__(self) -> "KVCapture":
+        """Replace the attention function with one that records the chosen layers and leaves the output unchanged."""
         from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
 
         if self.impl == "eager" or self.impl not in ALL_ATTENTION_FUNCTIONS:
@@ -80,6 +85,8 @@ class KVCapture:
     # ---- recording
     @torch.no_grad()
     def _record(self, layer: int, module, query: Tensor, key: Tensor, value: Tensor, out: Tensor) -> None:
+        """Store one layer's image keys and values once. For each set of query positions, also store the queries,
+        the model's output and the summary of the keys outside the image."""
         if query.shape[0] != 1:
             raise ValueError("KVCapture supports batch size 1")
         q, k, v = query[0], key[0], value[0]                        # [H, L, d], [kvh, L, d], [kvh, L, d]

@@ -32,6 +32,8 @@ def condition_setup(cfg: dict[str, Any], run_dir=None) -> dict[str, Any]:
 
 
 def main(cfg: dict[str, Any], run) -> dict[str, Any]:
+    """Run one condition of a "where vs what" experiment: load its items, run them and add the mean score to the
+    summary."""
     from pathlib import Path
     spec = condition_setup(cfg, Path(run.dir))
     ds = spec["dataset"]

@@ -20,6 +20,7 @@ REQUIRED = ("experiment_id", "title", "repro_lock", "planned_vs_executed", "nega
 
 
 def check(entry: dict, path: Path) -> list[str]:
+    """The problems of one provenance entry: missing keys or missing reasons."""
     errs = [f"{path}: missing key '{k}'" for k in REQUIRED if k not in entry]
     if entry.get("repro_lock") is None and not entry.get("repro_lock_reason"):
         errs.append(f"{path}: repro_lock is null but repro_lock_reason is empty")
@@ -32,6 +33,7 @@ def check(entry: dict, path: Path) -> list[str]:
 
 
 def main() -> None:
+    """Collect every experiment's provenance.yaml into one file for the paper pipeline."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default="", help="comma-separated experiment IDs")
     ap.add_argument("--out", default=str(ROOT / "paper/passports/experiment_provenance.generated.yaml"))

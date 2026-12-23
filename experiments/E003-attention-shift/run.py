@@ -20,6 +20,7 @@ from cuekeep.cache import exact_region_log_mass, region_ids_for_grid, region_log
 
 
 def unit_rows(u: dict, raw: dict, cfg: dict) -> List[dict]:
+    """For one unit, how much attention mass each budget covers at each region size."""
     k, q = u["k"], u["q"]
     h, w = u["grid"]
     scale = q.shape[-1] ** -0.5
@@ -62,6 +63,7 @@ def gate_verdict(rows: List[dict], gc: dict) -> Dict[str, object]:
 
 
 def main(cfg: dict, run) -> dict:
+    """Read the dump, measure every unit and compute the gate verdict."""
     if not cfg.get("dump_path"):
         raise ValueError("needs dump_path=<directory written by scripts/dump_visual_kv.py>")
     rows: List[dict] = []

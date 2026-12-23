@@ -46,6 +46,7 @@ def _hidden(model, kwargs, P: int, L: int) -> torch.Tensor:
 
 
 def _summ(cmp: Dict[str, torch.Tensor]) -> Dict[str, float]:
+    """The mean and median KL and top-1 agreement, also for each third of the trace."""
     kl, top1 = cmp["kl"].double(), cmp["top1"].float()
     n = kl.numel()
     thirds = [slice(0, n // 3), slice(n // 3, 2 * n // 3), slice(2 * n // 3, n)]
@@ -58,6 +59,7 @@ def _summ(cmp: Dict[str, torch.Tensor]) -> Dict[str, float]:
 
 
 def run_sample(adapter, sample, seed, cfg, run, dataset) -> List[dict]:
+    """Generate one trace and replay it under every paging policy."""
     sw, method = cfg["sweep"], cfg["method"]
     model = adapter.model
     inputs = adapter.build_inputs(sample["image"], sample["question"], sample.get("system"))
@@ -80,6 +82,7 @@ def run_sample(adapter, sample, seed, cfg, run, dataset) -> List[dict]:
     rows = []
 
     def simulate(policy, g):
+        """One teacher forced pass under `policy`, with its statistics averaged over layers."""
         rid = region_ids_for_grid(sp.grid_h, sp.grid_w, g)
         sim = PagingSimulation(model, layers, (sp.start, sp.end), P, rid, policy, chunk=int(cfg.get("chunk", 128)))
         with sim:
@@ -124,6 +127,7 @@ def _median(rows, key):
 
 
 def gate_verdict(rows: List[dict], gc: dict) -> Dict[str, object]:
+    """The criteria of gate G4, computed from all rows."""
     ok = [r for r in rows if r.get("status") == "ok"]
     out: Dict[str, object] = {}
     eq = [r for r in ok if r["condition"] == "all_resident_vs_base"]
@@ -154,6 +158,7 @@ def gate_verdict(rows: List[dict], gc: dict) -> Dict[str, object]:
 
 
 def main(cfg: dict, run) -> dict:
+    """Run every sample and compute the gate verdict."""
     adapter = get_adapter(cfg["model"], cfg["device"]).load()
     if adapter.model.config.text_config._attn_implementation != "sdpa":
         raise ValueError("model.attn_implementation must be sdpa for the simulation hook")

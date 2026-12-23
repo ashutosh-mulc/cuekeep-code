@@ -16,6 +16,7 @@ def pairs_path(cfg: dict) -> Path:
 
 
 def main(cfg: dict, run) -> dict:
+    """Run one condition on both images of every pair."""
     pdir = pairs_path(cfg)
     pairs = load_pairs(str(pdir))[: cfg.get("n_pairs")]
     manifest = json.loads((pdir / "manifest.json").read_text())

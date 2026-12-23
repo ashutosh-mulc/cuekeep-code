@@ -26,6 +26,7 @@ def e013():
 
 
 def select_items(cfg: dict) -> tuple:
+    """The problems both of G11's runs finished, with the FastV run as their reference."""
     items, info = e013().select_items(cfg, "vd")                  # G11's full run finished these
     src = resolve_path(cfg["ref_run"])
     require_finished(src, "E022 takes its references from G11's FastV run")
@@ -45,6 +46,7 @@ def select_items(cfg: dict) -> tuple:
 
 
 def main(cfg: dict, run) -> dict:
+    """Run one cutoff condition on the FastV view."""
     spec = resolve_condition(cfg)
     items, info = select_items(cfg)
     if cfg.get("item_limit"):

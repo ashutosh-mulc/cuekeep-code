@@ -44,6 +44,7 @@ def resolve_path(p: Union[str, Path]) -> Path:
 
 
 def deep_merge(base: Dict[str, Any], over: Dict[str, Any]) -> Dict[str, Any]:
+    """`base` updated with `over`, where nested dicts are merged."""
     out = copy.deepcopy(base)
     for k, v in over.items():
         if isinstance(v, dict) and isinstance(out.get(k), dict):
@@ -54,6 +55,7 @@ def deep_merge(base: Dict[str, Any], over: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def load_config(path: Union[str, Path], overrides: Iterable[str] = (), _seen: tuple = ()) -> Dict[str, Any]:
+    """Read a config file, merge in the files it extends and apply key=value overrides."""
     path = Path(path)
     if not path.is_absolute():
         path = (REPO_ROOT / path) if not path.exists() else path.resolve()

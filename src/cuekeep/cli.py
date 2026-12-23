@@ -72,6 +72,7 @@ def show(p: Path) -> str:
 
 
 def ago(t: float | None) -> str:
+    """A time stamp as a short age such as "5 min ago"."""
     if not t:
         return "-"
     s = time.time() - t
@@ -110,6 +111,7 @@ def find_config(arg: str, tier: str = "gate") -> Path:
 
 
 def experiment_name(arg: str) -> str:
+    """The experiment's folder name, given a short id such as E011 or a path to a config file."""
     p = Path(arg)
     if p.suffix in (".yaml", ".yml"):
         return p.resolve().parent.name
@@ -122,6 +124,7 @@ def experiment_name(arg: str) -> str:
 
 
 def load_runner(cfg_path: Path, cfg: dict[str, object]):
+    """Import the experiment's run.py from its folder."""
     import importlib.util
 
     runner = cfg_path.parent / cfg.get("runner", "run.py")
@@ -232,6 +235,8 @@ def gate_reason(cfg: dict[str, object], override: str | None) -> str | None:
 
 
 def cmd_run(a) -> None:
+    """`./ck run`: check the config and the gates, then start the scheduler in the background (or run it here with
+    --foreground)."""
     cfg_path = find_config(a.experiment, a.tier)
     cfg = load_config(cfg_path, a.set)
     exp = cfg_path.parent.name
@@ -388,6 +393,7 @@ def schedule(
     warm = False
 
     def stop_children(*_):
+        """Stop every condition process and exit. Finished items are kept."""
         for p, _t in running.values():
             p.terminate()
         for p, _t in running.values():
@@ -496,6 +502,7 @@ def finished_config_changes(d: Path, cfg_path: Path, sets: list[str], c: str, pr
 
 
 def start_worker(a, cfg_path: Path, d: Path, c: str, reason: str | None, env: dict[str, str]) -> subprocess.Popen:
+    """Start one condition in its own process, with its output in the condition's run.log."""
     d.mkdir(parents=True, exist_ok=True)
     cmd = [
         sys.executable,
@@ -569,6 +576,7 @@ def cmd_worker(a) -> None:
 
 
 def status_lines(exp: str, tier: str = "gate") -> list[str]:
+    """The status table of one experiment: the state, items done, time and note of each condition, and the verdict."""
     from .eval.gate_analysis import is_named_run
 
     exp_runs = runs_root() / exp
@@ -633,6 +641,7 @@ def status_lines(exp: str, tier: str = "gate") -> list[str]:
 
 
 def active_experiments() -> list[str]:
+    """The experiments that have run folders."""
     from .eval.gate_analysis import is_named_run
 
     root = runs_root()
@@ -655,6 +664,7 @@ def cmd_status(a) -> None:
 
 
 def cmd_log(a) -> None:
+    """`./ck log`: follow the log of one condition, or of the scheduler."""
     exp = experiment_name(a.experiment)
     exp_runs = runs_root() / exp
     log = exp_runs / (f"{a.condition}/run.log" if a.condition else "_scheduler.log")
@@ -668,6 +678,7 @@ def cmd_log(a) -> None:
 
 
 def cmd_stop(a) -> None:
+    """`./ck stop`: stop the scheduler and any condition that is still running on this machine."""
     exp = experiment_name(a.experiment)
     exp_runs = runs_root() / exp
     from .eval.gate_analysis import is_named_run
@@ -706,6 +717,7 @@ def cmd_stop(a) -> None:
 
 
 def analyze(exp: str, cfg: dict[str, object], runs: list[str] | None = None, write: bool = True) -> dict[str, object]:
+    """Compute a gate's verdict from the finished conditions and write it to runs/<experiment>/analysis."""
     from .eval.gate_analysis import ANALYZERS, find_named_runs, find_runs, load_rows
 
     g = cfg.get("gate") or {}
@@ -771,6 +783,7 @@ def cmd_analyze(a) -> None:
 
 
 def dryrun_order(exps: list[str], tier: str) -> list[Path]:
+    """The configs to dry run, each placed after the experiments it needs."""
     order: list[Path] = []
 
     def add(e: str) -> None:
@@ -859,6 +872,7 @@ def cmd_dryrun(a) -> None:
 
 
 def status_lines_env(exp: str, env: dict[str, str]) -> list[str]:
+    """status_lines for the runs folder named in `env`."""
     old = os.environ.get("CUEKEEP_RUNS")
     os.environ["CUEKEEP_RUNS"] = env["CUEKEEP_RUNS"]
     try:
@@ -968,6 +982,7 @@ def cmd_smoke(a) -> None:
 
 
 def cmd_check(a) -> None:
+    """`./ck check`: show the environment, run the tests and then the dry runs."""
     import torch
 
     git = git_state()
@@ -1005,6 +1020,8 @@ def report_include_gz(exp: str) -> list[str]:
 
 
 def report_files(exps: list[str], include_all: bool) -> list[Path]:
+    """The run files that go into a report. It leaves out .gz logs (except those an experiment asks for), lock files
+    and, unless `include_all` is set, old folders."""
     from .eval.gate_analysis import is_named_run
 
     files: list[Path] = []
@@ -1034,6 +1051,7 @@ def report_files(exps: list[str], include_all: bool) -> list[Path]:
 
 
 def gz_sizes(exp: str) -> list[str]:
+    """The size of each condition's .gz logs, which the report lists but does not include."""
     from .eval.gate_analysis import is_named_run
 
     base = runs_root() / exp
@@ -1045,6 +1063,8 @@ def gz_sizes(exp: str) -> list[str]:
 
 
 def report_markdown(exps: list[str]) -> str:
+    """The readable part of a report: commit, local changes, status, smoke result, analysis and the end of any
+    failed log."""
     def sh(*cmd: str) -> str:
         try:
             return subprocess.check_output(cmd, cwd=REPO_ROOT, text=True, stderr=subprocess.STDOUT).strip()
@@ -1088,6 +1108,7 @@ def report_markdown(exps: list[str]) -> str:
 
 
 def write_report(exps: list[str], out: Path, include_all: bool = False) -> tuple[Path, int]:
+    """Pack the report, the git diff and the run files into one text archive that can be pasted."""
     md = report_markdown(exps)
     buf = io.BytesIO()
     n, size = 0, 0
@@ -1123,6 +1144,7 @@ def write_report(exps: list[str], out: Path, include_all: bool = False) -> tuple
 
 
 def cmd_report(a) -> None:
+    """`./ck report`: write the report file for the named experiments, or for all that have runs."""
     exps = [experiment_name(e) for e in a.experiments] or active_experiments()
     if not exps:
         die("no experiments with ./ck runs to report")
@@ -1138,6 +1160,7 @@ def cmd_report(a) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Read the command line and call the command."""
     argv = list(sys.argv[1:] if argv is None else argv)
     ap = argparse.ArgumentParser(prog="ck", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True, metavar="command")

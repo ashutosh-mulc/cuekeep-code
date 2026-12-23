@@ -58,6 +58,7 @@ class Condition:
     """One E013 condition folder: its rows, per-trace signals and where each trace's thinking ends."""
 
     def __init__(self, src: Path, name: str, signals: List[str], close_id: Optional[int]):
+        """Read one of E013's condition folders: rows, step logs and where </think> is."""
         self.name, self.dir = name, src / name
         require_finished(self.dir, f"E014 reads E013's finished {name} run")
         steps = self.dir / "steps.jsonl.gz"
@@ -96,6 +97,7 @@ def changed(row: Dict[str, Any], tol: float) -> bool:
 
 
 def main(cfg: dict, run) -> dict:
+    """Summarise the step logs around each mask step and write the rows that the analysis reads."""
     src = resolve_path(cfg["source"])
     sigs = list(cfg["signals"])
     rvis = [s for s in sigs if s.startswith("rvis_cos/")]

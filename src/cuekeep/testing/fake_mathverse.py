@@ -10,6 +10,7 @@ from pathlib import Path
 
 
 def build(out: Path, n: int = 4, size=(352, 288)) -> Path:
+    """Save a small made up MathVerse dataset to `out`, for dry runs."""
     from datasets import Dataset, Features, Image, Value
     from PIL import Image as PILImage
     from PIL import ImageDraw

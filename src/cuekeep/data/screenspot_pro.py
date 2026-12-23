@@ -117,6 +117,7 @@ class LocalScreenSpotPro:
         return len(self.entries)
 
     def __getitem__(self, i: int) -> Dict[str, Any]:
+        """The annotation of entry `i` with its image opened."""
         from PIL import Image
 
         e = dict(self.entries[i])
@@ -128,12 +129,14 @@ class LocalScreenSpotPro:
 
 
 def make_normalizer(cfg: Dict[str, Any]):
+    """A function that turns one raw row into a sample, using the configured field names."""
     fmt = cfg.get("bbox_format")
     bbox_keys = [cfg["bbox_field"]] if cfg.get("bbox_field") else list(_BBOX_KEYS)
     q_keys = [cfg["question_field"]] if cfg.get("question_field") else list(_QUESTION_KEYS)
     style = cfg.get("prompt", "bare")
 
     def normalize(s: Dict[str, Any], i: int) -> Optional[Dict[str, Any]]:
+        """One row as a sample, or None when the image, instruction or box is missing."""
         image = s.get("image") or s.get("screenshot")
         instruction = _text(s, q_keys)
         bb = next((b for b in (parse_bbox(s.get(k), fmt) for k in bbox_keys) if b is not None), None)
@@ -153,6 +156,7 @@ def make_normalizer(cfg: Dict[str, Any]):
 
 
 def load_screenspot_pro(cfg: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The ScreenSpot-Pro samples, from local annotation files or from the hub."""
     if cfg.get("source_annotations") == "local":
         ds = LocalScreenSpotPro(cfg["annotations_dir"], cfg["images_dir"])
         cfg = {"question_field": "instruction", "bbox_field": "bbox", "bbox_format": "xyxy",

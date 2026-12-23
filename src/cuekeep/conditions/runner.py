@@ -247,6 +247,7 @@ def model_revision(adapter) -> Optional[str]:
 
 
 def processor_image_settings(adapter) -> Dict[str, Any]:
+    """The image processor's size settings, which are written into the run's config file."""
     ip = getattr(adapter.processor, "image_processor", None)
     out: Dict[str, Any] = {}
     for k in ("size", "min_pixels", "max_pixels", "patch_size", "merge_size", "temporal_patch_size"):
@@ -358,6 +359,8 @@ def box_coverage(keep: torch.Tensor, rect, grid_w: int) -> Dict[str, Any]:
 
 
 def make_entropy_recorder():
+    """A logits processor that records the entropy of each step's next token distribution. It is built on demand so
+    that importing this module does not need transformers."""
     from transformers import LogitsProcessor
 
     class EntropyRecorder(LogitsProcessor):

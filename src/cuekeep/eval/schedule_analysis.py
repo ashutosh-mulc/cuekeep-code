@@ -119,6 +119,7 @@ def _close(md: List[str], out: Dict[str, Any], verdict: str, passed: bool, rule:
 
 
 def analyze_g25(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str, Dict[str, Any]]:
+    """G25 (E024): go on if the schedule beats FastV at the same budget by the minimum number of points."""
     md, out, c = _report(runs, g, "G25: protect the opening, first check (E024)", [("sched", "matched")])
     need = float(g["min_gain_points"])
     rule = f"pass if schedule − FastV at the schedule's budget is at least {need:g} points, with matched budgets."
@@ -140,6 +141,8 @@ def _sign(c: Dict[str, Any], alpha: float = 0.05) -> str:
 
 
 def analyze_g26(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str, Dict[str, Any]]:
+    """G26 (E025): the main comparison on 300 fresh problems. The schedule must beat FastV at the same budget, with
+    its interval above 0 and McNemar p below 0.05."""
     md, out, c = _report(runs, g, "G26: protect the opening, 300 fresh problems (E025)",
                          [("sched", "matched"), ("sched", "prompt"), ("sched", "dstp"), ("sched", "fastv"),
                           ("full", "sched"), ("full", "fastv"), ("dstp", "fastv")])
@@ -158,6 +161,7 @@ def analyze_g26(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str
 
 
 def analyze_g27(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str, Dict[str, Any]]:
+    """G27 (E026): whether the cost of pruning and the need for the image show again on the 8B model."""
     md, out, c = _report(runs, g, "G27: the main findings on Qwen3-VL-8B-Thinking (E026)",
                          [("full", "fastv"), ("full", "hide0"), ("sched", "matched"), ("full", "sched")])
     rule = ("replicates if full beats FastV and full beats hiding the image from step 0, each with a 95 % CI above 0 "

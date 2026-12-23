@@ -55,6 +55,7 @@ def mcnemar_exact(b: int, c: int) -> float:
 
 
 def main(runs: Path) -> str:
+    """Build the exploratory report from E013's run folders."""
     rows = {c: {r["id"]: r for r in load_rows(runs / c)} for c in ["full", *CONDS]}
     assert all(set(rows[c]) == set(rows["full"]) for c in CONDS), "conditions must cover the same problems"
     ids = list(rows["full"])

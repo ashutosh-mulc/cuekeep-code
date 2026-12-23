@@ -27,6 +27,7 @@ from cuekeep.tracking.run import resolve_device, seed_everything  # noqa: E402
 
 
 def main() -> None:
+    """Run one single run experiment after checking its gates."""
     ap = argparse.ArgumentParser()
     ap.add_argument("config")
     ap.add_argument("overrides", nargs="*", help="dotted key=value overrides")

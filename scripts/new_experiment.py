@@ -26,6 +26,7 @@ def next_id() -> int:
 
 
 def main() -> None:
+    """Copy the template into a new numbered experiment folder."""
     ap = argparse.ArgumentParser()
     ap.add_argument("title")
     ap.add_argument("--question", default="", help="open question this resolves, e.g. Q1")

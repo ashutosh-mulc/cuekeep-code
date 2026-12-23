@@ -23,6 +23,7 @@ CONDS = ("full", "fastv33", "dstp", "blank")
 
 
 def load(folder: Path) -> dict:
+    """The rows of each condition that the analysis used, by item id."""
     used_files = sorted(folder.glob("*runs_used.json"))
     used = json.loads(used_files[-1].read_text())
     out = {}
@@ -51,6 +52,7 @@ def pct(k: int, n: int) -> str:
 
 
 def arm_report(data: dict, arm: str) -> str:
+    """The exploratory tables for one version arm."""
     R = {c: data[f"{arm}/{c}"] for c in CONDS}
     ids = sorted(R["full"])
     n = len(ids)

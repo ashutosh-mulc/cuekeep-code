@@ -44,6 +44,7 @@ def check_gates(required: Iterable[str], gates: Dict[str, Dict[str, Any]]) -> Li
 
 def set_gate(gate_id: str, status: str, evidence: Optional[str] = None, note: str = "",
              decided_by: str = "agent", path: Path = GATES_FILE, today: Optional[str] = None) -> Dict[str, Any]:
+    """Record a gate's status in the ledger. Passed and failed need evidence, and only the human can waive a gate."""
     if status not in STATUSES:
         raise ValueError(f"status must be one of {STATUSES}")
     gates = load_gates(path)

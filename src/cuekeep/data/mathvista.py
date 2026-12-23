@@ -12,6 +12,7 @@ from . import take_usable
 
 
 def normalize_mathvista(s: Dict[str, Any], i: int) -> Optional[Dict[str, Any]]:
+    """One MathVista row as a sample, or None when it has no image or question."""
     image = s.get("decoded_image")
     if image is None and not isinstance(s.get("image"), str):
         image = s.get("image")
@@ -32,6 +33,7 @@ def normalize_mathvista(s: Dict[str, Any], i: int) -> Optional[Dict[str, Any]]:
 
 
 def load_mathvista(cfg: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The MathVista samples for the configured role and limit."""
     from datasets import load_dataset
 
     ds = load_dataset(cfg.get("hf_id", "AI4Math/MathVista"), split=cfg.get("split", "testmini"))

@@ -27,6 +27,7 @@ from cuekeep.tracking.gates import check_gates, load_gates  # noqa: E402
 
 
 def main() -> None:
+    """Capture dump units for the samples of a dump config."""
     ap = argparse.ArgumentParser()
     ap.add_argument("config")
     ap.add_argument("overrides", nargs="*")

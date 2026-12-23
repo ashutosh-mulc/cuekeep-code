@@ -67,6 +67,7 @@ def take_usable(ds, seed: int, limit: Optional[int], normalize: Callable[[Any, i
 
 
 def load_samples(cfg: Dict[str, Any]) -> List[Row]:
+    """Load the samples of the dataset named in `cfg`."""
     name = cfg["name"]
     if name == "mme":
         from .mme import load_mme

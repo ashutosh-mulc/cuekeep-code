@@ -45,6 +45,7 @@ def sample_indices(n_rows: int, n: int, seed: int = 0, eligible=None) -> List[in
 
 
 def _open(cfg: Dict[str, Any]):
+    """Open a dataset from disk, or download from the hub only the files of the configured split."""
     if cfg.get("from_disk"):
         from datasets import load_from_disk
         return load_from_disk(str(cfg["from_disk"]))
@@ -63,6 +64,7 @@ def _clip_box(xywh, W: int, H: int) -> List[float]:
 
 
 def _item(name: str, cfg: Dict[str, Any], row: Dict[str, Any], idx: int) -> Dict[str, Any]:
+    """One dataset row as an item with its prompt, gold answer and the fields that go into the results."""
     image = row["image"].convert("RGB")
     W, H = image.size
     prompt = cfg["prompt"]

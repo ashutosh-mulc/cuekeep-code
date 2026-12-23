@@ -7,6 +7,7 @@ from . import take_usable
 
 
 def normalize_mme(s: Dict[str, Any], i: int) -> Optional[Dict[str, Any]]:
+    """One MME row as a sample, or None when it has no image or question."""
     if s.get("image") is None or not s.get("question"):
         return None
     return {

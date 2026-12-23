@@ -104,6 +104,8 @@ def _norm(v: Any) -> Optional[str]:
 
 
 def cond_stats(rows: Rows) -> Dict[str, Any]:
+    """One condition's accuracy with its Wilson interval, cap hits, closed thinking, trace length and visible share
+    of the image."""
     n = len(rows)
     k = sum(bool(r["correct"]) for r in rows)
     lo, hi = wilson(k, n)
@@ -128,6 +130,7 @@ def _paired(a: Rows, b: Rows) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]
 
 
 def _cond_table(title: str, runs: Dict[str, Rows], order: Sequence[str], ref: str) -> Tuple[str, Dict[str, Any]]:
+    """The markdown table of the conditions, each compared with `ref` item by item, and the numbers behind it."""
     lines = [f"### {title}", "",
              "| condition | n | accuracy % [95% CI] | Δ vs " + ref + " (pts) [95% CI] | only " + ref + " / only cond | McNemar p "
              "| hit cap % | </think> % | mean / median tokens | visible visual frac |",
@@ -156,6 +159,8 @@ def _cond_table(title: str, runs: Dict[str, Rows], order: Sequence[str], ref: st
 # ----------------------------------------------------------------------------- G11: no-image control
 
 def analyze_g11(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str, Dict[str, Any]]:
+    """G11 (E010): whether FastV does much better than a blank image on MathVerse, which shows that the benchmark
+    needs the image."""
     conds = g["conditions"]                      # role -> condition name: full, fastv, dstp, blank
     arms = g.get("arms", [g["deciding_arm"]])
     md = ["## G11: does MathVerse need the image? (plan gate 1)", ""]
@@ -221,6 +226,8 @@ def pair_metrics(pr: Dict[str, Dict[str, Any]]) -> Dict[str, float]:
 
 
 def analyze_g12(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str, Dict[str, Any]]:
+    """G12 (E011): whether pruning loses the edited detail on chart pairs while accuracy on single images looks
+    fine."""
     full_name = g["full"]
     pruned = [c for c in g["pruned"] if c in runs]
     md = ["## G12: does pruning lose the evidence when accuracy looks fine? (plan gate 2)", "",
@@ -312,6 +319,8 @@ def analyze_g12(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str
 # ----------------------------------------------------------------------------- G13: evidence-mask timing
 
 def analyze_g13(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str, Dict[str, Any]]:
+    """G13 (E012): how often the answer changes when the key region is hidden from different points of the trace,
+    compared with a random region."""
     md = ["## G13: when does the trace depend on the key region? (plan gate 3)", "",
           "Answer changed = extracted answer differs from the G12 full run on the same image.", "",
           "| condition | region | mask from | n | answer changed % [95% CI] | prefix intact % | hit cap % | mean tokens |",

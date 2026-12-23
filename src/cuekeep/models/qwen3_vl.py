@@ -18,7 +18,9 @@ from .base import VisualSpan, VLMAdapter
 
 
 class Qwen3VLAdapter(VLMAdapter):
+    """Qwen3-VL through transformers: loading, building inputs, finding the image tokens and generating."""
     def load(self) -> "Qwen3VLAdapter":
+        """Load the model and processor at the configured revision, and note the image token id and the end tokens."""
         from transformers import AutoModelForImageTextToText, AutoProcessor
 
         dtype = getattr(torch, self.cfg.get("dtype", "bfloat16"))
@@ -62,6 +64,8 @@ class Qwen3VLAdapter(VLMAdapter):
         return inputs.to(self.model.device)
 
     def visual_spans(self, inputs: Dict[str, Any]) -> List[VisualSpan]:
+        """The start, end and merged grid of every image in the prompt. It raises if the token count does not match
+        the grid."""
         ids = inputs["input_ids"][0]
         pos = torch.where(ids == self.image_token_id)[0].tolist()
         spans: List[VisualSpan] = []
@@ -86,6 +90,8 @@ class Qwen3VLAdapter(VLMAdapter):
     # ---- generation
     @torch.inference_mode()
     def generate(self, inputs: Dict[str, Any], seed: Optional[int] = None, **gen_kwargs) -> Dict[str, Any]:
+        """Generate an answer for prepared inputs. Returns the text, the token ids, whether the token cap cut it
+        off, and the time and memory it took."""
         max_new = int(self.cfg.get("max_new_tokens", 40960))
         gen: Dict[str, Any] = {"max_new_tokens": max_new}
         mode = self.cfg.get("decoding", "model_default")

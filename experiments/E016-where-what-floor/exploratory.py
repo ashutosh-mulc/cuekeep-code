@@ -48,6 +48,7 @@ def texts(name: str) -> dict[str, str]:
 
 
 def paired(a: dict[str, float], b: dict[str, float], n: int = 10000, seed: int = 0) -> str:
+    """The paired difference a minus b in points, with its bootstrap interval, win counts and sign test."""
     ids = sorted(a)
     d = [100 * (a[i] - b[i]) for i in ids]
     rng = random.Random(seed)
@@ -59,6 +60,7 @@ def paired(a: dict[str, float], b: dict[str, float], n: int = 10000, seed: int =
 
 
 def lenient_scores(name: str) -> dict[str, float]:
+    """ChartQA scores where an answer that is wrong only in its format counts as right."""
     rows, tx = load(name), texts(name)
     out = {}
     for i, r in rows.items():
@@ -83,6 +85,7 @@ def why_blank_scores(ds: str, r: dict) -> str:
 
 
 def main() -> str:
+    """Build the exploratory report of E016."""
     md = ["# E016 exploratory follow-ups (not pre-registered; decide nothing)", "",
           "100 items per dataset, the same items in every condition. Thinking = Qwen3-VL-4B-Thinking (8,192-token cap),",
           "Instruct = Qwen3-VL-4B-Instruct (512). Scores are the pre-registered metrics unless a row says otherwise.", ""]

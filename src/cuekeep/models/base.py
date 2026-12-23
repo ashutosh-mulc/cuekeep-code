@@ -20,6 +20,7 @@ class VisualSpan:
 
 
 class VLMAdapter(ABC):
+    """What an experiment needs from a vision language model. Each model family has a subclass."""
     def __init__(self, cfg: Dict[str, Any], device: str):
         self.cfg = cfg
         self.model_id = cfg["id"]

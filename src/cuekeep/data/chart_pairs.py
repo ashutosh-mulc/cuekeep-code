@@ -54,6 +54,7 @@ BAR_COLOR = "#4C72B0"
 
 @dataclass
 class Table:
+    """One data table from which a pair of charts is drawn."""
     table_id: str
     noun: str
     measure: str
@@ -78,6 +79,7 @@ def _labels_ok(labels: Sequence[str]) -> bool:
 
 
 def synthetic_tables(n: int, seed: int) -> List[Table]:
+    """`n` random tables for synthetic charts, the same ones for a given seed."""
     rng = random.Random(seed)
     out = []
     for i in range(n):

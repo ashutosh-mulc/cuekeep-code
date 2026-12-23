@@ -66,6 +66,7 @@ def folder(model: str, task: str, cond: str) -> Path:
 
 
 def main() -> None:
+    """Build the exploratory report of E018."""
     from transformers import AutoTokenizer
     tok = AutoTokenizer.from_pretrained("Qwen/Qwen3-VL-4B-Thinking", local_files_only=True)
     lines = ["## E018 exploratory (not pre-registered; decides nothing)", ""]

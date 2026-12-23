@@ -108,6 +108,8 @@ def _share(values: Sequence[Any]) -> Optional[float]:
 
 
 def trace_stats(rows: Rows) -> Dict[str, Any]:
+    """Summary numbers of one condition's rows: score, trace length, cap hits, closed thinking, parsed answers,
+    visible share of the image and time per item."""
     n = len(rows)
     toks = [r["output_tokens"] for r in rows]
     return {"n": n, "score": 100 * mean(score(r) for r in rows) if n else float("nan"),
@@ -176,6 +178,7 @@ CMP_HEAD = ["| comparison | n | a | b | a − b, pts [95% CI] | items a > b / a 
 
 
 def _stats_table(runs: Dict[str, Rows], conds: Sequence[str]) -> List[str]:
+    """The markdown table of trace_stats for the listed conditions."""
     out = ["| condition | n | score | tokens mean / median | hit cap | thinking closed | answer parsed | "
            "visible visual share | s per item |", "|---|---|---|---|---|---|---|---|---|"]
     for c in conds:
@@ -189,6 +192,7 @@ def _stats_table(runs: Dict[str, Rows], conds: Sequence[str]) -> List[str]:
 
 
 def _box_lines(runs: Dict[str, Rows], conds: Sequence[str], full: str) -> Tuple[List[str], Dict[str, Any]]:
+    """The table that compares each condition's RefCOCO boxes with Full's, and the numbers behind it."""
     out = ["", "RefCOCO boxes against Full's (0–1000 coordinates; edge shifts in ‰ of the image side, + = right/down, "
            "by the vertical third of Full's box centre):", "",
            "| condition | n | median IoU with Full | median area ratio | third | n | left | top | right | bottom |",
@@ -208,6 +212,7 @@ def _box_lines(runs: Dict[str, Rows], conds: Sequence[str], full: str) -> Tuple[
 
 
 def _coverage_lines(runs: Dict[str, Rows], conds: Sequence[str]) -> Tuple[List[str], Dict[str, Any]]:
+    """The table of how much of the gold box each condition kept, and the numbers behind it."""
     out = ["", "Kept-token map on RefCOCO: mean share of the GT box's cells kept (interior, border ring, outside the "
            "box). Prediction: FastV keeps the interior and drops the border; DivPrune keeps both.", "",
            "| condition | items (ring / interior) | interior | border ring | outside | items with interior > border |",
@@ -232,6 +237,7 @@ def _missing(md_title: str, missing: Sequence[str]) -> Tuple[str, Dict[str, Any]
 # ----------------------------------------------------------------------------- G17 (E016): floor and trace length
 
 def analyze_g17(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, **_: Any) -> Tuple[str, Dict[str, Any]]:
+    """G17 (E016): how much each dataset's score drops without the image, which decides the datasets that are kept."""
     floor = float(g["floor_min_pts"])
     models = g.get("models", ["t", "i"])
     needed = [f"{m}-{ds}-{c}" for m in models for ds in DATASETS for c in ("full", "blank")]
@@ -287,6 +293,7 @@ def analyze_g17(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, **_: Any) -
 
 def analyze_g18(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, brief: bool = False,
                 **_: Any) -> Tuple[str, Dict[str, Any]]:
+    """G18 (E017): whether FastV loses on locating (RefCOCO) but not on reading (TextVQA)."""
     title = "G18 (H1): does FastV keep *what* but lose *where* in the thinking model? (W1 RefCOCO, R1 TextVQA)"
     needed = ["t-refcoco-full", "t-textvqa-full", "t-refcoco-fastv", "t-textvqa-fastv", "t-refcoco-random",
               "t-textvqa-random"]
@@ -334,6 +341,8 @@ def analyze_g18(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, brief: bool
 
 def analyze_g19(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, brief: bool = False,
                 **_: Any) -> Tuple[str, Dict[str, Any]]:
+    """G19 (E018): whether the split also shows on counting and charts, and whether the counting loss is smaller
+    with thinking than for Instruct."""
     title = "G19 (H2): does the split survive reasoning, and does thinking rescue it? (W2 CountBench, R2 ChartQA)"
     floor, split_m, rescue_m = float(g["floor_min_pts"]), float(g["split_max_pts"]), float(g["rescue_min_pts"])
     t_needed = [f"t-{ds}-{c}" for ds in ("countbench", "chartqa") for c in ("full", "blank", "fastv", "random")]
@@ -390,6 +399,8 @@ def analyze_g19(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, brief: bool
 
 def analyze_g20(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, brief: bool = False,
                 **_: Any) -> Tuple[str, Dict[str, Any]]:
+    """G20 (E019): whether DivPrune or Downsample recovers FastV's locating loss at the same budget without losing
+    on reading."""
     title = "G20 (H3): is the *where* loss a selection problem or a budget problem?"
     rec_min, r_tol = float(g["recover_min"]), float(g["r_tolerance_pts"])
     methods = list(g.get("methods", ["divprune", "downsample"]))
@@ -456,6 +467,7 @@ def analyze_g20(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, brief: bool
 
 def analyze_g21(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, brief: bool = False,
                 **_: Any) -> Tuple[str, Dict[str, Any]]:
+    """G21 (E020): whether DSTP scores higher than FastV at DSTP's measured budget on counting."""
     title = "G21 (H4): does DSTP's decode-time restoration fix *where*? (DSTP vs FastV at DSTP's measured budget)"
     gain_min = float(g["gain_min_pts"])
     needed = [f"t-{ds}-{c}" for ds in ("countbench", "chartqa") for c in ("dstp", "fastv-matched")]
@@ -582,6 +594,7 @@ def filter_runs(runs: Dict[str, Rows], rule: str, right_min: float
 
 def _filter_table(runs: Dict[str, Rows], keep: Dict[Tuple[str, str], Optional[set]], right_min: float,
                   full_from: Dict[Tuple[str, str], str]) -> List[str]:
+    """The table of how many items the item filter keeps for each model and dataset."""
     out = ["| model | cell | dataset | items | right with Full | right with No image | kept | Full read from |",
            "|---|---|---|---|---|---|---|---|"]
     for (m, ds) in sorted(keep, key=lambda c: ("ti".index(c[0]), DATASETS.index(c[1]))):
@@ -611,6 +624,8 @@ def _unthresholded(gid: str, fmd: str, label: str) -> List[str]:
 
 def _readout(gid: str, fn, runs_all: Dict[str, Rows], g: Dict[str, Any], rule: str, right_min: float, prefix: str,
              label: str, **kw: Any) -> Tuple[List[str], Dict[str, Any], Dict[Tuple[str, str], str]]:
+    """Run a gate's analysis again on the items that pass one filter rule. Returns the text, the numbers and the
+    runs that Full was read from."""
     runs_f, keep, full_from = filter_runs(runs_all, rule, right_min)
     out: Dict[str, Any] = {f"{prefix}/n_items": {f"{m}-{ds}": (None if v is None else len(v)) for (m, ds), v in keep.items()}}
     fmd, fout = fn(runs_f, g, brief=True, **kw)
@@ -694,6 +709,7 @@ def current_rows(d: Path, rows: Optional[Rows] = None) -> Rows:
 
 
 def _rescoring_note() -> Tuple[List[str], Dict[str, Any]]:
+    """A section that says which rows were scored again because their scorer version was old."""
     from .wherewhat_scoring import SCORER_VERSION
     if not _RESCORED:
         return [], {}
@@ -740,6 +756,7 @@ def with_item_filter(gid: Optional[str], fn):
     `gid` is None). The gate's own `gate/*` values come from `fn` alone, and a failure of the readout is reported in
     it instead of stopping the gate's analysis."""
     def wrapped(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, **kw: Any) -> Tuple[str, Dict[str, Any]]:
+        """Score old rows with the current scorer, run the gate's analysis and add the filtered readout."""
         _RESCORED.clear()
         runs = {k: (current_rows(dirs[k], v) if dirs and k in dirs else v) for k, v in runs.items()}
         md, out = fn(runs, g, dirs=dirs, **kw)
@@ -784,6 +801,8 @@ def rerun_noise(runs: Dict[str, Rows], cond: str) -> Optional[Dict[str, Any]]:
 
 def analyze_g24(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, brief: bool = False,
                 **_: Any) -> Tuple[str, Dict[str, Any]]:
+    """G24 (E023): whether each threshold of the where vs what gates is larger than the noise between two runs of
+    the same condition."""
     title = "G24: is each where-vs-what threshold above the run-to-run noise?"
     reruns = sorted(c[:-len("-rerun")] for c in runs if c.endswith("-rerun") and parse_condition(c))
     needed = [*reruns, *(f"{c}-rerun" for c in reruns)]

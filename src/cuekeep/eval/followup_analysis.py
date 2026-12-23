@@ -18,6 +18,7 @@ def _f(x: Optional[float], nd: int = 2) -> str:
 
 
 def _spearman(a: Sequence[float], b: Sequence[float]) -> Optional[float]:
+    """Spearman's rank correlation, or None for fewer than three points or a constant list."""
     if len(a) < 3:
         return None
     rank = lambda v: np.argsort(np.argsort(np.asarray(v, dtype=float))).astype(float)   # noqa: E731
@@ -46,6 +47,7 @@ def _auc(resp) -> float:
 
 def analyze_g22(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[str, Path]] = None,
                 **_: Any) -> Tuple[str, Dict[str, Any]]:
+    """G22 (E021): whether the drop in DSTP's score is larger at early image cutoffs, where more answers change."""
     from ..tracking.records import read_jsonl
     title = "G22: does DSTP's score drop follow the answer-flip rate over the image cutoff?"
     name = g.get("run", "sweep")

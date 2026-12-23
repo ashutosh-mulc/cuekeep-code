@@ -128,6 +128,7 @@ def dstp_passes(cfg: dict) -> List[Dict[str, Any]]:
 
 
 def policy_for(p: Dict[str, Any], cfg: dict, span, P: int, seed_base: int, vis_dstp: Optional[float] = None):
+    """The masking policy of one pass, or None for the unmasked pass."""
     vis = (span.start, span.end)
     d = cfg["dstp"]
     if p["kind"] == "none":
@@ -220,6 +221,7 @@ def kind_name(kind: str) -> str:
 
 
 def why_not(tr: Dict[str, Any], min_steps: int) -> Optional[str]:
+    """Why a trace cannot be used, or None when it can."""
     if tr["tokens"] is None:
         return "no_token_ids"
     if len(tr["tokens"]) != tr["T"]:
@@ -232,6 +234,7 @@ def why_not(tr: Dict[str, Any], min_steps: int) -> Optional[str]:
 # ----------------------------------------------------------------------------- main
 
 def main(cfg: dict, run) -> dict:
+    """Run every pass of one condition on every usable trace."""
     from cuekeep.models import get_adapter
 
     name = cfg["condition"]

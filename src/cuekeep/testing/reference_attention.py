@@ -11,11 +11,14 @@ from ..analysis.capture import _text_attention_modules
 
 
 class ReferenceAttention:
+    """While active, replaces attention with a plain computation in high precision that blocks the keys named by
+    `hide`. Tests compare the masking hook against it."""
     def __init__(self, model, hide):
         self.layer_of = {id(m): l for l, m in _text_attention_modules(model).items()}
         self.hide = hide
 
     def __enter__(self):
+        """Install the reference attention function."""
         from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
 
         self.reg, base = ALL_ATTENTION_FUNCTIONS, ALL_ATTENTION_FUNCTIONS["sdpa"]
@@ -23,6 +26,7 @@ class ReferenceAttention:
         self._prev = ALL_ATTENTION_FUNCTIONS._local_mapping.get("sdpa")
 
         def ref(module, query, key, value, attention_mask, scaling=None, **kw):
+            """Attention computed from scratch, with later keys and hidden keys blocked."""
             layer = self.layer_of.get(id(module))
             if layer is None:
                 return base(module, query, key, value, attention_mask, scaling=scaling, **kw)

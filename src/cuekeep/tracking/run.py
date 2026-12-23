@@ -60,6 +60,7 @@ def git_state() -> Dict[str, Any]:
 
 
 def env_snapshot() -> Dict[str, Any]:
+    """The Python, package and GPU versions of this machine, saved with every run."""
     env: Dict[str, Any] = {
         "python": sys.version.split()[0],
         "platform": platform.platform(),
@@ -94,6 +95,7 @@ def env_snapshot() -> Dict[str, Any]:
 
 
 def seed_everything(seed: int) -> None:
+    """Seed Python, numpy and torch."""
     random.seed(seed)
     try:
         import numpy as np
@@ -126,6 +128,7 @@ def resolve_device(cfg: Dict[str, Any]) -> str:
 
 
 def pid_alive(pid: Optional[int]) -> bool:
+    """Whether a process with this id exists."""
     if not pid:
         return False
     try:
@@ -170,8 +173,12 @@ def lock_holder(run_dir: Path) -> Optional[Dict[str, Any]]:
 
 
 class Run:
+    """One run folder. It records the config, environment, attempts and metrics, and a named folder is locked while
+    it runs."""
     def __init__(self, exp_id: str, cfg: Dict[str, Any], tag: Optional[str] = None, root: Optional[Path] = None,
                  name: Optional[str] = None):
+        """With `name`, open or resume the fixed folder <exp_id>/<name>. Without it, make a new folder named by the
+        time. A changed config or a live lock raises an error."""
         base = Path(root) if root else runs_root()
         self.cfg = cfg
         self.name = name
@@ -258,6 +265,7 @@ class Run:
             self._wandb.log(metrics)
 
     def _close(self, status: str, error: Optional[str] = None) -> None:
+        """Record how the attempt ended and release the lock."""
         if self._closed:
             return
         self._closed = True
@@ -287,6 +295,7 @@ class Run:
         return self
 
     def __exit__(self, exc_type, exc, tb) -> None:
+        """Mark the run stopped or failed when the block ends without a call to finish()."""
         if exc_type is None:
             self._close("stopped", "the runner returned without calling finish()") if not self._closed else None
             return

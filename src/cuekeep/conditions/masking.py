@@ -130,6 +130,8 @@ class MaskPolicy:
     count_layer = 0                     # the layer at which each decode step's visible fraction is recorded
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int):
+        """`visual` is the image's [start, end) positions in the prompt and `prompt_len` is the length of the
+        prompt."""
         self.vs, self.ve = int(visual[0]), int(visual[1])
         self.P = int(prompt_len)
         self.n_vis = self.ve - self.vs
@@ -170,6 +172,9 @@ class FastV(MaskPolicy):
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int, keep_ratio: float, k_layer: int = 2,
                  from_step: Optional[int] = None):
+        """`keep_ratio` is the share of image tokens that FastV keeps and `k_layer` the first layer it prunes.
+        `from_step` delays pruning, so that the prompt and the first `from_step` decode steps see the whole
+        image."""
         super().__init__(visual, prompt_len)
         if from_step is not None and int(from_step) < 0:
             raise ValueError("from_step must be >= 0")
@@ -232,6 +237,8 @@ class DSTP(FastV):
     def __init__(self, visual: Tuple[int, int], prompt_len: int, keep_ratio: float, k_layer: int = 2,
                  tau: float = 0.75, window: int = 20, signal_layer: Optional[int] = None,
                  reselect: str = "per_set", apply_from: str = "next"):
+        """`tau` is the score below which DSTP brings tokens back and `window` (L) is the number of steps they stay.
+        `reselect` chooses how those tokens are ranked and `apply_from` from which step they count."""
         super().__init__(visual, prompt_len, keep_ratio, k_layer)
         if int(window) < 1:
             raise ValueError("window (L) must be >= 1")
@@ -252,6 +259,9 @@ class DSTP(FastV):
         self.readmitted: List[int] = []              # how many tokens each trigger added
 
     def observe(self, layer, module, query, key, pos0):
+        """Run DSTP on one attention call. The prefill stores the query of the last prompt position as the anchor.
+        Each decode step outside a window compares its attention over the kept tokens with the anchor's. When the
+        two differ too much, a second set of tokens is added for L steps and then removed."""
         super().observe(layer, module, query, key, pos0)
         if layer != self.signal_layer:
             return
@@ -299,6 +309,7 @@ class DSTP(FastV):
             self._pending = active
 
     def summary(self):
+        """The policy's summary, with DSTP's settings, trigger steps, readmitted tokens and scores."""
         out = super().summary()
         ss = [s for _, s in self.scores]
         out.update(dstp_reselect=self.reselect, dstp_apply_from=self.apply_from,
@@ -315,6 +326,8 @@ class RegionMask(MaskPolicy):
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int, positions: Iterable[int], from_step: int,
                  layers: Optional[Iterable[int]] = None):
+        """Hide the image tokens at `positions` (positions in the prompt) from decode step `from_step` on. `layers`
+        limits this to some layers, and None means all of them."""
         super().__init__(visual, prompt_len)
         self.layers = None if layers is None else frozenset(int(l) for l in layers)   # None: every layer
         pos = sorted({int(p) for p in positions})
@@ -330,6 +343,8 @@ class RegionMask(MaskPolicy):
         self._vis_hidden: Optional[Tensor] = None
 
     def hidden(self, layer, pos0, n, L, device):
+        """What to hide in `layer` for the queries at positions pos0 to pos0+n-1. Returns None when nothing is
+        hidden, and otherwise the first query row it applies to, the hidden keys and the first hidden position."""
         if pos0 + n - 1 < self.row_from or (self.layers is not None and layer not in self.layers):
             return None
         if self._vis_hidden is None or self._vis_hidden.device != torch.device(device):
@@ -396,6 +411,8 @@ class KeepSet(FastV):
     name = "keep_set"
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int, keep: Tensor, k_layer: int = 2):
+        """`keep` is a bool mask over the image tokens that is chosen before generation (at random or by DivPrune).
+        It applies from layer `k_layer` on, as FastV's set does."""
         keep = torch.as_tensor(keep, dtype=torch.bool).flatten()
         n_vis = int(visual[1]) - int(visual[0])
         if keep.numel() != n_vis or not bool(keep.any()):
@@ -447,6 +464,7 @@ class FastVCutoff(FastV):
         self.row_cut = self.P - 1 + self.cut_step
 
     def hidden(self, layer, pos0, n, L, device):
+        """FastV's set for the rows before the cut step, and the whole image hidden from the cut step on."""
         last = pos0 + n - 1
         if last < self.row_cut:                                   # every row of this call comes before the cut
             return super().hidden(layer, pos0, n, L, device)
@@ -481,6 +499,7 @@ class RegionWindow(RegionMask):
         self.row_to = self.P - 1 + self.to_step
 
     def hidden(self, layer, pos0, n, L, device):
+        """The region mask, but only for the rows before the window ends at `row_to`."""
         if pos0 >= self.row_to:                                   # every row of this call is past the window
             return None
         spec = super().hidden(layer, pos0, n, L, device)
@@ -504,6 +523,8 @@ class QuestionBlock(MaskPolicy):
     name = "question_block"
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int, from_step: Optional[int] = None):
+        """With `from_step` None only the prompt text after the image is blocked from reading it. A step number also
+        blocks every decode query from that step on."""
         super().__init__(visual, prompt_len)
         if self.ve >= self.P - 1:
             raise ValueError("QuestionBlock needs prompt text between the image and the last prompt row")
@@ -513,6 +534,8 @@ class QuestionBlock(MaskPolicy):
         self.row_cut = None if from_step is None else self.P - 1 + int(from_step)
 
     def hidden(self, layer, pos0, n, L, device):
+        """The rows of this call that may not read the image: the prompt text after it (all but the last prompt
+        position) and the decode steps from the cut on."""
         last = pos0 + n - 1
         start = max(pos0, self.ve)
         if last < start:
@@ -568,6 +591,9 @@ class TeacherForcedDSTP(FastV):
                  tau: float = 0.75, window: int = 20, signal_layer: Optional[int] = None, windows: str = "all",
                  split: Optional[int] = None, seed: int = 0, chunk: int = 512, reselect: str = "per_set",
                  apply_from: str = "next"):
+        """`windows` chooses which of DSTP's windows to apply: all of them, only those before `split`, only those
+        from `split` on, or the same number at random steps drawn with `seed`. `chunk` is the number of steps
+        scored at once."""
         super().__init__(visual, prompt_len, keep_ratio, k_layer)
         if reselect not in RESELECT:
             raise ValueError(f"reselect must be one of {RESELECT}, got {reselect!r}")
@@ -594,6 +620,8 @@ class TeacherForcedDSTP(FastV):
         self._T = 0
 
     def observe(self, layer, module, query, key, pos0):
+        """Replay DSTP over a whole trace in one teacher forced pass. At the signal layer this scores every step,
+        finds the triggers, chooses the windows and builds the set of hidden tokens for every row."""
         FastV.observe(self, layer, module, query, key, pos0)
         if layer != self.signal_layer:
             return
@@ -642,6 +670,7 @@ class TeacherForcedDSTP(FastV):
         self._first_vis_hidden = self.vs + int(cols[0]) if cols.numel() else None
 
     def hidden(self, layer, pos0, n, L, device):
+        """The hidden sets that observe built, for layers from K on."""
         if layer < self.k_layer:
             return None
         if self._rows_hidden is None:
@@ -656,6 +685,7 @@ class TeacherForcedDSTP(FastV):
         return 1.0 - float(self._rows_hidden[self.P - 1 + step].sum()) / self.n_vis
 
     def summary(self):
+        """The policy's summary, with DSTP's trigger count and the windows that were applied."""
         out = super().summary()
         out.update(dstp_reselect=self.reselect, dstp_apply_from=self.apply_from,
                    dstp_triggers=len(self.dstp_triggers), windows=self.windows,
@@ -676,6 +706,8 @@ class StepProbe:
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int, layers: Sequence[int],
                  key_positions: Optional[Sequence[int]] = None):
+        """`layers` are the layers to record. `key_positions` is an optional region whose share of the attention is
+        recorded too."""
         self.vs, self.ve, self.P = int(visual[0]), int(visual[1]), int(prompt_len)
         self.layers = sorted({int(l) for l in layers})
         self.key = sorted({int(p) for p in key_positions}) if key_positions else []
@@ -685,6 +717,8 @@ class StepProbe:
         self._key_idx: Optional[Tensor] = None
 
     def observe(self, layer, module, query, key, pos0):
+        """At every decode step, record how similar the attention over the image is to that of the last prompt
+        position, and the attention mass on the key region when one was given."""
         if layer not in self._cos:
             return
         n = query.shape[2]
@@ -712,6 +746,8 @@ class VisualKeyMasking:
     """Context manager that applies a `MaskPolicy` (and read-only observers) inside a Qwen3-VL forward."""
 
     def __init__(self, model, policy: Optional[MaskPolicy] = None, observers: Sequence = (), chunk: int = 256):
+        """`policy` decides what to hide, `observers` only record, and `chunk` is the number of masked query rows in
+        one kernel call."""
         mods = _text_attention_modules(model)
         self.layer_of = {id(m): l for l, m in mods.items()}
         self.n_layers = len(mods)
@@ -723,6 +759,8 @@ class VisualKeyMasking:
         self._registry = None
 
     def __enter__(self) -> "VisualKeyMasking":
+        """Replace the model's attention function with one that applies the mask. Leaving the block puts the old one
+        back."""
         from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
 
         if self.impl == "eager" or self.impl not in ALL_ATTENTION_FUNCTIONS:

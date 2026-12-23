@@ -62,6 +62,7 @@ def unit_windows(sm: Dict[str, Any], sn: Dict[str, Any], Tm: int, Tn: int, t: in
 
 
 def sweep(cfg: dict, run) -> dict:
+    """Summarise the signals around every cutoff for every window size, and note which answers flipped."""
     e14 = experiment_module("E014-dstp-detector-under-image-removal")
     sw = cfg["sweep"]
     sigs = list(sw["signals"])

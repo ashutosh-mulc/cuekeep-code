@@ -22,6 +22,7 @@ MARK = {"pending": "☐", "passed": "✓", "failed": "✗", "waived": "~"}
 
 
 def main() -> None:
+    """List the ledger or set a gate's status."""
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list")

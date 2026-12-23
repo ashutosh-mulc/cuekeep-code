@@ -38,6 +38,7 @@ class Pager:
     """One cache per paged layer for one setting, plus a step counter, so rounds can resume it."""
 
     def __init__(self, n_vis: int, g: int, refresh: int, mode: str, b: dict, device: torch.device, gen):
+        """A paged cache filled with random keys and values of the model's shapes."""
         self.b, self.device, self.mode, self.refresh = b, device, mode, refresh
         self.kvh, self.heads, self.d, self.layers = b["kv_heads"], b["heads"], b["head_dim"], b["paged_layers"]
         self.dtype = torch.bfloat16 if device.type == "cuda" else torch.float32
@@ -58,6 +59,7 @@ class Pager:
         self.t = 0
 
     def _phases(self, q, lse):
+        """The three parts of a paging step as functions, so that each can be timed."""
         c, t, L = self.cache, self.t, range(self.layers)
 
         def commit():
@@ -69,6 +71,7 @@ class Pager:
                 c.attention_inputs(l)
 
         def score():
+            """Score the regions and plan fetches, in the batched or per layer mode."""
             if self.mode == "batched":
                 for l in L:
                     c.queue_query(l, q[l], lse[l])
@@ -101,6 +104,7 @@ class Pager:
 
 
 def bench_setting(n_vis: int, g: int, refresh: int, mode: str, b: dict, device, gen) -> Dict[str, float]:
+    """Time one setting: total time per step, then each phase on its own."""
     p = Pager(n_vis, g, refresh, mode, b, device, gen)
     for _ in range(b["warmup_steps"]):
         p.step()
@@ -187,6 +191,7 @@ def in_process_baseline(cfg: dict, b: dict, device, gen, run) -> Dict[str, objec
 # ----------------------------------------------------------------------------- main
 
 def main(cfg: dict, run) -> dict:
+    """Time every setting, measure the baseline and compute the gate verdict."""
     b = cfg["bench"]
     device = torch.device(cfg["device"])
     gen = torch.Generator().manual_seed(cfg.get("seed", 0))

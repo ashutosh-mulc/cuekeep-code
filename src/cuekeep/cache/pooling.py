@@ -60,6 +60,7 @@ def region_ids_for_spans(grids: Sequence[tuple], g: int, device=None) -> Tensor:
 
 @dataclass
 class PooledRegions:
+    """The stand-in of each region: mean key and value, token count and optionally a covariance factor."""
     keys: Tensor                         # [..., R, d] mean key per region (input dtype)
     values: Tensor                       # [..., R, d] mean value per region (input dtype)
     counts: Tensor                       # [R] tokens per region (m)

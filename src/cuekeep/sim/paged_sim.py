@@ -31,6 +31,7 @@ class LayerContext:
 
     def __init__(self, layer: int, q: Tensor, k: Tensor, v: Tensor, visual: Tuple[int, int], prompt_len: int,
                  region_ids: Tensor, scale: float, chunk: int = 128):
+        """`q`, `k` and `v` are one layer's queries, keys and values over the whole trace."""
         self.layer, self.q, self.k, self.v = layer, q, k, v               # [H, L, d], [kvh, L, d]
         self.vs, self.ve = visual
         self.P, self.L = prompt_len, q.shape[1]
@@ -91,6 +92,7 @@ def _budget_regions(R: int, frac: float) -> int:
 
 
 class Policy:
+    """A rule for which image tokens are kept exactly at each step."""
     standins = True
     name = "policy"
 
@@ -122,6 +124,7 @@ class StandinsOnly(Policy):
 
 
 class RandomRegions(Policy):
+    """A fixed random set of regions stays exact."""
     name = "random_regions"
 
     def __init__(self, frac: float, seed: int):
@@ -137,6 +140,7 @@ class RandomRegions(Policy):
 
 
 class Oracle(Policy):
+    """At each step the regions with the most true attention are exact."""
     name = "oracle"
 
     def __init__(self, frac: float):
@@ -152,12 +156,14 @@ class Oracle(Policy):
 
 
 class CueKeep(Policy):
+    """The slot pool policy, run causally."""
     name = "cuekeep"
 
     def __init__(self, frac: float, method: dict):
         self.frac, self.m = frac, method
 
     def residency(self, ctx):
+        """Score the regions with each step's query and let the pool fetch them with a delay."""
         m = self.m
         C = _budget_regions(ctx.R, self.frac)
         shares = ctx.estimated_shares(ctx.decode_positions(with_prefill=True), m.get("cov_mode", "capped"))
@@ -175,6 +181,7 @@ class CueKeep(Policy):
         resident = torch.zeros(ctx.T, ctx.R, dtype=torch.bool)
 
         def plan(row: int, t: int) -> None:
+            """Run the pool on one row of scores and queue its fetches."""
             nonlocal pending, fetches
             f, ev = pool.plan(agg[row], t)
             for r, _ in ev:
@@ -201,6 +208,7 @@ class CueKeep(Policy):
 
 
 class PruneOnce(Policy):
+    """FastV style: keep the most attended tokens for the whole trace."""
     name = "prune_once"
     standins = False
 
@@ -208,6 +216,7 @@ class PruneOnce(Policy):
         self.frac = frac
 
     def residency(self, ctx):
+        """Keep the tokens that the last prompt position attends to most, with as many entries as CueKeep would use."""
         C = _budget_regions(ctx.R, self.frac)
         K = min(ctx.n_vis, round(self.frac * ctx.n_vis + (ctx.R - C)))           # CueKeep's entries: exact + stand-ins
         p = torch.tensor([ctx.P - 1], device=ctx.q.device)
@@ -252,6 +261,7 @@ class PagingSimulation:
 
     def __init__(self, model, layers, visual: Tuple[int, int], prompt_len: int, region_ids: Tensor,
                  policy: Policy, chunk: int = 128):
+        """`layers` are the paged layers and `policy` chooses what is exact."""
         mods = _text_attention_modules(model)
         missing = [l for l in layers if l not in mods]
         if missing:
@@ -262,6 +272,7 @@ class PagingSimulation:
         self.stats: Dict[int, Dict[str, float]] = {}
 
     def __enter__(self) -> "PagingSimulation":
+        """Install the paged attention function for the chosen layers."""
         from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
 
         if self.impl == "eager" or self.impl not in ALL_ATTENTION_FUNCTIONS:
@@ -289,6 +300,7 @@ class PagingSimulation:
 
     @torch.no_grad()
     def _apply(self, layer, module, query, key, value, out) -> None:
+        """Recompute the decode positions of one layer with paging and write them into the output."""
         if query.shape[0] != 1:
             raise ValueError("PagingSimulation supports batch size 1")
         ctx = LayerContext(layer, query[0], key[0], value[0], self.visual, self.P, self.region_ids,

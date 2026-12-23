@@ -16,6 +16,7 @@ from cuekeep.tracking import resolve_path as _abs
 
 
 def select_items(cfg: dict) -> tuple:
+    """The items of G13: pairs that G12's full run answered right, with their reference traces."""
     if not cfg.get("source_run"):
         raise ValueError("set source_run=<G12 full run dir> (runs/E011-counterfactual-chart-pairs/full)")
     src = _abs(cfg["source_run"])
@@ -49,6 +50,7 @@ def select_items(cfg: dict) -> tuple:
 
 
 def main(cfg: dict, run) -> dict:
+    """Run one condition on the selected items."""
     items, info = select_items(cfg)
     spec = resolve_condition(cfg)
     if spec["kind"] == "region_mask":

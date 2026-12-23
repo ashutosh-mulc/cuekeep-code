@@ -168,6 +168,7 @@ class PagedVisualCache:
     build the region ids with pooling.region_ids_for_spans."""
 
     def __init__(self, cfg: dict, device: torch.device | str = "cuda"):
+        """`cfg` holds the paging settings and `device` is where attention runs."""
         self.cfg = cfg
         self.device = torch.device(device)
         self.layers: Dict[int, LayerVisualStore] = {}
@@ -296,6 +297,8 @@ class PagedVisualCache:
             self._plan_and_fetch(l, agg[i], step)
 
     def _plan_and_fetch(self, layer: int, scores_cpu: Tensor, step: int) -> None:
+        """Apply the slot pool's plan for one layer: drop the evicted regions and start copying the fetched ones to
+        the device. A copy becomes usable `lookahead` steps later."""
         st = self.layers[layer]
         fetches, evictions = self.pools[layer].plan(scores_cpu, step)
         for region, slot in evictions:

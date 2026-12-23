@@ -16,6 +16,7 @@ from cuekeep.tracking import env_snapshot, load_config  # noqa: E402
 
 
 def gpu_checks() -> dict:
+    """Check bf16, the speed of pinned host to device copies and SDPA with a float mask on the GPU."""
     import torch
 
     out = {}
@@ -47,6 +48,7 @@ def gpu_checks() -> dict:
 
 
 def main() -> None:
+    """Print the environment, the GPU checks and optionally the model's configuration."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", action="store_true")
     args = ap.parse_args()

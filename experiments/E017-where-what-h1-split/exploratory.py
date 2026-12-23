@@ -87,6 +87,7 @@ def paired(a: dict[str, dict], b: dict[str, dict], n: int = 10000, seed: int = 0
 
 
 def paired_values(a: dict[str, float], b: dict[str, float], n: int = 10000, seed: int = 0) -> str:
+    """The paired difference a minus b in points, with its bootstrap interval, win counts and sign test."""
     ids = sorted(a)
     d = [100 * (a[i] - b[i]) for i in ids]
     rng = random.Random(seed)
@@ -127,6 +128,7 @@ def anatomy(rows: list[dict]) -> str:
 
 
 def main() -> str:
+    """Build the exploratory report of E017."""
     full = {ds: load(E16 / f"t-{ds}-full") for ds in ("refcoco", "textvqa")}
     cond = {f"{ds}-{m}": load(E17 / f"t-{ds}-{m}") for ds in ("refcoco", "textvqa") for m in ("fastv", "random")}
     fr = full["refcoco"]

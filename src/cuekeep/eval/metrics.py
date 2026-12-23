@@ -21,6 +21,7 @@ from ..devices import (DeviceLike, allocated_memory_bytes, cuda_device, peak_mem
 
 @dataclass
 class GenerationRecord:
+    """The measurements of one generated answer."""
     sample_id: str
     correct: Optional[bool]
     num_new_tokens: int
@@ -67,6 +68,7 @@ class PhaseTracker:
     """
 
     def __init__(self, device: DeviceLike = None):
+        """`device` is the model's device."""
         # Pass the model's device. Only a CUDA device is measured: a model on CPU (the tiny-model tests on
         # the GPU server) or a machine without CUDA records times and leaves the peaks as None.
         self.device = cuda_device(device)
@@ -86,6 +88,8 @@ class PhaseTracker:
         return self
 
     def put(self, value) -> None:
+        """generate calls this with the prompt and then with each new token. The second call marks the end of the
+        prefill."""
         self._puts += 1
         if self._puts == 2:
             if self.cuda:
@@ -126,6 +130,7 @@ def cuda_peak_memory(device: DeviceLike = None) -> Iterator[Dict[str, int]]:
 
 @contextmanager
 def wall_timer(device: DeviceLike = None) -> Iterator[Dict[str, float]]:
+    """Time a block of code, waiting for the device before and after it."""
     out: Dict[str, float] = {}
     synchronize(device)
     t0 = time.perf_counter()
@@ -143,12 +148,14 @@ def _mean(xs: List[float]) -> float:
 
 @dataclass
 class Summary:
+    """Collects the records of a run and averages them."""
     records: List[GenerationRecord] = field(default_factory=list)
 
     def add(self, r: GenerationRecord) -> None:
         self.records.append(r)
 
     def as_dict(self) -> Dict[str, float]:
+        """The averages and peaks over all records."""
         rs = self.records
         if not rs:
             return {}

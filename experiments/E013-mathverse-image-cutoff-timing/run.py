@@ -55,6 +55,7 @@ def select_items(cfg: dict, arm: str) -> tuple:
 
 
 def main(cfg: dict, run) -> dict:
+    """Run one condition on the problems taken from G11's full run."""
     spec = resolve_condition(cfg)
     arm = spec.get("arm", "vd")
     items, info = select_items(cfg, arm)

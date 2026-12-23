@@ -22,6 +22,7 @@ from cuekeep.data.chart_pairs import build_pairs, read_chartqa_tables, synthetic
 
 
 def main() -> None:
+    """Build the chart pairs, or reuse them when they already exist."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--n", type=int, default=100)

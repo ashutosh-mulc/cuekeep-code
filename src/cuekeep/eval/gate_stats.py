@@ -20,6 +20,7 @@ Z95 = 1.959963984540054
 TOKEN_CAPS = (1024, 2048, 4096, 8192, 16384)
 
 def wilson(k: int, n: int, z: float = Z95) -> Tuple[float, float]:
+    """The Wilson score interval for k successes in n trials."""
     if n == 0:
         return float("nan"), float("nan")
     p = k / n

@@ -158,6 +158,7 @@ def mask_summary(rows: List[dict]) -> str:
 
 
 def audit(exp: Path) -> str:
+    """The audit report of one experiment's curated results."""
     res = exp / "results"
     conds = sorted(d for d in res.iterdir() if d.is_dir() and (d / "results.jsonl").exists())
     md = [f"# {exp.name}: audit of the curated results (laptop; decides nothing)", "",
@@ -230,6 +231,7 @@ def audit(exp: Path) -> str:
 
 
 def main() -> None:
+    """Audit the named experiments and write results/audit.md for each."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("experiments", nargs="+", help="experiment ids, e.g. E016 E017")
     ap.add_argument("--no-write", action="store_true", help="print only")

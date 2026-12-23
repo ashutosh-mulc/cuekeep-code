@@ -9,6 +9,7 @@ from pathlib import Path
 
 
 def _image(i: int, size=(320, 256)):
+    """A simple test image with a few circles and some text."""
     from PIL import Image as PILImage
     from PIL import ImageDraw
     img = PILImage.new("RGB", size, (250, 250, 250))
@@ -21,6 +22,7 @@ def _image(i: int, size=(320, 256)):
 
 
 def build(out: Path, n: int = 4) -> Path:
+    """Save small made up versions of the four where vs what datasets under `out`, for dry runs."""
     from datasets import ClassLabel, Dataset, Features, Image, Sequence, Value
     out = Path(out)
     rows = [{"question_id": str(1000 + i), "image": _image(i), "question": "Please carefully observe ...",

@@ -47,6 +47,8 @@ def answer_text(text: str, whole: bool = False) -> Optional[str]:
 
 
 def short_answer(ans: str) -> str:
+    """The short answer in a reply: the last boxed value, else the text after the last phrase such as "answer is",
+    else the last line."""
     b = last_boxed(ans)
     if b is not None:
         out = b
@@ -94,6 +96,8 @@ def box_iou(a: Sequence[float], b: Sequence[float]) -> float:
 
 def score_refcoco(ans: Optional[str], gt_xyxy: Sequence[float], img_size: Sequence[int],
                   iou_min: float = 0.5) -> Dict[str, Any]:
+    """Score a box answer given on a scale of 0 to 1000. It is correct when its IoU with the gold box is at least
+    `iou_min`."""
     box = parse_box(ans) if ans else None
     if box is None:
         return {"pred": None, "correct": False, "score": 0.0, "parsed": False, "iou": 0.0, "box_rel": None,
@@ -155,6 +159,8 @@ def vqa_matches(pred: str, refs: Sequence[str]) -> int:
 
 
 def vqa_accuracy(pred: str, refs: Sequence[str]) -> float:
+    """The TextVQA accuracy of a prediction. Each reference is left out in turn, the score is min(1, matches among
+    the others / 3), and the scores are averaged."""
     p = vqa_normalize(pred)
     norm = [vqa_normalize(r) for r in refs]
     accs = []
@@ -222,6 +228,9 @@ def _magnitude(text: str) -> Optional[float]:
 
 
 def score_chartqa(ans: Optional[str], gold: str, tol: float = 0.05) -> Dict[str, Any]:
+    """Score a chart answer. `official` is pix2struct's relaxed accuracy, where numbers may differ by 5 %. `correct`
+    also accepts a numeric gold when the answer holds exactly one number that matches it (with or without a
+    percent sign), and a text answer that differs only in case or a final period."""
     if not ans:
         return {"pred": None, "correct": False, "score": 0.0, "parsed": False, "official": False,
                 "scorer": SCORER_VERSION}
@@ -272,6 +281,7 @@ def rescore_row(r: Dict[str, Any], text: str) -> Dict[str, Any]:
 # ----------------------------------------------------------------------------- dispatch
 
 def score_wherewhat(item: Dict[str, Any], text: str) -> Dict[str, Any]:
+    """Score one reply with the scorer of the item's dataset."""
     ds = (item.get("row_extra") or {}).get("dataset")
     ans = answer_text(text, bool(item.get("answer_whole")))
     if ds == "refcoco":

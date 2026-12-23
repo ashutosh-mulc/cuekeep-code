@@ -32,6 +32,7 @@ def _set_mrope(text_cfg) -> None:
 
 
 def build(out_dir: str | Path, source: str = SOURCE, seed: int = 0) -> Path:
+    """Write a tiny random Qwen3-VL with the real processor to `out_dir`, unless it is already there."""
     import torch
     from transformers import AutoConfig, AutoProcessor, GenerationConfig, Qwen3VLForConditionalGeneration
 
@@ -57,6 +58,7 @@ def build(out_dir: str | Path, source: str = SOURCE, seed: int = 0) -> Path:
 
 
 def main() -> None:
+    """Build the tiny model from the command line."""
     ap = argparse.ArgumentParser()
     ap.add_argument("out_dir")
     ap.add_argument("--source", default=SOURCE)

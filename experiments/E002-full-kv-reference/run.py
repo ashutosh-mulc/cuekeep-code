@@ -19,6 +19,7 @@ from cuekeep.models import get_adapter
 
 
 def main(cfg: dict, run) -> dict:
+    """Run each benchmark with all keys kept and estimate how long the main tier would take."""
     adapter = get_adapter(cfg["model"], cfg["device"]).load()
     kvb = adapter.kv_bytes_per_token()
     out: Dict[str, object] = {}

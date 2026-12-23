@@ -47,6 +47,7 @@ def token_order_check(adapter) -> dict:
 
 
 def main(cfg: dict, run) -> dict:
+    """Check the model and datasets: generate on a few samples of each and record cache sizes and times."""
     adapter = get_adapter(cfg["model"], cfg["device"]).load()
     kvb, wbytes = adapter.kv_bytes_per_token(), adapter.weight_bytes()
     order = token_order_check(adapter)

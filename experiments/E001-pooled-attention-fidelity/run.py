@@ -98,6 +98,7 @@ def _rel_err(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
 
 
 def evaluate_unit(u: dict, g: int, sw: dict, attn_out=None) -> Dict[str, float]:
+    """Every fidelity measure for one unit at region size g."""
     k, v, q, lse, o_out = u["k"], u["v"], u["q"], u["other_lse"], u["other_out"]
     kvh, nq, d = q.shape
     h, w = u["grid"]
@@ -208,6 +209,7 @@ def gate_verdict(rows: List[dict], gc: dict) -> Dict[str, object]:
 
 
 def main(cfg: dict, run) -> dict:
+    """Evaluate every unit at every region size and compute the gate verdict."""
     gen = torch.Generator().manual_seed(cfg.get("seed", 0))
     sw = cfg["sweep"]
     device = cfg["device"]

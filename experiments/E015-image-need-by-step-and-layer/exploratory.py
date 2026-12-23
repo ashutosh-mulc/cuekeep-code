@@ -24,6 +24,7 @@ RES = REPO / "experiments/E015-image-need-by-step-and-layer/results"
 
 
 def main() -> None:
+    """Split the KL of hiding the image from step 0 into fixed segments of the trace."""
     rows = [json.loads(line) for line in open(RES / "map/results.jsonl")]
     names = ["0-64", "64-256", "256-1024", "1024-end"]
     mass = {p: {n: 0.0 for n in names} for p in ("img@0/all", "null")}
