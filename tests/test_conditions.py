@@ -559,6 +559,63 @@ def test_score_mathverse_labelled_units_and_latex_golds():
         assert score_mathverse("</think> " + text, gold, "free-form")["correct"] is want, (text, gold)
 
 
+def test_score_mathverse_other_forms_of_the_gold():
+    """A polynomial written another way, and a domain and range without their labels. Version 2 failed both."""
+    from cuekeep.eval.scoring import score_mathverse
+
+    vertex, both = "f(x)=-(x+1)^2+2", "domain: (-\\infty, 1] and range: [0, \\infty)"
+    cases = [
+        ("\\boxed{-x^2 - 2x + 1}", vertex, True), ("$f(x) = -x^2-2x+1$", vertex, True),
+        ("\\boxed{-x^2 - 2x + 3}", vertex, False), ("\\boxed{-t^2 - 2t + 1}", vertex, False),
+        ("\\boxed{x^2-1}", "(x-1)(x+1)", True), ("\\boxed{x^2+1}", "(x+1)^2", False),
+        ("\\boxed{0.5x+1}", "\\frac{x}{2}+1", True), ("\\boxed{2ab+b^2+a^2}", "(a+b)^2", True),
+        ("\\boxed{\\sqrt{2}x+\\sqrt{2}}", "\\sqrt{2}(x+1)", True),
+        ("\\boxed{\\frac{ab}{2}}", "\\frac{1}{2}ab", True), ("\\boxed{x\\sqrt{3}}", "\\sqrt{3}x", True),
+        ("\\boxed{y = -x^2-2x+1}", "y=-(x+1)^2+2", True),
+        ("\\boxed{no}", "on", False), ("\\boxed{BA}", "AB", False), ("\\boxed{x_1+1}", "x+1", False),
+        ("\\boxed{odd+1}", "dod+1", False), ("\\boxed{x^y}", "x^2", False),
+        ("\\boxed{((a+b+c+d+f+g)^8)^8}", "a+b+c+d+f+g", False), ("\\boxed{x^{99999}}", "x^2", False),
+        ("\\boxed{(-\\infty, 1], [0, \\infty)}", both, True),
+        ("\\boxed{(-\\infty, 1] and [0, \\infty)}", both, True),
+        ("\\boxed{Range: [0, \\infty), Domain: (-\\infty, 1]}", both, True),
+        ("\\boxed{[0, \\infty), (-\\infty, 1]}", both, False), ("\\boxed{(-\\infty, 1]}", both, False),
+        ("\\boxed{(-\\infty, 1), [0, \\infty)}", both, False),
+        ("\\boxed{not (-\\infty, 1], [0, \\infty)}", both, False),
+    ]
+    for text, gold, want in cases:
+        assert score_mathverse("</think> " + text, gold, "free-form")["correct"] is want, (text, gold)
+
+
+def test_score_mathverse_stray_capital_letters():
+    """A capital that nothing marks as the choice counts only where the answer closes with it. Version 2
+    read the article, a listed choice or a point of the diagram as the answer."""
+    from cuekeep.eval.scoring import score_mathverse
+
+    listed = "The choices are:\n\n- A: 5.13\n- B: 5.46\n- C: 15.96\n- D: 43.86\n\nThen $x = 15 \\cdot 0.577$"
+    nothing = [
+        "Assume the usual setup.\n- Line $AB$ is parallel to $CD$.\n- A transversal intersects $AB$ at point",
+        "We label it.\n\nA right triangle has a side of",
+        listed,
+        "**∠ABC = 47°** is the angle at point B between AB and BC.\n\nSo:\n$$\n\\angle ABC = 47^\\circ\n$$",
+        "So the line passes through point C",
+        "The choices are:\n\nA. 5.13\nB. 5.46\n\nNone of these matches so far, and",
+        "Then $DE \\parallel BC$, where D and E lie on the sides.\n\nThis is a standard setup in geometry",
+    ]
+    for text in nothing:
+        r = score_mathverse("</think> " + text, "A" if "transversal" in text else "B", "multi-choice")
+        assert r["pred"] is None and r["correct"] is False, text
+    chosen = [
+        ("The graph is symmetric, so it is\n\n**B: Even**", "B"),
+        ("So B is correct.", "B"), ("A is correct.", "A"), ("The one that fits is A.", "A"),
+        ("**C**\n\nbecause the angle is acute.", "C"),
+        ("$$\\boxed{8}$$\n\nwhich is:\n\n**D**", "D"),
+        ("Comparing with the list, we should choose A instead", "A"),
+        ("Conclusion:\n\n**B. 5.46**\n\nThis matches the diagram.", "B"),
+    ]
+    for text, gold in chosen:
+        assert score_mathverse("</think> " + text, gold, "multi-choice")["correct"], text
+
+
 def test_load_rows_rescores_from_saved_outputs(tmp_path):
     """A run scored by an older scorer is judged again when its outputs are there, and left alone when not."""
     import json

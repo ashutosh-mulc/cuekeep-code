@@ -39,7 +39,7 @@ Step 1's commands:
 ./ck report E010 E013
 ```
 
-- Each `analysis.md` must end with `MathVerse scorer version 2` and must not say **Not rescored**. If it does, the
+- Each `analysis.md` must end with `MathVerse scorer version 3` and must not say **Not rescored**. If it does, the
   run folder there lacks `outputs.jsonl.gz`: report it.
 - After each later step: `./ck report <E###>`, and paste the file back.
 - A smoke that ends with `SMOKE FAILED`: do not start that run. Send the report.

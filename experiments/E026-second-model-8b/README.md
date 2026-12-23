@@ -24,6 +24,12 @@
 - **Pins.** The model and MathVerse revisions are fixed in the config.
 - **Logging.** Each step's attention on the image, DSTP score and entropy at layers 1, 18 and 35, without changing any output.
 
+## Amendment 2 (2026-12-23, before any run): scorer version 3
+
+MathVerse answers are scored with version 3 of the rules and not version 2 ([decision 0017](../../research/decisions/0017-mathverse-scorer-v3.md)).
+It fixes nine verdicts found wrong by reading E013's answers. On E013's saved outputs only those nine verdicts change.
+The pass rules and thresholds are unchanged.
+
 ## Runs
 
 | Date | Conditions | Run | Notes |
