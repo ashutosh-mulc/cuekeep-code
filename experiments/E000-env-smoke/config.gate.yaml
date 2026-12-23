@@ -7,7 +7,7 @@ tier: gate
 requires_gates: [G0]
 
 model:
-  max_new_tokens: 16384     # smoke budget; if any sample truncates, rerun with model.max_new_tokens=40960
+  max_new_tokens: 16384     # smoke budget. If any sample is truncated, rerun with model.max_new_tokens=40960
 
 datasets:
   # The first 20 samples of each dataset's fixed dev split (nested inside every later gate's sample).

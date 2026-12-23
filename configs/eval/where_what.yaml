@@ -1,5 +1,5 @@
-# Shared settings of the "where vs what" gates (E016–E020, G17–G21; research/where_vs_what_design.md).
-# Every condition of every gate runs the same seeded items, greedy, one seed.
+# Shared settings of the "where vs what" gates (E016 to E020, gates G17 to G21, research/where_vs_what_design.md).
+# Every condition of every gate runs the same seeded items, greedy, with one seed.
 seed: 0
 model:                          # Qwen3-VL-4B-Thinking (configs/model/qwen3_vl_4b_thinking.yaml), greedy
   decoding: greedy
@@ -7,8 +7,8 @@ model:                          # Qwen3-VL-4B-Thinking (configs/model/qwen3_vl_4
 models:                         # a condition's `model`: thinking (the block above) or instruct (these overrides)
   instruct: {id: Qwen/Qwen3-VL-4B-Instruct, max_new_tokens: 512, answer_whole: true}
 
-datasets:                       # Hub revisions pinned 2026-12-17; n = 100 per dataset for the gates (300 to confirm:
-                                # the first 100 of the same permutation)
+datasets:                       # Hub revisions pinned on 2026-12-17. The gates use n = 100 per dataset (300 to confirm,
+                                # of which the first 100 are the same permutation)
   refcoco:    {hf_id: lmms-lab-encoder/RefCOCO, split: val, revision: a5dff0b3194715fda69b2d6a0d2aaafb41eaa407,
                n: 100, seed: 0}
   textvqa:    {hf_id: lmms-lab-encoder/textvqa, split: validation, revision: 9c0699cd19768ac5ab97568f6b3cbac4c0062884,

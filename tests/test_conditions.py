@@ -1,5 +1,5 @@
-"""Gates G11–G13 without a model: masking policies on hand-built tensors, box → token mapping, blank images,
-chart pairs, scoring, statistics, and the gate rules at their boundaries."""
+"""Gates G11 to G13 without a model: masking policies on tensors built by hand, the mapping from a box to tokens,
+blank images, chart pairs, scoring, statistics, and the gate rules at their boundaries."""
 import math
 import random
 
@@ -28,7 +28,7 @@ def _prefill(P=10, vs=2, ve=8, H=4, kvh=2, d=8, seed=0):
 
 def test_head_softmax_matches_repeat_kv_layout():
     g = torch.Generator().manual_seed(1)
-    q, k = torch.randn(6, 4, generator=g), torch.randn(2, 5, 4, generator=g)       # H=6, kvh=2 → grp 3
+    q, k = torch.randn(6, 4, generator=g), torch.randn(2, 5, 4, generator=g)       # H=6 and kvh=2, so grp is 3
     got = head_softmax(q, k, 0.5)
     want = torch.stack([torch.softmax(0.5 * (q[h] @ k[h // 3].T), -1) for h in range(6)])
     assert torch.allclose(got, want, atol=1e-6)
@@ -81,7 +81,7 @@ def _step(pol, k, P, weights, step):
 
 
 SAME = {0: 4.0, 1: 4.0, 2: 4.0}                  # the anchor's direction: s = 1
-SHIFT = {0: 3.0, 3: 4.2, 4: 4.1, 5: 4.0}         # retained attention collapses onto token 0 (s ≈ 0.63); Eq. 6 top-3
+SHIFT = {0: 3.0, 3: 4.2, 4: 4.1, 5: 4.0}         # the retained attention collapses onto token 0 (s is about 0.63). Eq. 6 takes the top 3
                                                   # is {0, 3, 4}: token 0 among the retained, 3 and 4 among the rest
 
 
@@ -104,7 +104,7 @@ def test_dstp_same_step_variant_readmits_for_l_steps_then_reverts():
     assert pol.triggers == [] and pol.scores[-1][1] == pytest.approx(1.0)
     _step(pol, k, P, SHIFT, 2)
     assert pol.triggers == [2] and pol.scores[-1][1] == pytest.approx(0.633, abs=0.01)
-    assert set(torch.nonzero(pol.active()).flatten().tolist()) == {0, 1, 2, 3, 4}          # Eq. 7: k* = 2k − 1
+    assert set(torch.nonzero(pol.active()).flatten().tolist()) == {0, 1, 2, 3, 4}          # Eq. 7: k* = 2k - 1
     assert pol.readmitted == [2] and pol.visible_fraction(2) == pytest.approx(5 / 6)
     for s in (3, 4):                                             # window open: no detection, the set is kept
         _step(pol, k, P, SHIFT, s)
@@ -136,7 +136,7 @@ def test_dstp_with_forced_close_is_refused_when_resolved():
 def test_region_mask_rows_and_visible_fraction():
     pol = RegionMask((2, 12), prompt_len=20, positions=[3, 4, 5], from_step=4)
     assert pol.row_from == 23
-    assert pol.hidden(0, 0, 20, 20, "cpu") is None                       # prefill: rows ≤ 19 < 23
+    assert pol.hidden(0, 0, 20, 20, "cpu") is None                       # prefill: every row is at most 19, which is below 23
     assert pol.hidden(5, 22, 1, 23, "cpu") is None                       # step 3
     row_from, hid, first = pol.hidden(5, 23, 1, 24, "cpu")               # step 4
     assert row_from == 23 and first == 3 and hid.nonzero().flatten().tolist() == [3, 4, 5]
@@ -245,7 +245,7 @@ def test_score_mathverse_letter_case_and_odd_numbers():
                  "\\boxed{\\sqrt{.}}"):
         assert score_mathverse("</think> " + pred, "7", "free-form")["correct"] is False, pred
     assert score_mathverse("</think> 2", ".", "free-form")["correct"] is False
-    # tolerance: 1e-2 × max(1, |gold|), i.e. 1 % relative from 1 up and 0.01 absolute below 1
+    # tolerance: 1e-2 x max(1, |gold|), which is 1 % relative from 1 up and 0.01 absolute below 1
     assert score_mathverse("</think> 1.009", "1", "free-form")["correct"]
     assert not score_mathverse("</think> 1.011", "1", "free-form")["correct"]
     assert score_mathverse("</think> 0.009", "0.001", "free-form")["correct"]
@@ -339,7 +339,7 @@ def test_g12_hidden_failure_and_budget_check():
     runs = {"full": pairs("full", 0), "fastv33": pairs("fastv33", 12), "dstp": pairs("dstp", 2),
             "fastv-matched": pairs("fastv-matched", 2)}
     md, s = analyze_g12(runs, g)
-    # fastv33: single drop 12, pair drop 24, collapse +12 → gap but not c1; dstp: small changes
+    # fastv33: single drop 12, pair drop 24, collapse +12, so there is a gap but c1 fails. dstp: small changes
     assert s["gate/fastv33/single_drop_points"] == pytest.approx(12) and s["gate/fastv33/c3"]
     assert s["gate/verdict"] == "uniform_damage" and s["gate/pass"] is True
     assert s["gate/dstp_gain_is_budget"] is True
@@ -477,7 +477,7 @@ def test_loop_check_reads_saved_token_ids(tmp_path):
     md, out, details = loop_check({"G11 vd/fastv33": d, "G11 vd/dstp": missing},
                                   {"loop_ngram": 8, "loop_window": 1000, "loop_share_min": 0.5})
     assert out["loops/G11 vd/fastv33/n_capped"] == 2 and out["loops/G11 vd/fastv33/n_loop"] == 1
-    assert out["loops/G11 vd/fastv33/median_share_finished"] == 0.0               # c only; d is shorter than the window
+    assert out["loops/G11 vd/fastv33/median_share_finished"] == 0.0               # c only, because d is shorter than the window
     assert out["loops/missing_token_ids"] == ["G11 vd/dstp"] and "G11 vd/dstp" in "\n".join(md)
     assert {x["id"]: x["loop"] for x in details} == {"a": True, "b": False}
     assert all(len(x["tail"]) <= 300 and x["tail"].endswith("text of " + x["id"] + " ") for x in details)
@@ -517,9 +517,9 @@ def test_g14_forced_readout_2x2_rule_and_reading():
             rows.append(r)
         return rows
 
-    # img-f0: 25 finished with another answer + 5 capped whose forced answer differs → 30 % on both readouts.
-    # img-f50: 2 finished-changed + 10 capped whose forced answer is full's → primary 12 % (spread),
-    # forced 2 % (front-loaded): the pre-registered "failure to conclude" reading.
+    # img-f0: 25 finished with another answer and 5 capped whose forced answer differs, so 30 % on both readouts.
+    # img-f50: 2 finished and changed, and 10 capped whose forced answer is full's, so the primary readout is 12 %
+    # (spread) and the forced one 2 % (front loaded): the pre-registered "failure to conclude" reading.
     runs = {"vd/full": [_row(f"i{i}", "full", True, "A", kind="full", arm="vd", ref_answer="A", prefix_match=True,
                              forced=False) for i in range(100)],
             "vd/img-f0": rm("img-f0", 0.0, finished_changed=25, forced_same=0, forced_changed=5),     # 30 % / 30 %

@@ -1,14 +1,13 @@
 #!/usr/bin/env python
-"""Capture KV dump units for E001 (stand-in fidelity) and E003 (attention shift).
+"""Capture key/value dump units for E001 (stand-in fidelity) and E003 (attention shift).
 
     python scripts/dump_visual_kv.py configs/dump/gate.yaml [key=value ...] [--tag t] [--override-gates REASON]
 
-Writes runs/DUMP-<name>/<timestamp>/ with the usual run files (config, meta, env, metrics) plus:
-    units/*.pt         one file per (sample, layer, kind); format in src/cuekeep/analysis/dumps.py
-    manifest.jsonl     one row per sample: trace length, truncation, visual tokens, click score, status
+Writes runs/DUMP-<name>/<timestamp>/ with the usual run files (config, meta, env, metrics) and also:
+    units/*.pt         one file per (sample, layer, kind), in the format of src/cuekeep/analysis/dumps.py
+    manifest.jsonl     one row per sample: trace length, truncation, visual tokens, click score and status
 Pass the units directory to the analysis runs:
-    python scripts/run.py experiments/E003-attention-shift/config.gate.yaml dump_path=<run dir>/units
-"""
+    python scripts/run.py experiments/E003-attention-shift/config.gate.yaml dump_path=<run dir>/units"""
 from __future__ import annotations
 
 import argparse

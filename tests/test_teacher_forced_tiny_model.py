@@ -1,6 +1,6 @@
-"""E015 on a tiny random Qwen3-VL: a teacher-forced pass under a policy gives the same next-token predictions as
-generating under that policy, step for step (row P−1+s is decode step s), for every policy E015 uses; the replayed
-DSTP schedule equals the decode-time one; and `./ck dryrun E015` runs end to end. CPU, float32."""
+"""E015 on a tiny random Qwen3-VL. A teacher forced pass under a policy gives the same next token predictions as
+generating under that policy, step for step (row P-1+s is decode step s), for every policy E015 uses. The
+replayed DSTP schedule equals the one made while decoding, and `./ck dryrun E015` runs end to end. CPU, float32."""
 import gzip
 import json
 import os
@@ -89,7 +89,7 @@ def test_teacher_forced_pass_matches_decoding_under_the_same_policy(adapter, pro
 
 
 def test_masks_change_what_they_should_and_nothing_before(adapter, prompt):
-    """Rows before the mask step are bit-exact (the base kernel runs them); the masks differ from each other."""
+    """Rows before the mask step are bit exact (the base kernel runs them), and the masks differ from each other."""
     from cuekeep.analysis.teacher_forced import argmax_agreement, compare, final_hidden, tf_kwargs
     inp, sp, P = prompt
     ids, _ = _decode(adapter, inp)
@@ -122,8 +122,9 @@ def _dstp_pair(sp, P, tau, window=3):
 
 
 def test_replayed_dstp_equals_decode_time_dstp(adapter, prompt):
-    """The schedule is read at layer K−1 before any masking, so replaying it on the decoded trace gives the same
-    triggers, re-admitted tokens and predictions. Checked with τ always firing and with τ between two scores."""
+    """The schedule is read at layer K-1 before any masking, so replaying it on the decoded trace gives the same
+    triggers, readmitted tokens and predictions. Checked with a tau that always fires and with a tau between two
+    scores."""
     inp, sp, P = prompt
     always, make_tf = _dstp_pair(sp, P, 1.01)
     ids, dec = _decode(adapter, inp, always)
@@ -195,7 +196,7 @@ def test_e015_dry_run_end_to_end(tmp_path):
     for r in maps:
         assert r["T"] == 16 and r["n_layers"] == 4 and (r["argmax_agreement"] == 1.0 or not cpu)
         names = [p["pass"] for p in r["passes"]]
-        assert names[:2] == ["unmasked-again", "null"] and len(names) == 2 + 4 * 6   # t in 0,4,8,12 × 6 layer sets
+        assert names[:2] == ["unmasked-again", "null"] and len(names) == 2 + 4 * 6   # t in 0, 4, 8, 12 x 6 layer sets
         again = next(p for p in r["passes"] if p["pass"] == "unmasked-again")
         assert again["kl_all"] == 0.0 or not cpu
     profs = {}
@@ -278,8 +279,8 @@ def test_e015_problem_with_an_answer(adapter, prompt):
 
 
 def test_e015_reads_g11_beside_e013_not_under_the_current_runs_folder(tmp_path, monkeypatch):
-    """`./ck smoke` points CUEKEEP_RUNS at its own folder; E013's recorded `runs/...` source must still be read from
-    the runs folder that holds E013 (a bug the smoke check on the tiny model found, 2026-12-17)."""
+    """`./ck smoke` points CUEKEEP_RUNS at its own folder, but E013's recorded `runs/...` source must still be read from
+    the runs folder that holds E013 (a bug that the smoke check on the tiny model found on 2026-12-17)."""
     import importlib.util
     spec = importlib.util.spec_from_file_location(
         "e015_run_b", REPO_ROOT / "experiments" / "E015-image-need-by-step-and-layer" / "run.py")

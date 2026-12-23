@@ -1,23 +1,22 @@
-"""E005: what does paging cost per decode step, next to the decode step itself? (Gate G5, Q4)
+"""E005: what paging costs per decode step, next to the decode step itself (gate G5, Q4).
 
-No dataset. Random K/V with the real model's shapes, one PagedVisualCache per paged layer, random
-queries each step (demand jumps every step: worst-case churn). Per decode step, over all paged layers:
-  commit + attention_inputs for every layer, then scoring/planning/fetching
-    mode "per_layer": `cache.step(layer, ...)` for each layer on refresh steps (round 0's scoring path)
-    mode "batched":   `queue_query` for each layer, then one `end_step` (G5 round 1)
-Reported per setting (visual tokens, g, refresh_every, mode):
-  total_ms         mean per-step time (one device sync per step), as in round 0
-  total_ms_median  median per-step time (robust to a shared GPU)
-  score_ms / commit_ms / inputs_ms   the phases timed separately (a sync after each, so they sum to more)
+It uses no dataset: random keys and values with the real model's shapes, one PagedVisualCache per paged layer,
+and new random queries each step, so demand jumps every step (worst case churn). Each decode step does, over
+all paged layers, commit and attention_inputs for every layer, then scoring, planning and fetching:
+  mode "per_layer"  calls `cache.step(layer, ...)` for each layer on refresh steps (round 0's scoring path)
+  mode "batched"    calls `queue_query` for each layer, then one `end_step` (G5 round 1)
+Reported for each setting (visual tokens, g, refresh_every, mode):
+  total_ms         mean time per step (one device sync per step), as in round 0
+  total_ms_median  median time per step (less sensitive to a shared GPU)
+  score_ms / commit_ms / inputs_ms   the phases timed separately (with a sync after each, so they sum to more)
   h2d_mb_per_step, visual_kv_gpu_mib, full_visual_kv_mib
 
 Baselines for the gate:
   pre-registered  `bench.baseline_decode_ms_per_token` (E000's mean, measured in another run)
-  in-process      (`baseline_in_process.enabled`) the real model is loaded, and full-KV decode steps at
-                  the gate's visual-token count are timed in rounds, interleaved with paging steps at
-                  the gate point, so both see the same GPU contention; medians are compared.
-`gate.judge` (preregistered | in_process) chooses which verdict is `gate/pass`; both are reported.
-"""
+  in process      (`baseline_in_process.enabled`) the real model is loaded, and decode steps with all keys at the
+                  gate's visual token count are timed in rounds, interleaved with paging steps at the gate
+                  point, so both see the same GPU contention. Medians are compared.
+`gate.judge` (preregistered or in_process) chooses which verdict is `gate/pass`. Both are reported."""
 from __future__ import annotations
 
 import math
@@ -32,7 +31,7 @@ from cuekeep.devices import synchronize
 
 
 def _sync(device: torch.device) -> None:
-    synchronize(device)               # CUDA or MPS; nothing on CPU
+    synchronize(device)               # CUDA or MPS. There is nothing to sync on CPU
 
 
 class Pager:
@@ -148,7 +147,7 @@ def decode_step_times(adapter, inputs, tokens: int) -> List[float]:
 
 
 def in_process_baseline(cfg: dict, b: dict, device, gen, run) -> Dict[str, object]:
-    """Interleave full-KV decode rounds with paging rounds at the gate point; return medians."""
+    """Interleave decode rounds with all keys and paging rounds at the gate point, and return the medians."""
     from PIL import Image
 
     from cuekeep.models import get_adapter

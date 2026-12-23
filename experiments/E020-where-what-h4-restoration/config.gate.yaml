@@ -1,8 +1,8 @@
-# E020 / gate G21 (the plan's G4, H4): does DSTP's decode-time restoration fix *where*?
-# Pre-registered in README.md; the whole design is research/where_vs_what_design.md (2026-12-17).
+# E020 / gate G21 (the plan's G4, H4): does DSTP's restoration during decoding fix *where*?
+# Pre-registered in README.md. The whole design is in research/where_vs_what_design.md (2026-12-17).
 #
-#   ./ck run E020 --gpus 0       # 4 conditions (FastV-matched after its DSTP run), then the analysis
-#   ./ck report E020
+# ./ck run E020 --gpus 0       # 4 conditions (FastV matched runs after its DSTP run), then the analysis
+# ./ck report E020
 extends:
   - configs/base.yaml
   - configs/model/qwen3_vl_4b_thinking.yaml
@@ -12,7 +12,7 @@ tier: gate
 requires_gates: [G19]
 
 condition: t-countbench-dstp
-conditions:                   # DSTP on FastV 25 % (E010's settings); FastV at DSTP's measured mean visible share
+conditions:                   # DSTP on FastV 25 % (E010's settings), and FastV at DSTP's measured mean visible share
   t-countbench-dstp:         {kind: dstp, keep_ratio: 0.25, k_layer: 2, tau: 0.75, window: 20, reselect: per_set, apply_from: next, dataset: countbench}
   t-countbench-fastv-matched: {kind: fastv, keep_ratio_from_run: t-countbench-dstp, k_layer: 2, dataset: countbench}
   t-chartqa-dstp:            {kind: dstp, keep_ratio: 0.25, k_layer: 2, tau: 0.75, window: 20, reselect: per_set, apply_from: next, dataset: chartqa}

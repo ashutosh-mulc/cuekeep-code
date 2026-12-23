@@ -1,8 +1,8 @@
 # E017 / gate G18 (the plan's G1, H1): does FastV keep *what* but lose *where* in the thinking model?
-# Pre-registered in README.md; the whole design is research/where_vs_what_design.md (2026-12-17).
+# Pre-registered in README.md. The whole design is in research/where_vs_what_design.md (2026-12-17).
 #
-#   ./ck run E017 --gpus 0       # 4 conditions, then the analysis (Full comes from E016)
-#   ./ck report E017
+# ./ck run E017 --gpus 0       # 4 conditions, then the analysis (Full comes from E016)
+# ./ck report E017
 extends:
   - configs/base.yaml
   - configs/model/qwen3_vl_4b_thinking.yaml
@@ -12,7 +12,7 @@ tier: gate
 requires_gates: [G17]
 
 condition: t-refcoco-fastv
-conditions:                   # Random: a uniform random 25 % set, masked as FastV masks (layers ≥ 2, every query row)
+conditions:                   # Random: a uniform random set of 25 %, masked as FastV masks (layers from 2 up, every query row)
   t-refcoco-random:          {kind: random, keep_ratio: 0.25, k_layer: 2, dataset: refcoco}
   t-refcoco-fastv:           {kind: fastv, keep_ratio: 0.25, k_layer: 2, dataset: refcoco}
   t-textvqa-random:          {kind: random, keep_ratio: 0.25, k_layer: 2, dataset: textvqa}
@@ -38,6 +38,6 @@ dryrun:
 gate:
   id: G18
   baseline_runs: [runs/E016-where-what-floor]   # t-refcoco-full, t-textvqa-full
-  w_loss_min_pts: 15          # H1 holds if FastV − Full ≤ −15 points on W1 ...
-  r_loss_max_pts: 3           # ... and ≥ −3 points on R1
+  w_loss_min_pts: 15          # H1 holds if FastV minus Full is at most -15 points on W1 ...
+  r_loss_max_pts: 3           # ... and at least -3 points on R1
   negative_below_pts: 10      # W1 loss below 10 points: stop, negative result

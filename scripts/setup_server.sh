@@ -16,9 +16,9 @@ uv sync
 # shellcheck disable=SC1091
 source .venv/bin/activate
 
-# Optional extras, installed on top of the synced env. A later plain `uv sync` removes them again
+# Optional extras, installed on top of the synced environment. A later plain `uv sync` removes them again
 # (use `uv sync --inexact` to keep them).
-# flash-attn: SDPA works without it; building it needs nvcc and can take a while.
+# flash-attn: SDPA works without it. Building it needs nvcc and can take a while.
 if [[ "${WITH_FLASH_ATTN:-0}" == "1" ]]; then
   uv pip install flash-attn --no-build-isolation
 fi

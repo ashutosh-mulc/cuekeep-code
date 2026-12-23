@@ -1,8 +1,7 @@
-"""PagedVisualCache on an accelerator: CUDA on the server (streams, events, pinned host memory), and MPS on
-a Mac (device placement only; the stream/event path is CUDA-only). Skipped when neither is available.
+"""PagedVisualCache on an accelerator: CUDA on the server (streams, events, pinned host memory) and MPS on a Mac
+(device placement only, because the stream and event path is CUDA only). Skipped when neither is available.
 
-    pytest -q -m gpu
-"""
+    pytest -q -m gpu"""
 import pytest
 
 torch = pytest.importorskip("torch")
@@ -75,7 +74,7 @@ def test_fetch_invisible_until_commit_then_exact(dev):
 
 @pytest.mark.parametrize("dev", DEVICES)
 def test_eviction_reuses_slot_after_queued_reads(dev):
-    """Churn through every region with capacity 1; each committed slot must hold that region's exact KV."""
+    """Churn through every region with capacity 1. Each committed slot must hold that region's exact keys and values."""
     cache, k, v, rid, gen = _cache(dev, R_cap=1, lookahead=1)
     st, pool = cache.layers[0], cache.pools[0]
     target = lambda r: torch.nn.functional.one_hot(torch.tensor(r), 4).float() * 10      # noqa: E731

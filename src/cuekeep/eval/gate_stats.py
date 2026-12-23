@@ -1,12 +1,11 @@
-"""Small-sample statistics for the paired gate comparisons (G11–G13). numpy only.
+"""Small sample statistics for paired comparisons between two conditions (numpy only).
 
-wilson            95 % Wilson score interval for a proportion.
-mcnemar_exact     two-sided exact McNemar p-value from the discordant counts (binomial, p = 0.5).
-paired_diff       mean of x − y over paired units, with a percentile bootstrap CI (units resampled).
+wilson         95 % Wilson score interval for a proportion
+mcnemar_exact  two sided exact McNemar p value from the two disagreement counts
+paired_diff    mean of x - y over paired units, with a percentile bootstrap confidence interval
 
-All comparisons in the gates are paired by item id (or by pair id in G12), so the bootstrap resamples units,
-and each unit contributes its value under both conditions.
-"""
+All gate comparisons are paired by item id (by pair id in G12). The bootstrap resamples whole items, so each
+item always contributes its result under both conditions."""
 from __future__ import annotations
 
 import math
@@ -42,7 +41,7 @@ def mcnemar_exact(b: int, c: int) -> float:
 
 def paired_diff(x: Sequence[float], y: Sequence[float], n_boot: int = 10000, seed: int = 0,
                 alpha: float = 0.05) -> Dict[str, float]:
-    """Mean of x − y with a bootstrap CI over units. x[i] and y[i] belong to the same unit."""
+    """The mean of x - y with a bootstrap confidence interval. x[i] and y[i] belong to the same item."""
     xa, ya = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
     if xa.shape != ya.shape or xa.ndim != 1:
         raise ValueError("x and y must be 1-D and the same length (one value per paired unit)")

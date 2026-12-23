@@ -1,5 +1,6 @@
-"""E024, E025, E026 (gates G25-G27): free generation on MathVerse with the whole image for the opening of the trace and
-FastV after it, against FastV at the same visible budget. One condition per run; `./ck analyze` gives the verdict."""
+"""E024, E025 and E026 (gates G25 to G27): free generation on MathVerse with the whole image for the opening of the
+trace and FastV after it, against FastV at the same visible budget. Each run is one condition, and
+`./ck analyze` gives the verdict."""
 from __future__ import annotations
 
 from cuekeep.conditions.runner import run_condition

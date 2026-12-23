@@ -1,21 +1,20 @@
-"""E016, exploratory follow-ups (written 2026-12-22, after the results; NOT pre-registered; they decide nothing).
+"""E016, exploratory follow-ups (written 2026-12-22, after the results, NOT pre-registered, they decide nothing).
 
-G17 passed on its pre-registered rule (Thinking's Full − No image ≥ 20 points on all four datasets). These
-follow-ups read what lies under the eight Thinking and eight Instruct runs, for the paper and for the later gates,
-which reuse these Full runs as their baselines:
+G17 passed on its pre-registered rule (Thinking's Full minus No image at least 20 points on all four datasets).
+These follow-ups read what lies under the eight Thinking and eight Instruct runs, for the paper and for the
+later gates, which reuse these Full runs as their baselines:
 
-  A. No image: what each model answers without the image, and why a few items still score (chance on yes/no,
+  A. No image: what each model answers without the image, and why a few items still score (chance on yes or no,
      years that relaxed accuracy accepts, answers a language prior gives, boxes covering most of the image).
   B. Thinking against Instruct on Full, paired per item: difference, bootstrap 95 % interval, items each model
-     wins, exact sign test. ChartQA also under the format-lenient reading of scripts/audit_wherewhat.py.
+     wins, exact sign test. ChartQA also under the lenient reading of format in scripts/audit_wherewhat.py.
   C. The TextVQA items on which the two models differ (Thinking is the weaker reader here).
 
-The scoring audit (rescoring from raw outputs, run integrity, ChartQA format sensitivity) is
+The scoring audit (rescoring from raw outputs, run integrity, ChartQA format sensitivity) is in
 results/audit.md, written by `python scripts/audit_wherewhat.py E016`.
 
 Usage (from the repo root): python experiments/E016-where-what-floor/exploratory.py
-Reads experiments/E016-where-what-floor/results and writes results/exploratory.md there.
-"""
+Reads experiments/E016-where-what-floor/results and writes results/exploratory.md there."""
 from __future__ import annotations
 
 import gzip

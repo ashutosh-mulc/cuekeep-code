@@ -1,37 +1,29 @@
-"""Scorers of the "where vs what" gates (E016–E020). Every scorer returns `score` (the item's metric, 0–1),
-`correct` (bool), `pred` (what was read from the answer), `parsed` and `scorer` (SCORER_VERSION, stored in each
-results row so that rows scored by an older version can be told apart and scored again from their outputs).
+r"""Scorers for the "where vs what" experiments (E016 to E020).
 
-The answer is the text after `</think>` (a Thinking trace that never closed has no answer and scores 0), or
-the whole output for a model without a thinking phase (Instruct; the item carries `answer_whole`). From it,
-`short_answer` takes the content of the last \\boxed{...}, else what follows a final "answer is / answer:",
-else the last non-empty line, without markdown emphasis or a trailing full stop.
+Each scorer returns score (the item's metric, 0 to 1), correct, pred (what was read from the answer), parsed
+and scorer (SCORER_VERSION, stored in every row so older rows can be found and scored again).
 
-  refcoco     Acc@IoU ≥ 0.5. The box is the first `"bbox_2d": [x1, y1, x2, y2]` in the answer, else the first
-              bracketed list of four numbers, else "(x1, y1), (x2, y2)". Qwen3-VL gives coordinates relative
-              to the image on a 0–1000 scale (Qwen3-VL grounding cookbook, checked 2026-12-17); they are scaled
-              to pixels by W/1000 and H/1000 and swapped if reversed, as the cookbook does.
-              `box_out_of_range` flags a box with a coordinate above 1000 (absolute pixels by mistake).
-  textvqa     The official VQA accuracy: the mean over the 10 leave-one-out subsets of the 9 other references
-              of min(1, matches / 3), after the official answer normalisation (punctuation, number words,
-              articles, contractions; the contraction table holds the common entries, not all of them).
-              `correct` = at least three references give the answer (the VQA convention; a score of 0.9 or more
-              with 10 references). Before version 2 it was score ≥ 1, i.e. four references (F5, 2026-12-22).
-  countbench  Exact count: the last integer (digits or a number word up to twenty) of the short answer.
-  chartqa     Relaxed accuracy (pix2struct's `relaxed_correctness`): numeric within 5 % of a non-zero
-              reference ("%" read as /100), else an exact case-insensitive string match. If that fails and the
-              reference is a number, the short answer's only number is tried too (a unit or a currency sign
-              around the value; a "%" on one side only is a unit too, so "56.6%" matches 56.6). If the
-              reference is text, a final full stop is ignored on both sides ("U.S." against "U.S", which the
-              answer extraction produces). `official` is pix2struct's comparison alone, as published.
-              Version 1 read the only number's "%" as /100 and kept the full stop, so it marked "56.6%" for
-              56.6 and "U.S." wrong, contrary to this description; the Thinking model writes "%" more often than
-              Instruct, which made the error uneven across models and conditions (F1, review of 2026-12-22).
+The answer is the text after </think>. A thinking trace that never closed scores 0. A model without a
+thinking phase (Instruct, marked answer_whole) is read from its whole output. short_answer takes the last
+\boxed{...}, else what follows "answer is" or "answer:", else the last line.
 
-Version history (`SCORER_VERSION`): 1 until 2026-12-22 (E016, E017 as run); 2 from 2026-12-22 (the two fixes
-above and TextVQA's `correct`). Gate analyses score version-1 rows again from their outputs
-(`eval/wherewhat_analysis.py`), so every condition of a gate is read with one scorer.
-"""
+refcoco     correct when the box overlaps the gold box by at least half (IoU >= 0.5). The box is the first
+            "bbox_2d": [x1, y1, x2, y2], else the first list of four numbers, else two points. Qwen3-VL
+            writes coordinates on a 0 to 1000 scale (checked against its grounding cookbook, 2026-12-17).
+            box_out_of_range marks a box with a coordinate above 1000, which means pixels were written.
+textvqa     the official VQA accuracy: each of 10 reference answers is left out in turn and the answer
+            scores min(1, matches among the other 9 / 3), after the official text normalisation (the
+            contraction table holds the common entries only). correct means at least three references agree.
+countbench  the exact count, as digits or a number word up to twenty.
+chartqa     pix2struct's relaxed accuracy: a number within 5 % of the reference, else the same text ignoring
+            case. If that fails and the reference is a number, the only number in the answer is tried, so
+            units, currency signs and a % sign do not matter. A final full stop is ignored in text answers.
+            "official" holds pix2struct's own result, without these additions.
+
+Version 2 (2026-12-22) fixed two ChartQA mistakes: "56.6%" did not match 56.6, and "U.S." did not match
+itself. The Thinking model writes % more often than Instruct, so the error was uneven across models. It also
+changed TextVQA's correct from four references to three. Analyses score version 1 rows again from their
+outputs, so every condition of a gate is read by one scorer."""
 from __future__ import annotations
 
 import json
@@ -83,7 +75,7 @@ _PAIRS = re.compile(r"\(\s*(" + _NUM + r")\s*,\s*(" + _NUM + r")\s*\)\s*[,;]?\s*
 
 
 def parse_box(ans: str) -> Optional[List[float]]:
-    """[x1, y1, x2, y2] as written (Qwen3-VL: 0–1000 relative), corners ordered; None if no box is found."""
+    """The box [x1, y1, x2, y2] on Qwen3-VL's 0 to 1000 scale with its corners ordered, or None."""
     for pat in (_BBOX2D, _LIST4, _PAIRS):
         m = pat.search(ans)
         if m:
@@ -250,9 +242,9 @@ def score_chartqa(ans: Optional[str], gold: str, tol: float = 0.05) -> Dict[str,
 
 # ----------------------------------------------------------------------------- scoring stored rows again
 
-# The scorer version in which each dataset's scoring last changed. A stored row scored by an older version is
-# scored again from its output text; the other rows are kept as stored (RefCOCO's image size is not stored, and
-# its scoring has not changed).
+# The scorer version in which each dataset's scoring last changed. A stored row from an older version is scored
+# again from its output text. Other rows are kept as stored (RefCOCO rows do not keep the image size, and its
+# scoring has not changed).
 LAST_CHANGE = {"refcoco": 1, "countbench": 1, "textvqa": 2, "chartqa": 2}
 
 

@@ -33,7 +33,8 @@ def display_path(p: Union[str, Path]) -> Path:
 
 
 def resolve_path(p: Union[str, Path]) -> Path:
-    """A path from a config: absolute as given; `runs/...` under runs_root(); anything else under the repo root."""
+    """Turn a path from a config into a real path. Absolute paths stay, runs/... goes under runs_root() and
+    anything else is relative to the repo."""
     q = Path(p)
     if q.is_absolute():
         return q

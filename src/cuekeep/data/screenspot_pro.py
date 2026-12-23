@@ -1,27 +1,21 @@
-"""ScreenSpot-Pro (high-resolution GUI grounding): a natural stress test for region paging.
+"""ScreenSpot-Pro, clicking on high resolution screenshots.
 
 Two sources:
-- `source_annotations: local` (used on the server since 2026-11-15): the original release
-  (HF `likaixin/ScreenSpot-Pro`, downloaded once). `annotations_dir` holds 26 JSON files, one per
-  application, each a list of entries with keys img_filename, bbox, instruction, instruction_cn, id,
-  application, platform, img_size, ui_type, group. `img_filename` includes its subfolder, so the
-  image is `images_dir/img_filename`. bbox is [x1, y1, x2, y2] in pixels.
-  Entries are concatenated in sorted file-name order; index i = position in that list. This
-  reproduces the indices of the E000 run exactly (checked 2026-11-15 against its sample ids and grids).
-- otherwise: `datasets.load_dataset(hf_id)`, with explicit `question_field`, `bbox_field`,
-  `bbox_format` (xyxy | xywh) and `bbox_units` (pixels | relative). A list box with no format
-  raises an error, because [x, y, w, h] and [x1, y1, x2, y2] cannot be told apart.
+    source_annotations: local   the original release (Hugging Face likaixin/ScreenSpot-Pro), used on the
+        server since 2026-11-15. annotations_dir holds 26 JSON files, one per application. The image of an
+        entry is images_dir/img_filename and bbox is [x1, y1, x2, y2] in pixels. Entries are joined in file
+        name order, which reproduces the item numbers of E000.
+    otherwise   datasets.load_dataset(hf_id) with explicit question_field, bbox_field, bbox_format (xyxy or
+        xywh) and bbox_units (pixels or relative). A list box without a format is an error, because the two
+        formats cannot be told apart.
 
-Prompt (`prompt` in the config):
-- `bare` (E000): the instruction text alone. The model then writes how-to explanations, not clicks
-  (0/20 coordinate answers in E000), so this is not the benchmark task.
-- `gui_click` (default from 2026-11-15): VLMEvalKit's ScreenSpot-Pro prompt, as quoted from
-  vlmeval/dataset/GUI/screenspot_pro.py. A system prompt asks for `pyautogui.click(x=?, y=?)`.
-  Qwen3-VL emits relative coordinates in [0, 1000] (Qwen3-VL 2d_grounding cookbook);
-  `score_click` checks the point under that convention, and under absolute pixels, and records both.
+Prompts (config key prompt):
+    bare        the instruction alone. The model then explains how to do it instead of clicking.
+    gui_click   the default from 2026-11-15, VLMEvalKit's prompt asking for pyautogui.click(x=?, y=?).
+        Qwen3-VL answers with coordinates from 0 to 1000, and score_click records hits under that reading and
+        under absolute pixels.
 
-Boxes are returned as (x, y, w, h) in the units given by `bbox_units` (unconverted).
-"""
+Boxes are returned as (x, y, w, h) in the units of bbox_units."""
 from __future__ import annotations
 
 import glob
@@ -54,11 +48,8 @@ def build_prompt(instruction: str, style: str = "gui_click") -> Tuple[Optional[s
 
 
 def score_click(text: str, bbox_xywh: BBox, img_size: Tuple[int, int]) -> Dict[str, Any]:
-    """Parse the last `x=…, y=…` in the answer (after any </think>) and test it against the pixel box.
-
-    Returns parsed (bool), the raw point, and hits under two conventions: Qwen3-VL's relative
-    [0, 1000] coordinates (`hit_rel1000`) and absolute pixels (`hit_pixels`). Inclusive edges, as in VLMEvalKit.
-    """
+    """Read the last x=, y= after </think> and test it against the pixel box, under both Qwen3-VL's 0 to 1000 scale
+    (hit_rel1000) and absolute pixels (hit_pixels). Edges count as inside."""
     answer = text.split("</think>")[-1]
     found = _CLICK.findall(answer) or _CLICK.findall(text)
     out: Dict[str, Any] = {"parsed": bool(found), "point": None, "hit_rel1000": False, "hit_pixels": False}
@@ -84,7 +75,7 @@ def _text(sample: Dict[str, Any], keys: Sequence[str]) -> Optional[str]:
 
 
 def parse_bbox(value: Any, bbox_format: Optional[str]) -> Optional[BBox]:
-    """Parse a box to (x, y, w, h). Dict boxes name their fields; list boxes need bbox_format."""
+    """A box as (x, y, w, h). Dictionary boxes name their fields, list boxes need bbox_format."""
     if isinstance(value, dict):
         x = value.get("x", value.get("x1", value.get("left")))
         y = value.get("y", value.get("y1", value.get("top")))

@@ -1,12 +1,11 @@
-"""The G11–G13 masking hook on an accelerator in bf16, the server's dtype: CUDA on the server, MPS on a Mac.
+"""The masking hook of G11 to G13 on an accelerator in bf16, the server's dtype: CUDA on the server, MPS on a Mac.
 
-The kernels SDPA picks on a GPU (flash / memory-efficient, GQA packing for single-token decode) differ from
-the CPU's, so the exactness and reference checks of tests/test_conditions_tiny_model.py are repeated here.
-Tolerances: bit-exact where nothing is masked; elsewhere, no further from a float64 (float32 on MPS)
-reference than the unmasked bf16 kernel itself is.
+The kernels that SDPA picks on a GPU (flash or memory efficient, with GQA packing for decoding one token)
+differ from the CPU's, so the checks of exactness and against a reference in
+tests/test_conditions_tiny_model.py are repeated here. Tolerances: bit exact where nothing is masked. Elsewhere,
+no further from a float64 reference (float32 on MPS) than the unmasked bf16 kernel itself is.
 
-    pytest -q -m gpu
-"""
+    pytest -q -m gpu"""
 import pytest
 
 torch = pytest.importorskip("torch")
@@ -61,7 +60,7 @@ def test_bf16_hook_exact_where_nothing_is_hidden(setup):
 
 
 def _ref(q, k, v, scale, hidden_rows):
-    """float64 (float32 on MPS) attention with a causal mask; hidden_rows: bool [n, L] extra keys to hide."""
+    """float64 attention (float32 on MPS) with a causal mask. hidden_rows is bool [n, L], the extra keys to hide."""
     dt = torch.float64 if q.device.type != "mps" else torch.float32
     q, k, v = q[0].to(dt), k[0].to(dt), v[0].to(dt)
     H, n, _ = q.shape
@@ -74,9 +73,9 @@ def _ref(q, k, v, scale, hidden_rows):
 
 
 def test_bf16_masked_rows_match_float64_on_one_call(setup):
-    """One attention call of a real layer, bf16 inputs on the device. Masked rows are compared with a float64
-    reference on the same inputs; the tolerance is the unmasked kernel's own error on those rows (x4).
-    Done per call because through a random tiny model's layers the bf16 error swamps the comparison."""
+    """One attention call of a real layer, with bf16 inputs on the device. Masked rows are compared with a float64
+    reference on the same inputs. The tolerance is 4 times the unmasked kernel's own error on those rows. The test
+    goes call by call because the bf16 error swamps the comparison through the layers of a random tiny model."""
     from transformers.integrations.sdpa_attention import sdpa_attention_forward as base
     from cuekeep.analysis.capture import _text_attention_modules
     from cuekeep.conditions import RegionMask, VisualKeyMasking
@@ -104,9 +103,9 @@ def test_bf16_masked_rows_match_float64_on_one_call(setup):
         hid = torch.zeros(n, L, dtype=torch.bool)
         hid[(rows >= Pp + 1).nonzero().flatten()[:, None], torch.tensor(region)[None]] = True
         m = rows >= Pp + 1
-        # The hook computes masked rows through the kernel's boolean-mask path; its precision floor is that
-        # path's own error with nothing hidden. (On MPS, torch 2.15's bf16 is_causal path is wrong, rel. err
-        # ~1.7, while the boolean-mask path is right; the server's CUDA kernels are not affected.)
+        # The hook computes masked rows through the kernel's boolean mask path. Its precision floor is that path's own
+        # error with nothing hidden. (On MPS, torch 2.15's bf16 is_causal path is wrong, with a relative error of about
+        # 1.7, while the boolean mask path is right. The server's CUDA kernels are not affected.)
         causal = (torch.arange(L)[None, :] <= rows[:, None]).to(dev)[None, None]
         via_mask = base(mod, qq, k, v, causal, scaling=mod.scaling, dropout=0.0)[0][0].float().cpu()
         unmasked_ref = _ref(qq, k, v, mod.scaling, torch.zeros(n, L, dtype=torch.bool))

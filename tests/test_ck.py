@@ -1,8 +1,8 @@
-"""./ck: fixed run folders, resuming, the scheduler, stop, status and the report (no model; seconds).
+"""./ck: fixed run folders, resuming, the scheduler, stop, status and the report (no model, takes seconds).
 
-A dummy experiment (written into tmp_path) stands in for E011: its runner writes one row per item, can crash
-at a chosen item, and can sleep so a background run can be stopped. Every run goes to a temp CUEKEEP_RUNS.
-"""
+A dummy experiment (written into tmp_path) stands in for E011. Its runner writes one row per item, can crash at
+a chosen item, and can sleep so that a run in the background can be stopped. Every run goes to a temporary
+CUEKEEP_RUNS."""
 import base64
 import gzip
 import io
@@ -230,8 +230,8 @@ def test_readers_stop_at_a_half_written_record_and_repair_trims(tmp_path):
 
 
 def test_smoke_problems_where_and_expect():
-    """`./ck smoke` passes only when each condition has a row matching `where` and every such row has the
-    `expect` values; rows outside `where` (here: traces that finished, so no forced close) are not judged."""
+    """`./ck smoke` passes only when each condition has a row matching `where` and every such row has the `expect`
+    values. Rows outside `where` (here: traces that finished, so nothing was forced closed) are not judged."""
     from cuekeep.cli import smoke_problems
     exp = {"forced_parsed": True, "forced_hit_budget": False}
     ok = {"condition": "img-f0", "id": "a", "forced": True, "forced_parsed": True, "forced_hit_budget": False}

@@ -1,20 +1,18 @@
-"""Capture what decoding attends to, from one teacher-forced pass of a Qwen3-VL model.
+"""Record what each decoding step attends to, using one teacher forced pass of a Qwen3-VL model.
 
-Decoding step s (0-based) is the forward of the token at absolute position `prompt_len - 1 + s`: its
-query attends to every key at positions ≤ that one. So a single causal forward over prompt + trace
-yields, for any chosen steps, exactly the queries and keys that decoding used. That is cheaper and
-simpler than hooking into generation, and the integration test checks it reproduces greedy decoding.
+Decode step s (starting at 0) is the forward pass of the token at position prompt_len - 1 + s, and its query
+attends to every key up to that position. So one causal pass over the prompt and the trace gives exactly the
+queries and keys that decoding used, for any steps we choose. The integration test checks that this
+reproduces greedy decoding.
 
-`KVCapture` temporarily wraps the attention function that the text-attention modules dispatch to
-(`ALL_ATTENTION_FUNCTIONS[<impl>]`, e.g. "sdpa"). The wrapped call computes the model's real output
-unchanged; for the target layers it also records, per query set (e.g. "spread", "dense"):
-  q          [heads, P, d]   queries after q_norm and RoPE, as the model computed them
-  attn_out   [heads, P, d]   the model's per-head attention output at those positions
-  other_lse  [heads, P]      logsumexp of scale·q·k over the non-visual keys at positions ≤ the query's
-  other_out  [heads, P, d]   those keys' attention-weighted mean value
-and, once per layer, the visual K/V `k`, `v` [kvh, n_vis, d] (after RoPE). Vision-tower attention and
-non-target layers pass straight through. See analysis/dumps.py for how these become dump units.
-"""
+KVCapture wraps the attention function of the text layers. The model's output is unchanged. For the chosen
+layers it records, for each set of queries:
+    q          [heads, P, d]   the queries after normalisation and position rotation
+    attn_out   [heads, P, d]   the model's attention output for them
+    other_lse  [heads, P]      log sum of the attention weights on the non image keys before each query
+    other_out  [heads, P, d]   the weighted mean value of those keys
+and once per layer the image keys and values k and v [kvh, n_vis, d]. analysis/dumps.py turns these into
+dump units."""
 from __future__ import annotations
 
 from typing import Dict, Iterable, Optional, Tuple
@@ -52,7 +50,7 @@ class KVCapture:
         self._had_local = False
         self._prev = None
 
-    # -- install / uninstall ---------------------------------------------------------------------
+    # ---- install and remove the wrapper
     def __enter__(self) -> "KVCapture":
         from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
 
@@ -79,7 +77,7 @@ class KVCapture:
         else:
             del self._registry[self.impl]
 
-    # -- recording ---------------------------------------------------------------------------------
+    # ---- recording
     @torch.no_grad()
     def _record(self, layer: int, module, query: Tensor, key: Tensor, value: Tensor, out: Tensor) -> None:
         if query.shape[0] != 1:
@@ -106,8 +104,8 @@ class KVCapture:
             lse_parts, out_parts = [], []
             for c in range(0, pos.numel(), self.chunk):
                 p = pos[c:c + self.chunk]                                            # [P']
-                qg = q[:, p].float().reshape(kvh, grp * p.numel(), d)                # head h = kv·grp + i
-                logits = scale * (qg @ kf.transpose(-1, -2))                         # [kvh, grp·P', L]
+                qg = q[:, p].float().reshape(kvh, grp * p.numel(), d)                # head h = kv x grp + i
+                logits = scale * (qg @ kf.transpose(-1, -2))                         # [kvh, grp x P', L]
                 allowed = (pos_all[None, :] <= p[:, None]) & not_visual[None, :]     # [P', L]
                 logits = logits.masked_fill(~allowed.repeat(grp, 1)[None], float("-inf"))
                 lse_parts.append(torch.logsumexp(logits, dim=-1).reshape(H, p.numel()))

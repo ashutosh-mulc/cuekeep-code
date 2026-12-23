@@ -1,5 +1,6 @@
-# ARS experiment_provenance[] entry. Update `executed`, `result_file` and the negative results as runs land.
-# Only main-tier results back paper claims; gate-tier results decide go / no-go and are listed for the record.
+# This is an ARS experiment_provenance[] entry. Update `executed`, `result_file` and the negative results as runs
+# land. Only results of the main tier back claims in the paper. Gate results decide go or no-go and are listed for
+# the record.
 experiment_id: "E001"
 title: "Pooled stand-in fidelity (log m bias, covariance correction)"
 description: "Measures how well mean-pooled region K/V with a log m logit bias reproduce exact attention over Qwen3-VL-4B-Thinking visual tokens, at a fixed budget of exact regions, and how well region scores rank regions by true attention mass and by the benefit of fetching them. Run as a small gate (16 dev samples) before the main tier (60 test samples)."

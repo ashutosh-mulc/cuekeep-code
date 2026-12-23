@@ -1,8 +1,8 @@
-"""E022 (gate G23): E013's image cutoffs, on a view FastV pruned from the start.
+"""E022 (gate G23): E013's image cutoffs, on a view that FastV pruned from the start.
 
-Items: the problems G11's full run and G11's FastV run both finished. The reference (answer, trace length, token
-ids) is G11's FastV run, so t = floor(λ × T_ref) and "changed" are within the pruned method. FastV keeps its 1/3
-set until step t, then the whole image is hidden (policy `fastv_cutoff`)."""
+The items are the problems that both G11's full run and G11's FastV run finished. The reference (answer, trace
+length and token ids) is G11's FastV run, so t = floor(lambda x T_ref) and "changed" stay within the pruned
+method. FastV keeps its set of 1/3 until step t, and then the whole image is hidden (policy `fastv_cutoff`)."""
 from __future__ import annotations
 
 import importlib.util

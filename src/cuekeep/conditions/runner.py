@@ -1,32 +1,35 @@
-"""Run one named condition over a list of items and write the shared output schema (gates G11–G13).
+"""Run one condition over a list of items and save the results (used by gates G11 onwards).
 
-Resuming: the run folder (runs/<E###>/<condition>/) is reused when the run is started again. Items already
-in results.jsonl are skipped, the rest run, and every row records its `attempt`. A row is written only after
-the item's .gz records, so a crash never leaves a row without its outputs (cuekeep.tracking.records).
+Resuming
+    A run folder (runs/<E###>/<condition>/) is reused when the run is started again. Items already in
+    results.jsonl are skipped and the rest run. Each row records which attempt wrote it. A row is written
+    after the item's .gz records, so a crash never leaves a row without its outputs.
 
-Every condition writes the same files into its run directory:
-  results.jsonl      one line per example (schema below); small, so it goes into the server report
-  run_config.json    the condition, every flag, model id and revision, processor image settings, seed, git commit
-  outputs.jsonl.gz   full generated text per example
-  tokens.jsonl.gz    generated token ids per example (prefix checks in G13/G14; loop check in G14)
-  steps.jsonl.gz     per-step logs, when the condition logs any (DSTP scores; G13/G14 probe and entropy)
-The .gz files stay on the server; `./ck report` leaves them out unless the experiment's config lists them
-under `report.include_gz` (E013 brings back outputs.jsonl.gz, the full texts).
+Files in a run folder
+    results.jsonl     one row per item, small enough to go into the server report
+    run_config.json   the condition, all settings, model id and revision, image settings, seed, git commit
+    outputs.jsonl.gz  the full generated text of each item
+    tokens.jsonl.gz   the generated token ids (used by the prefix and loop checks)
+    steps.jsonl.gz    per step logs, when there are any (DSTP scores, attention probe, entropy)
+    The .gz files stay on the server unless the experiment lists them under report.include_gz.
 
-Forced close (config `forced_close: {budget, phrase}`, E013's amendment): a trace that hit the cap is continued
-until it answers (`force_close`); the row gains forced, forced_mode, forced_answer, forced_correct, forced_parsed,
-forced_tokens, forced_hit_budget; outputs/tokens gain forced_text / forced_ids. Nothing else changes.
+Forced close (config forced_close: {budget, phrase}, E013)
+    A trace that hit the token cap is continued until it answers. The row gains the forced_* fields. The
+    normal fields are unchanged.
 
-results.jsonl schema (all conditions):
-  id, condition (preset name), kind, keep_ratio, prediction (answer text after </think>, ≤ 300 chars),
-  extracted_answer, correct, output_tokens, think_closed, hit_cap, wall_clock_s, peak_gpu_mem,
-  visible_visual_frac (mean over decode steps of the fraction of visual tokens the step can see in the
-  layers the condition masks; 1.0 when nothing is masked), visual_tokens, prompt_tokens, gold,
-  plus item fields (dataset, arm, pair_id, role, ...) and condition fields (DSTP triggers, mask step, ...).
+Main fields of a row
+    id, condition, kind, keep_ratio
+    prediction           the answer text after </think>, at most 300 characters
+    extracted_answer, correct, gold
+    output_tokens, think_closed, hit_cap, wall_clock_s, peak_gpu_mem
+    visible_visual_frac  share of image tokens a step can see in the masked layers, averaged over the steps
+    visible_by_cap       the same share over the first 1024, 2048, ... steps
+    visual_tokens, prompt_tokens, kept_tokens
+    plus the item's own fields (dataset, arm, ...) and the condition's (DSTP triggers, mask step, ...)
 
-Pairing: every condition runs the same items in the same order, with greedy decoding, one seed, and the
-processor's default image settings, so comparisons between conditions are paired by `id`.
-"""
+Pairing
+    Every condition runs the same items in the same order with greedy decoding, one seed and the default
+    image settings, so two conditions can be compared item by item through `id`."""
 from __future__ import annotations
 
 import json
@@ -45,15 +48,15 @@ from .regions import bbox_to_cells, blank_like, random_rect_like, rect_positions
 
 KINDS = ("full", "fastv", "dstp", "blank_image", "blank_image_mean", "region_mask", "random", "divprune", "downsample",
          "fastv_cutoff")
-SELECT_KINDS = ("random", "divprune")         # a kept set fixed before the prefill, masked as FastV masks (E016–E020)
+SELECT_KINDS = ("random", "divprune")         # the kept set is chosen before the prefill (E016 to E020)
 ScoreFn = Callable[[Dict[str, Any], str], Dict[str, Any]]
 
 
 # ----------------------------------------------------------------------------- condition registry
 
 def source_run_dir(src: str, cfg: Dict[str, Any], run_dir: Optional[Path] = None) -> Path:
-    """A run named in a config: a bare name ("dstp") is a sibling of this run, with this run's prefix;
-    anything else is a path (`runs/...` resolves under the runs folder)."""
+    """The folder of a run that a config refers to. A bare name such as "dstp" means the run next to this one,
+    with the same prefix. Anything else is a path, and runs/... is looked up in the runs folder."""
     from ..tracking import resolve_path
 
     if "/" not in str(src) and run_dir is not None:
@@ -62,6 +65,7 @@ def source_run_dir(src: str, cfg: Dict[str, Any], run_dir: Optional[Path] = None
 
 
 def require_finished(run_dir: Path, why: str) -> None:
+    """Raise unless the run in run_dir completed. `why` says what needs it."""
     meta = read_json(Path(run_dir) / "meta.json")
     if meta is None:
         raise FileNotFoundError(f"{run_dir} does not exist ({why})")
@@ -93,8 +97,8 @@ def mean_visible_fraction(run_dir: Path, cap: Optional[int] = None) -> float:
 
 
 def unsupported(cfg: Dict[str, Any], spec: Dict[str, Any]) -> Optional[str]:
-    """Why the runner cannot run this condition under this config, or None. Checked before any model is loaded
-    (`resolve_condition`, and `./ck run` for every condition before it starts one), not mid-run."""
+    """Why the runner cannot run this condition with this config, or None if it can. Called before the model is
+    loaded, so a bad combination fails at once."""
     if cfg.get("forced_close") and spec.get("kind") == "dstp":
         return (f"condition {spec.get('name')}: forced_close does not support DSTP (its trigger state does not replay "
                 "under teacher forcing); drop forced_close from the config or the DSTP condition from the run")
@@ -135,6 +139,7 @@ def resolve_condition(cfg: Dict[str, Any], run_dir: Optional[Path] = None) -> Di
 
 
 def transform_image(spec: Dict[str, Any], image):
+    """The image the condition feeds to the model: blank for the blank image conditions, otherwise unchanged."""
     if spec["kind"] == "blank_image":
         return blank_like(image, "gray")
     if spec["kind"] == "blank_image_mean":
@@ -159,6 +164,7 @@ def item_seed(item_id: str, seed: int = 0) -> int:
 
 def build_policy(spec: Dict[str, Any], item: Dict[str, Any], span, prompt_len: int,
                  region: Optional[Dict[str, Any]], features=None) -> Tuple[Optional[MaskPolicy], Dict[str, Any]]:
+    """The masking policy for one item, and the fields to add to its row. (None, {}) means nothing is hidden."""
     kind = spec["kind"]
     visual = (span.start, span.end)
     if kind in SELECT_KINDS:
@@ -219,12 +225,14 @@ def think_close_id(adapter) -> Optional[int]:
 
 
 def _rate(values) -> Optional[float]:
-    """The share of True among the values that are not None; None if all are None (e.g. Instruct's think_closed)."""
+    """The share of True among the values that are not None. None when every value is None, as for think_closed
+    with a model that has no thinking phase."""
     v = [bool(x) for x in values if x is not None]
     return sum(v) / len(v) if v else None
 
 
 def model_revision(adapter) -> Optional[str]:
+    """The Hugging Face commit of the loaded model, so a result can be tied to exact weights. None if unknown."""
     rev = getattr(adapter.model.config, "_commit_hash", None)
     if rev:
         return rev
@@ -256,13 +264,14 @@ FORCE_PHRASE = ("Considering the limited time by the user, I have to give the so
 def force_close(adapter, spec: Dict[str, Any], item: Dict[str, Any], span, prompt_len: int,
                 region: Optional[Dict[str, Any]], inputs: Dict[str, Any], ids: List[int],
                 close_id: Optional[int], fc: Dict[str, Any]) -> Dict[str, Any]:
-    """Continue a trace that hit the cap until it gives an answer (E013's amendment; a secondary readout).
+    """Continue a trace that hit the token cap until it gives an answer (E013, a secondary readout).
 
-    Still thinking: append FORCE_PHRASE and "\\n</think>\\n\\n", then generate the answer with a separate budget.
-    Thinking closed but the answer cut: continue the answer with that budget. The condition stays active: the
-    prompt, the capped trace and the appended text are prefilled again under a fresh copy of the condition's
-    policy (FastV ranks the same way under teacher forcing; a region mask hides the same rows), so the image
-    stays hidden or pruned exactly as during the trace. Greedy. Step logs are not recorded for this part."""
+    If the model was still thinking, FORCE_PHRASE and </think> are appended and the answer is generated with a
+    separate budget. If thinking had closed but the answer was cut off, the answer is simply continued.
+
+    The condition stays in force. The prompt, the cut trace and the appended text are prefilled again under a
+    fresh copy of the condition's policy, so the image stays hidden or pruned exactly as before. Decoding is
+    greedy and no step logs are written for this part."""
     if spec["kind"] == "dstp":
         raise ValueError("forced_close does not support DSTP: its trigger state does not replay under teacher forcing")
     tok = adapter.processor.tokenizer
@@ -290,8 +299,8 @@ def force_close(adapter, spec: Dict[str, Any], item: Dict[str, Any], span, promp
 
 
 def answer_part(text: str, whole: bool = False) -> str:
-    """The answer after `</think>`; a trace that never closed has none. `whole`: a model without a thinking
-    phase (Qwen3-VL-Instruct, E016–E020), whose whole output is the answer."""
+    """The text after </think>, or nothing if thinking never closed. whole=True is for models without a thinking
+    phase (Qwen3-VL-Instruct), where the whole output is the answer."""
     if "</think>" in text:
         return text.split("</think>")[-1].strip()
     return text.strip() if whole else ""
@@ -312,9 +321,8 @@ def downsample_grid(grid_h: int, grid_w: int, ratio: float) -> Tuple[int, int]:
 
 
 def downsample_image(image, grid_h: int, grid_w: int, ratio: float, factor: int):
-    """The image resized to the pixel size whose merged grid is `downsample_grid(...)` (`factor` = patch size ×
-    merge size pixels per merged token), so the encoder emits about `ratio` of the full image's tokens while
-    still covering the whole image, at a lower resolution."""
+    """Shrink the image so the encoder produces about `ratio` of the original number of tokens. The whole image is
+    still covered, at lower resolution. factor is the number of pixels per merged token on each side."""
     from PIL import Image as PILImage
     gh, gw = downsample_grid(grid_h, grid_w, ratio)
     return image.convert("RGB").resize((gw * factor, gh * factor), PILImage.BICUBIC), (gh, gw)
@@ -329,8 +337,10 @@ def projector_output(adapter, inputs) -> torch.Tensor:
 
 
 def box_coverage(keep: torch.Tensor, rect, grid_w: int) -> Dict[str, Any]:
-    """Share of the box's merged cells a kept set keeps: interior cells and the border ring (the box's outermost
-    row and column of cells) separately, and the share kept outside the box (E016–E020's kept-token map)."""
+    """How much of the evidence box a kept set covers, for the kept token maps of E016 to E020.
+
+    Returns the kept share of the box, of its interior cells, of its border cells (the outermost row and
+    column) and of everything outside the box."""
     r0, r1, c0, c1 = (int(v) for v in rect)
     k = keep.detach().to("cpu", torch.bool).view(-1, grid_w)
     box = torch.zeros_like(k)
@@ -374,8 +384,8 @@ SAME_ON_RESUME = ("model_id", "model_revision", "decoding", "max_new_tokens", "d
 
 
 def _resume_state(out_dir: Path, run_config: Dict[str, Any], items: List[Dict[str, Any]]) -> set:
-    """Ids already done in this folder. Checks that the earlier attempts ran the same condition on items this
-    config still selects, and trims the .gz files to the done items (a crash can leave one extra record)."""
+    """The ids of the items already finished in this folder. Refuses to resume if the condition or the settings
+    changed, and trims the .gz files back to the finished items."""
     rows, clean = read_jsonl(out_dir / "results.jsonl")
     if not rows and not (out_dir / "run_config.json").exists():
         return set()
@@ -419,8 +429,8 @@ def _hours(seconds: float) -> str:
 
 def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_fn: ScoreFn,
                   adapter=None) -> Dict[str, Any]:
-    """Generate every item under cfg's condition, skipping items an earlier attempt finished; write the files
-    above; return the run summary (over all attempts)."""
+    """Generate every item under the configured condition and write the run files. Items finished by an earlier
+    attempt are skipped. Returns a summary over all attempts."""
     from ..models import get_adapter
     from ..tracking.run import _git
 
@@ -471,8 +481,8 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
             image, target = downsample_image(image, full_span.grid_h, full_span.grid_w, spec["token_ratio"], factor)
             ds_info = {"full_visual_tokens": full_span.num_tokens, "full_grid": [full_span.grid_h, full_span.grid_w],
                        "target_grid": list(target), "image_size_fed": list(image.size)}
-            # The processor scales an image below its minimum pixel count back up (Qwen3-VL: 65,536 px = 64
-            # tokens), which would undo the downsampling of small images; for this image the floor is lowered.
+            # The processor scales a small image back up to its minimum pixel count (65,536 pixels, 64 tokens for
+            # Qwen3-VL), which would undo the downsampling. So the minimum is lowered for this image.
             size = adapter.processor.image_processor.size
             floor = min(int(size["shortest_edge"]), image.size[0] * image.size[1])
             img_kwargs = {"size": {"shortest_edge": floor, "longest_edge": int(size["longest_edge"])}}
@@ -513,7 +523,7 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
             cond_info.update(box_coverage(kept, region["rect"], span.grid_w))
         forced_row: Dict[str, Any] = {}
         fcr = None
-        if cfg.get("forced_close"):                  # secondary readout; the fields above are unchanged
+        if cfg.get("forced_close"):                  # a second readout, the fields above do not change
             forced_row = {"forced": False, "forced_mode": None, "forced_answer": None, "forced_correct": None,
                           "forced_parsed": None, "forced_tokens": None, "forced_hit_budget": None}
             if g["truncated"]:
@@ -581,7 +591,7 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
             append_jsonl_gz(out_dir / "steps.jsonl.gz", {"id": item["id"], **steps})
         append_jsonl(out_dir / "results.jsonl", row)
         run.log(id=row["id"], correct=row["correct"], output_tokens=row["output_tokens"], hit_cap=row["hit_cap"],
-                visible_visual_frac=row["visible_visual_frac"], wall_clock_s=row["wall_clock_s"])   # compact; rows are in results.jsonl
+                visible_visual_frac=row["visible_visual_frac"], wall_clock_s=row["wall_clock_s"])   # a short log line, the full row is in results.jsonl
         per = (time.time() - t_start) / k
         forced_note = (f"; forced close: {'right' if row['forced_correct'] else 'wrong'}, {row['forced_tokens']} tokens"
                        if row.get("forced") else "")

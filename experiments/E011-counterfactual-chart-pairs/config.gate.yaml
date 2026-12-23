@@ -1,9 +1,9 @@
 # Gate G12 (the plan's gate 2): when accuracy looks fine, does pruning still lose the specific evidence?
-# Pairs first (once): python scripts/make_pairs.py --out data/chart_pairs/synthetic-v1 --n 100 --seed 20261126 --expect-sha <below>
-# Then: ./ck run E011 --gpus 0
-#   full, fastv33 and dstp run 3 at a time; fastv-matched starts when dstp has finished (FastV at DSTP's
-#   measured budget); the gate analysis runs at the end. Run folders: runs/E011-counterfactual-chart-pairs/<condition>/.
-#   Running it again resumes whatever did not finish.
+# Build the pairs once: python scripts/make_pairs.py --out data/chart_pairs/synthetic-v1 --n 100 --seed 20261126 --expect-sha <below>
+# Then run: ./ck run E011 --gpus 0
+# full, fastv33 and dstp run 3 at a time. fastv-matched starts when dstp has finished (FastV at DSTP's measured
+# budget), and the gate analysis runs at the end. Run folders: runs/E011-counterfactual-chart-pairs/<condition>/.
+# Running it again resumes whatever did not finish.
 extends:
   - configs/base.yaml
   - configs/model/qwen3_vl_4b_thinking.yaml
@@ -15,7 +15,7 @@ model:
   decoding: greedy
   max_new_tokens: 8192
 
-pairs_dir: data/chart_pairs/synthetic-v1     # relative to the repo root; built by scripts/make_pairs.py
+pairs_dir: data/chart_pairs/synthetic-v1     # relative to the repo root, built by scripts/make_pairs.py
 n_pairs: 100
 pairs_expected_sha256: e4d79f6e6ab54cff64b643692622516fa8bbbee0d23a32bbb35078e2d4378ec0   # laptop build, matplotlib 3.10.7 / FreeType 2.6.1
 

@@ -9,7 +9,7 @@ from typing import Callable, Dict
 
 from .random_regions import random_regions
 
-# name -> (status, source). Update when a baseline lands; tracked in research/roadmap.md (M3).
+# name -> (status, source). Update when a baseline lands. Progress is tracked in research/roadmap.md (M3).
 BASELINES: Dict[str, Dict[str, str]] = {
     "full_kv":        {"status": "planned", "source": "stock HF DynamicCache"},
     "random_regions": {"status": "ready",   "source": "ported from TPRL random_pruner"},

@@ -52,7 +52,7 @@ gate:
   id: G24
   baseline_runs: [runs/E016-where-what-floor, runs/E017-where-what-h1-split]
   band_z: 1.96
-  checks:                     # each threshold must exceed band_z × the noise sd of the statistic it reads
+  checks:                     # each threshold must exceed band_z x the noise standard deviation of the statistic it reads
     - {name: "G17 floor refcoco (Thinking)", pts: 20, deltas: [[t-refcoco-full, t-refcoco-blank]]}
     - {name: "G17 floor textvqa (Thinking)", pts: 20, deltas: [[t-textvqa-full, t-textvqa-blank]]}
     - {name: "G17 floor countbench (Thinking)", pts: 20, deltas: [[t-countbench-full, t-countbench-blank]]}

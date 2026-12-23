@@ -1,9 +1,9 @@
 # E016 / gate G17 (the plan's G0): does each task need the image, and how long are the traces?
-# Pre-registered in README.md; the whole design is research/where_vs_what_design.md (2026-12-17).
+# Pre-registered in README.md. The whole design is in research/where_vs_what_design.md (2026-12-17).
 #
-#   ./ck smoke E016 --gpus 0     # first: 3 items of six Full conditions on the real models (do the answers parse?)
-#   ./ck run E016 --gpus 0       # 16 conditions, 4 at a time, then the analysis
-#   ./ck report E016
+# ./ck smoke E016 --gpus 0     # first: 3 items of six Full conditions on the real models (do the answers parse?)
+# ./ck run E016 --gpus 0       # 16 conditions, 4 at a time, then the analysis
+# ./ck report E016
 extends:
   - configs/base.yaml
   - configs/model/qwen3_vl_4b_thinking.yaml
@@ -13,7 +13,7 @@ tier: gate
 requires_gates: []            # the first gate of the plan
 
 condition: t-refcoco-full
-conditions:                   # <model>-<dataset>-<method>: t = Thinking, i = Instruct; blank = a grey image (No image)
+conditions:                   # <model>-<dataset>-<method>: t = Thinking, i = Instruct. blank = a grey image (No image)
   t-refcoco-full:            {kind: full, dataset: refcoco, model: thinking}
   t-refcoco-blank:           {kind: blank_image, dataset: refcoco, model: thinking}
   t-textvqa-full:            {kind: full, dataset: textvqa, model: thinking}
@@ -34,7 +34,7 @@ run_conditions: [t-refcoco-full, t-refcoco-blank, t-textvqa-full, t-textvqa-blan
 
 smoke:                        # ./ck smoke E016: the real models, 3 items each, full cap. Every answer that was given
   only: [t-refcoco-full, t-textvqa-full, t-countbench-full, t-chartqa-full, i-refcoco-full, i-chartqa-full]
-  set: ["item_limit=3"]       # must parse (a box, a count, a value); hit_cap rows are not checked
+  set: ["item_limit=3"]       # the answer must parse (a box, a count, a value). Rows that hit the cap are not checked
   jobs: 3
   show: [id, gold, extracted_answer, score, parsed, output_tokens, hit_cap, prediction]
   where: {hit_cap: false}
@@ -57,7 +57,7 @@ dryrun:                       # ./ck dryrun E016: fake copies of the four datase
 
 gate:
   id: G17
-  floor_min_pts: 20           # keep a dataset only if Thinking's Full − No image ≥ 20 points
+  floor_min_pts: 20           # keep a dataset only if Thinking's Full minus No image is at least 20 points
   models: [t, i]
   estimate_jobs: 4            # the later gates' wall time, from Full's measured seconds per item
   estimate_items: 100

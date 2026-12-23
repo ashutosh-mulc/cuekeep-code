@@ -1,20 +1,21 @@
-"""E001: fidelity of the pooled stand-ins, and how well region scores pick what to fetch.
+"""E001: how close the pooled stand-ins come to full attention, and how well region scores pick what to fetch.
 
-For each unit (one sample × layer: visual K/V, decode queries, and the text keys' summary) and each g:
-  capture_rel_err                 (dump only) our recomputed attention vs the model's recorded output
+For each unit (one sample and layer: image keys and values, decode queries, and the summary of the text keys)
+and each region size g:
+  capture_rel_err                 (dumps only) our recomputed attention against the model's recorded output
   rel_err_logm / rel_err_nobias   output error with every region pooled, with and without the log m bias
-  budget<f>/oracle_standins       output error when, at each decode step, the top f of regions by true
-  budget<f>/oracle_drop           attention mass are exact and the rest are pooled / dropped
-  mass/<variant>/{spearman,recall,mae}     score variant vs the exact region log-mass (per head, query)
-  benefit/<variant>/{spearman,recall}      score variant vs the oracle benefit of fetching one region
-  agg/<rule>/{spearman,recall}             cross-head aggregation rules vs the head-averaged oracle benefit
-Variants: plain (r=0), and for each r in the sweep, quadratic and capped (see pooling.demand_scores).
+  budget<f>/oracle_standins       output error when, at each decode step, the top f of regions by true attention
+                                  mass are exact and the rest are pooled
+  budget<f>/oracle_drop           the same, with the rest dropped
+  mass/<variant>/{spearman,recall,mae}     score variant against the exact region log mass (per head and query)
+  benefit/<variant>/{spearman,recall}      score variant against the oracle benefit of fetching one region
+  agg/<rule>/{spearman,recall}             ways to combine heads, against the oracle benefit averaged over heads
+The variants are plain (r=0) and, for each r in the sweep, quadratic and capped (see pooling.demand_scores).
 
 Tiers (research/experiment_design.md):
-  config.synthetic.yaml  CPU code check on a synthetic field. Its numbers are not results.
-  config.gate.yaml       gate G2, on the gate dump. The verdict is computed into summary["gate/..."].
-  config.main.yaml       main tier on the main dump; held until G2 is passed.
-"""
+  config.synthetic.yaml  checks the code on CPU with a synthetic field. Its numbers are not results.
+  config.gate.yaml       gate G2, on the gate dump. The verdict is written to summary["gate/..."].
+  config.main.yaml       main tier on the main dump. It waits until G2 has passed."""
 from __future__ import annotations
 
 import json
@@ -64,7 +65,7 @@ def smooth_field(h: int, w: int, d: int, lead: int, n_waves: int, gen: torch.Gen
 
 
 def synthetic_units(cfg: dict, gen: torch.Generator) -> Iterator[dict]:
-    """Raw units in the text-KV form; `to_unit` summarises the text keys, as it does for dumps."""
+    """Raw units that carry all text keys. `to_unit` summarises those keys, as it does for dumps."""
     sc = cfg["synthetic"]
     h, w = sc["grid"]
     kvh, d, nq, nt = sc["kv_heads"], sc["head_dim"], sc["num_queries"], sc["text_tokens"]
@@ -211,7 +212,7 @@ def main(cfg: dict, run) -> dict:
     sw = cfg["sweep"]
     device = cfg["device"]
     rows = []
-    for raw in raw_units(cfg, gen):                    # one unit in memory at a time; every g sees the same unit
+    for raw in raw_units(cfg, gen):                    # one unit in memory at a time, and every g sees the same unit
         u = to_unit(raw, device)
         for g in sw["region_size"]:
             row = {"unit": u["name"], "dataset": u["dataset"], "layer": u["layer"],

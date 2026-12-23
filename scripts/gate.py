@@ -4,11 +4,10 @@
     python scripts/gate.py list
     python scripts/gate.py set G2 passed --evidence runs/E001-pooled-attention-fidelity/20261114-101500-gate --note "criteria 1-3 met"
     python scripts/gate.py set G3 failed --evidence runs/E003-.../...-gate --note "gap 0.02 on both datasets"
-    python scripts/gate.py set G5 waived --by human --note "serving path deferred; see notebook 2026-11-20"
+    python scripts/gate.py set G5 waived --by human --note "serving path deferred, see notebook 2026-11-20"
 
-Decide a gate only from its pre-registered thresholds (research/experiment_design.md and the
-experiment's README). A failed gate is a result: record it, then follow the on-fail action.
-"""
+Decide a gate only from its pre-registered thresholds (research/experiment_design.md and the experiment's README).
+A failed gate is a result: record it, then follow the action given for a failure."""
 from __future__ import annotations
 
 import argparse

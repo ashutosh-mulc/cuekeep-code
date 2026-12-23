@@ -1,9 +1,9 @@
-"""Gates G11–G13 on a tiny random Qwen3-VL (real architecture and processor; see cuekeep.testing.tiny_qwen3vl).
+"""Gates G11 to G13 on a tiny random Qwen3-VL (the real architecture and processor, see
+cuekeep.testing.tiny_qwen3vl).
 
-Checks that the masking hook is exact where it should change nothing, matches an independent reference where
-it masks, keeps decode and teacher forcing consistent, and that the runner resumes after a crash, and
-that `./ck` runs E011, E012 and the gate analysis end to end. CPU, about two minutes.
-"""
+It checks that the masking hook is exact where it should change nothing, matches an independent reference where
+it masks, keeps decoding and teacher forcing consistent, that the runner resumes after a crash, and that `./ck`
+runs E011, E012 and the gate analysis end to end. CPU, about two minutes."""
 import json
 import os
 import subprocess
@@ -92,8 +92,8 @@ def test_fastv_decode_matches_teacher_forcing(adapter, prompt):
 
 
 def test_masked_rows_match_an_independent_reference(adapter, prompt):
-    """The hook routes masked rows through the model's kernel; a float64 reference computes them from scratch.
-    The masked forward must be as close to the reference as the unmasked kernel is (its own float32 error)."""
+    """The hook sends masked rows through the model's kernel, and a float64 reference computes them from scratch. The
+    masked forward must be as close to the reference as the unmasked kernel is (its own float32 error)."""
     from cuekeep.analysis.capture import pad_like_input_ids
     from cuekeep.conditions import FastV, RegionMask, VisualKeyMasking
     from cuekeep.testing.reference_attention import ReferenceAttention as _Reference
@@ -185,8 +185,8 @@ def test_runner_writes_the_shared_schema_for_every_condition(adapter, tmp_path):
 
 
 def test_runner_resumes_after_a_crash_and_repairs_half_written_records(adapter, tmp_path):
-    """Attempt 1 crashes after one item and leaves the debris of a hard kill; attempt 2 finishes the rest.
-    Every file ends with exactly one complete record per item, and the resumed items match a clean run."""
+    """Attempt 1 crashes after one item and leaves the debris of a hard kill. Attempt 2 finishes the rest. Every file
+    ends with exactly one complete record per item, and the resumed items match a clean run."""
     import gzip
     from cuekeep.conditions.runner import run_condition
     from cuekeep.data.synthetic import load_synthetic
@@ -207,7 +207,7 @@ def test_runner_resumes_after_a_crash_and_repairs_half_written_records(adapter, 
             run_condition(cfg, run, items, crash_on_second, adapter=adapter)
     d = run.dir
     assert [r["id"] for r in read_jsonl(d / "results.jsonl")[0]] == [items[0]["id"]]
-    # debris of a hard kill: item 2's .gz records were written but not its row; a cut gzip member; a cut row
+    # debris of a hard kill: item 2's .gz records were written but not its row, plus a cut gzip member and a cut row
     with gzip.open(d / "tokens.jsonl.gz", "at") as fh:
         fh.write(json.dumps({"id": items[1]["id"], "tokens": [1, 2, 3]}) + "\n")
     with open(d / "outputs.jsonl.gz", "ab") as fh:
@@ -264,10 +264,10 @@ def test_e011_e012_dry_run_end_to_end(tiny_dir, tmp_path):
 
 
 def test_e013_dry_run_end_to_end(tiny_dir, tmp_path):
-    """`./ck dryrun E013`: E010's four conditions on a fake MathVerse saved to disk, then E013's whole-image masks
-    from E010's full run (items, prompts, reference answers, lengths and token ids), the forced close of every
-    capped trace, the G14 analysis with the loop check over both experiments' token ids; `./ck smoke E013` on
-    the tiny model; and a report that brings back the full texts and the smoke check only."""
+    """`./ck dryrun E013`: E010's four conditions on a fake MathVerse saved to disk, then E013's masks of the whole
+    image from E010's full run (items, prompts, reference answers, lengths and token ids), the forced close of every
+    capped trace, the G14 analysis with the loop check over the token ids of both experiments, `./ck smoke E013` on
+    the tiny model, and a report that brings back the full texts and the smoke check only."""
     pytest.importorskip("datasets")
     import base64
     import gzip
@@ -366,8 +366,8 @@ def test_e014_dry_run_end_to_end(tiny_dir, tmp_path):
     assert r.returncode == 0 and "DRY RUN OK: E014" in r.stdout, r.stdout[-4000:] + r.stderr[-4000:]
     e14 = root / "runs" / "E014-dstp-detector-under-image-removal"
     units = read_jsonl(e14 / "summary" / "results.jsonl")[0]
-    assert len(units) == 9 and all(u["eligible"] for u in units)              # 3 problems × 3 fractions
-    assert sorted({u["t"] for u in units}) == [4, 8, 12]                       # floor(f × 16)
+    assert len(units) == 9 and all(u["eligible"] for u in units)              # 3 problems x 3 fractions
+    assert sorted({u["t"] for u in units}) == [4, 8, 12]                       # floor(f x 16)
     # bf16 on CUDA (the server's `./ck check`), float32 on the CPU: same-input runs agree to that precision
     same = (lambda a, b: a == pytest.approx(b, abs=1e-2)) if torch.cuda.is_available() else (lambda a, b: a == b)
     for u in units:
@@ -496,8 +496,9 @@ def test_dstp_readmitted_set_matches_an_independent_computation(adapter, prompt)
 
 
 def test_fastv_from_step_shows_the_whole_image_first(adapter, prompt):
-    """The schedule of E024-E026 through the runner's own spec: until step N decoding is the full model's, bit for bit;
-    from N on the visible share is FastV's. N = 0 prunes the trace but not the prompt, so its first token may differ."""
+    """The schedule of E024 to E026 through the runner's own spec. Until step N decoding is the full model's, bit for
+    bit. From N on the visible share is FastV's. N = 0 prunes the trace but not the prompt, so its first token may
+    differ."""
     from cuekeep.conditions import VisualKeyMasking
     from cuekeep.conditions.runner import build_policy
     inp, sp, P = prompt

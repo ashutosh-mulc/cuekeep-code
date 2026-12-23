@@ -1,12 +1,11 @@
-"""Per-item record files that survive a crash and can be resumed.
+"""Record files that survive a crash and can be resumed.
 
-A run killed mid-write can leave a half-written last line in results.jsonl, or a half-written gzip member
-at the end of a .jsonl.gz file. The readers here stop at the first broken record and say so; `repair`
-rewrites a file to the complete records of the items that finished.
+A run killed while writing can leave a half written last line in results.jsonl or a half written block at the
+end of a .jsonl.gz file. The readers stop at the first broken record, and repair() rewrites a file with the
+complete records of the finished items.
 
-Writing order per item (conditions/runner.py): the .gz records first, then the results.jsonl row. The
-row is the commit point: an item counts as done only once its row is in results.jsonl.
-"""
+For each item the runner writes the .gz records first and the results.jsonl row last. An item counts as done
+only when its row is there."""
 from __future__ import annotations
 
 import gzip
@@ -19,7 +18,7 @@ Record = Dict[str, Any]
 
 
 def read_jsonl(path: Path) -> Tuple[List[Record], bool]:
-    """(records, clean). Stops at the first line that is not complete JSON; clean is False if it had to."""
+    """Returns (records, clean). Reading stops at the first incomplete line, and clean is then False."""
     path = Path(path)
     if not path.exists():
         return [], True
@@ -71,8 +70,8 @@ def append_jsonl_gz(path: Path, record: Record) -> None:
 
 
 def repair(path: Path, keep_ids: Iterable[str]) -> int:
-    """Rewrite `path` (.jsonl or .jsonl.gz) to its complete records whose `id` is in keep_ids, first copy of
-    each. Returns the number of records dropped; does nothing (and returns 0) if nothing needs dropping."""
+    """Rewrite a .jsonl or .jsonl.gz file keeping only the complete records whose id is in keep_ids, once each.
+    Returns how many records were dropped, and does nothing when there are none."""
     path = Path(path)
     gz = path.suffix == ".gz"
     records, clean = (read_jsonl_gz if gz else read_jsonl)(path)

@@ -1,5 +1,6 @@
-# ARS experiment_provenance[] entry. Update `executed`, `result_file` and the negative results as runs land.
-# Only main-tier results back paper claims; gate-tier results decide go / no-go and are listed for the record.
+# This is an ARS experiment_provenance[] entry. Update `executed`, `result_file` and the negative results as runs
+# land. Only results of the main tier back claims in the paper. Gate results decide go or no-go and are listed for
+# the record.
 experiment_id: "E003"
 title: "Attention shift during decoding"
 description: "Measures whether the image regions that a thinking trace attends to change during decoding: coverage of visual attention mass by a static region set, a lagged set and an oracle dynamic set, from exact per-step region attention."

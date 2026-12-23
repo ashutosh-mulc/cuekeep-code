@@ -89,7 +89,7 @@ def test_fetch_is_invisible_until_committed_at_lookahead():
     assert cache.commit(0, step=5) == []                              # not due yet
     (region,) = cache.commit(0, step=6)
     assert bool(st.committed[region]) and int(st.slot_len[0]) == 4
-    # Before commit, attention uses only stand-ins; after, the committed region is exact.
+    # Before the commit, attention uses only stand-ins. After it, the committed region is exact.
     out = _attend_from_cache(cache, q, 2, 8)
     resident = torch.zeros(4, dtype=torch.bool)
     resident[region] = True
@@ -108,7 +108,7 @@ def test_eviction_restores_standin_immediately_and_drops_pending():
     assert bool(st.committed[0])
     cache.step(0, q, 1)                                    # evicts region 0, fetches region 1 into slot 0
     assert not st.committed[0] and int(st.slot_len[0]) == 0
-    cache.step(0, q, 2)                                    # region 1 still pending; evicted before commit
+    cache.step(0, q, 2)                                    # region 1 is still pending and is evicted before the commit
     assert [p.region for p in st.pending] == [2]
     cache.commit(0, 3)
     assert st.committed.tolist() == [False, False, True, False]
@@ -124,9 +124,9 @@ def test_host_store_is_region_contiguous():
 
 
 def test_region_scores_use_per_head_shares():
-    # Two loud heads attend almost only to text; two quiet heads attend strongly to region 3.
-    # Raw max of log-mass would follow the loud heads to region 1. Per-head shares must pick region 3.
-    # Keys are built deterministically: every token of region r has key 3·e_r, so no seed can change the answer.
+    # Two loud heads attend almost only to text and two quiet heads attend strongly to region 3. The raw maximum of
+    # the log mass would follow the loud heads to region 1, so shares per head must pick region 3.
+    # The keys are built deterministically (every token of region r has key 3 e_r), so no seed can change the answer.
     h, w, g, kvh, d = 4, 4, 2, 4, 8
     rid = region_ids_for_grid(h, w, g)
     k = torch.zeros(kvh, h * w, d)

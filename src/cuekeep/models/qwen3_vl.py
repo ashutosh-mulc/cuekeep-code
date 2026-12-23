@@ -1,15 +1,12 @@
-"""Qwen3-VL(-Thinking) adapter for HF transformers 5.x.
+"""The Qwen3-VL adapter for Hugging Face transformers 5.x: load the model, build inputs, find the image tokens
+and generate. transformers is imported only when a model is loaded.
 
-Ported from TPRL's `model/qwen_mllm.py` (Qwen2.5-VL). The image-token span logic is kept, extended
-with the merged grid (needed for g×g regions), and the generate() indentation bug is fixed.
-Server-only: imports transformers lazily.
+The image token span logic comes from TPRL's Qwen2.5-VL adapter, extended with the merged grid, and its
+generate() indentation bug is fixed.
 
-Decoding: by default we use the model's own generation_config. For Qwen3-VL-4B-Thinking (checked
-2026-11-12) that is do_sample=True, temperature 1.0, top_p 0.95, top_k 20, and the model card
-recommends out_seq_length 40960. Greedy decoding is available for debugging only. Sampling makes
-every method comparison noisy, so each sample gets a fixed seed (base seed + sample index) and the
-main tables average over several base seeds.
-"""
+Decoding follows the model's own generation config by default. For Qwen3-VL-4B-Thinking (checked
+2026-11-12) that means sampling with temperature 1.0, top_p 0.95 and top_k 20, with up to 40960 new tokens.
+The gate experiments set decoding to greedy, so that two conditions differ only by what they change."""
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
@@ -39,9 +36,10 @@ class Qwen3VLAdapter(VLMAdapter):
         self.eos_ids = set(eos if isinstance(eos, (list, tuple)) else [eos])
         return self
 
-    # -- accounting --------------------------------------------------------------------------
+    # ---- memory accounting
     def kv_bytes_per_token(self) -> int:
-        """K+V bytes per token summed over all decoder layers (2 · layers · kv_heads · head_dim · bytes)."""
+        """Bytes one token takes in the key/value cache, summed over all layers (2 x layers x kv heads x head size x
+        bytes per number)."""
         tc = self.model.config.text_config
         head_dim = getattr(tc, "head_dim", None) or tc.hidden_size // tc.num_attention_heads
         elt = torch.finfo(self.model.dtype).bits // 8
@@ -50,7 +48,7 @@ class Qwen3VLAdapter(VLMAdapter):
     def weight_bytes(self) -> int:
         return sum(p.numel() * p.element_size() for p in self.model.parameters())
 
-    # -- inputs --------------------------------------------------------------------------------
+    # ---- inputs
     def build_inputs(self, image, question: str, system: Optional[str] = None,
                      images_kwargs: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """`images_kwargs`: per-call image-processor settings (E019's Downsample lowers the minimum pixel count)."""
@@ -85,7 +83,7 @@ class Qwen3VLAdapter(VLMAdapter):
             spans.append(VisualSpan(s, e, gh, gw))
         return spans
 
-    # -- generation ----------------------------------------------------------------------------
+    # ---- generation
     @torch.inference_mode()
     def generate(self, inputs: Dict[str, Any], seed: Optional[int] = None, **gen_kwargs) -> Dict[str, Any]:
         max_new = int(self.cfg.get("max_new_tokens", 40960))

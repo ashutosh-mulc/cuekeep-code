@@ -1,10 +1,7 @@
-"""Image regions → visual-token positions, and the image transforms of the blank-image conditions.
+"""Map an image box to image token positions, and build the blank images.
 
-Qwen3-VL resizes an image to a multiple of 32 px (16 px patches, 2×2 spatial merge) and emits one token per
-merged cell, row-major (E000 checked `token_order_row_major` on the server). Merged cell (i, j) of a gh × gw
-grid therefore covers original pixels x ∈ [j·W/gw, (j+1)·W/gw), y ∈ [i·H/gh, (i+1)·H/gh) up to the
-resize rounding. A box maps to every cell it overlaps (no margin).
-"""
+Qwen3-VL resizes an image to multiples of 32 pixels (16 pixel patches merged 2 x 2) and emits one token per
+merged cell, row by row (checked on the server in E000). A box maps to every cell it overlaps, with no margin."""
 from __future__ import annotations
 
 import math
@@ -16,7 +13,7 @@ Rect = Tuple[int, int, int, int]          # rows [r0, r1), cols [c0, c1) on the 
 
 
 def bbox_to_cells(bbox_xyxy: Sequence[float], img_size: Tuple[int, int], grid_h: int, grid_w: int) -> Rect:
-    """Cells of a gh × gw grid that a pixel box [x0, y0, x1, y1] (image of size (W, H)) overlaps."""
+    """The cells of a gh x gw token grid that a pixel box [x0, y0, x1, y1] overlaps, in an image of size (W, H)."""
     W, H = img_size
     x0, y0, x1, y1 = (float(v) for v in bbox_xyxy)
     if not (0 <= x0 < x1 <= W and 0 <= y0 < y1 <= H):
@@ -39,12 +36,11 @@ def _overlap(a: Rect, b: Rect) -> bool:
 
 
 def random_rect_like(rect: Rect, grid_h: int, grid_w: int, seed_key: str) -> Tuple[Rect, bool]:
-    """A rectangle with the same shape as `rect`, placed uniformly at random among the placements that
-    do not overlap it. Seeded by `seed_key` (e.g. the item id), so reruns pick the same one.
+    """A rectangle of the same shape as `rect`, placed at random where it does not overlap it.
 
-    Returns (rect, overlaps). `overlaps` is True only when no disjoint placement exists; the placement
-    with the least overlap is then returned, and the caller records it.
-    """
+    The choice is seeded by seed_key (the item id), so a rerun picks the same place. Returns (rect, overlaps).
+    overlaps is True only when every placement overlaps. The one with the least overlap is then returned and
+    the run records that it overlaps."""
     h, w = rect[1] - rect[0], rect[3] - rect[2]
     places = [(r, r + h, c, c + w) for r in range(grid_h - h + 1) for c in range(grid_w - w + 1)]
     rng = random.Random(zlib.crc32(seed_key.encode()))

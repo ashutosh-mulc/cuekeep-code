@@ -1,17 +1,16 @@
-"""Exploratory follow-ups to G11 (not pre-registered; they decide nothing).
+"""Exploratory follow-ups to G11 (not pre-registered, so they decide nothing).
 
-Reads the eight condition runs that the G11 analysis used and prints, per arm:
-  1. how each condition's wrong items split into a wrong answer vs no answer (hit the 8,192 cap);
-  2. accuracy on the items where no condition hit the cap (selected on an outcome, so only indicative);
-  3. accuracy by question type (free-form is a lower bound under the rule-based scorer);
-  4. DSTP's trigger statistics, and whether its per-item trigger rate (triggers per 1,000 output tokens)
-     separates the items where FastV pruning changes the outcome (AUROC, permutation p).
+Reads the eight condition runs that the G11 analysis used and prints, for each arm:
+  1. how each condition's wrong items split into a wrong answer and no answer (hit the 8,192 cap),
+  2. accuracy on the items where no condition hit the cap (selected on an outcome, so only indicative),
+  3. accuracy by question type (free form is a lower bound under the rule based scorer),
+  4. DSTP's trigger statistics, and whether its trigger rate per item (triggers per 1,000 output tokens)
+     separates the items where FastV pruning changes the outcome (AUROC and permutation p).
 
 Usage:
     python experiments/E010-no-image-control/explore.py experiments/E010-no-image-control/results
-The folder holds `analysis_<ts>.runs_used.json` and one sub-folder per run (curated copies), or pass the
-analysis run directory under runs/ instead.
-"""
+The folder holds `analysis_<ts>.runs_used.json` and one folder per run (curated copies). You can also pass the
+analysis run directory under runs/ instead."""
 from __future__ import annotations
 
 import json

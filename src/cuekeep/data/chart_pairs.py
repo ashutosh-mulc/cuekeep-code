@@ -1,28 +1,23 @@
-"""Counterfactual chart pairs (gate G12; the edited mark's box in each image is G13's key region).
+"""Pairs of bar charts that differ in one value (gate G12).
 
-A pair is two renderings of one data table that differ in a single value, chosen so the gold answer
-flips. Both images come from the same plotting code with the same figure size, dpi and *fixed* axis
-limits, so every pixel outside the edited bar and its value label is identical. `build_pairs` checks this
-for every pair: the pixels that differ must lie inside the recorded box (`edit_bbox`, the union of
-the edited mark in both images). `mark_bbox[role]` is the edited mark (bar + value label) in one image.
+Both images of a pair show one data table drawn with the same code, size and axis limits, and differ in a
+single bar, chosen so that the correct answer flips. So every pixel outside that bar and its value label is
+identical, and build_pairs checks this for every pair: the changed pixels must lie inside edit_bbox, the
+union of the edited bar in both images. mark_bbox[role] is the bar and label in one image.
 
-Question kinds (cycled, so they are balanced):
-  argmax   "Which <noun> has the highest <measure>?"  edit: raise another bar 20–35 % above the old maximum
-  argmin   "Which <noun> has the lowest <measure>?"   edit: lower another bar to 45–65 % of the old minimum
-  compare  "Is the <measure> of A higher than that of B?"  edit: move A to the other side of B (gap ≥ 15 % of the
-           maximum before; the new value 25–40 % beyond B);
-           half the originals answer Yes and half No
-Margins: the original answer must be clear too (top-1 ≥ 1.12 × top-2 for argmax, and so on). Values are
-rounded to what the value label prints, so the label states the plotted value.
+Question types, used in turn:
+    argmax   which item is highest. Another bar is raised 20 to 35 % above the old maximum.
+    argmin   which item is lowest. Another bar is lowered to 45 to 65 % of the old minimum.
+    compare  is A higher than B. A is moved to the other side of B. Half the originals answer yes.
+The original answer must also be clear, for example the top value at least 1.12 times the second. Values are
+rounded to what the label prints.
 
-Sources:
-  synthetic       tables generated from word lists with a seed (default; no external data).
-  chartqa_tables  the underlying CSV tables of ChartQA (Masry et al., Findings of ACL 2022), re-plotted with
-                  the same code. ChartQA is GPL-3.0; its use is being cleared by the human
-                  (decisions/0008). The CSV layout is not documented on the release pages (checked
-                  2026-11-26): this reader assumes a header row, category labels in the first column and
-                  numbers in the next one. Check it on a few real files before relying on it.
-"""
+Table sources:
+    synthetic       generated from word lists with a seed (the default, no external data)
+    chartqa_tables  ChartQA's CSV tables (Masry et al., ACL Findings 2022), plotted with the same code.
+                    ChartQA is GPL-3.0 and the human is clearing its use (decisions/0008). The CSV layout is
+                    not documented: this reader expects a header row, names in the first column and numbers
+                    in the next. Check a few real files before relying on it."""
 from __future__ import annotations
 
 import csv
@@ -91,7 +86,7 @@ def synthetic_tables(n: int, seed: int) -> List[Table]:
         measure, unit, phrase = rng.choice(MEASURES)
         scale = rng.choice([1.0, 10.0]) if unit != "%" else 1.0
         values = [rng.uniform(10, 90) * scale for _ in labels]
-        d = _decimals([v * 1.4 for v in values])                   # room for the edit (≤ 1.35 × max)
+        d = _decimals([v * 1.4 for v in values])                   # leaves room for the edited value (up to 1.35 times the maximum)
         out.append(Table(f"syn{seed}-{i:04d}", noun, measure, unit, phrase, labels,
                          [_round(v, d) for v in values], "synthetic"))
     return out
@@ -106,8 +101,8 @@ def _num(s: str) -> Optional[float]:
 
 
 def read_chartqa_tables(tables_dir: str, n: int, seed: int) -> List[Table]:
-    """Up to n single-series tables (4–10 rows, positive values) from a directory of ChartQA CSVs,
-    walked in a seeded order of the sorted file names."""
+    """Up to n single series tables (4 to 10 rows of positive values) from a folder of ChartQA CSV files, read in a
+    seeded order."""
     files = sorted(Path(tables_dir).glob("*.csv"))
     if not files:
         raise FileNotFoundError(f"no .csv tables in {tables_dir}")
@@ -199,11 +194,9 @@ def question_for(table: Table, kind: str, plan: Dict[str, Any]) -> str:
 def render_bar_chart(labels: Sequence[str], values: Sequence[float], *, orient: str, title: str, axis_label: str,
                      vmax: float, decimals: int, path: Path, size: Tuple[int, int] = (800, 600),
                      dpi: int = 100) -> List[Tuple[float, float, float, float]]:
-    """Draw a bar chart; return each bar's box (bar ∪ value label) in pixels, [x0, y0, x1, y1], top-left origin.
-
-    Uses the object API (no pyplot state) and matplotlib's default style, so the output depends only on
-    the arguments and the matplotlib/FreeType versions (recorded in the manifest).
-    """
+    """Draw a bar chart and return each bar's box (bar and value label) in pixels, [x0, y0, x1, y1], from the top
+    left. The output depends only on the arguments and the matplotlib and FreeType versions, which the manifest
+    records."""
     import matplotlib
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.figure import Figure
@@ -271,7 +264,7 @@ def diff_box(a: Path, b: Path) -> Optional[Tuple[int, int, int, int]]:
 
 def build_pairs(tables: Sequence[Table], out_dir: str, n_pairs: int, seed: int,
                 size: Tuple[int, int] = (800, 600), dpi: int = 100) -> Dict[str, Any]:
-    """Render up to n_pairs pairs into out_dir (images/, pairs.jsonl, manifest.json); verify each one."""
+    """Draw up to n_pairs pairs into out_dir (images/, pairs.jsonl, manifest.json) and check each one."""
     import matplotlib
 
     out = Path(out_dir)
@@ -373,8 +366,8 @@ _YESNO = re.compile(r"(?<![A-Za-z])(yes|no)(?![A-Za-z])", re.IGNORECASE)
 
 
 def score_chart(text: str, gold: str, kind: str, labels: Sequence[str]) -> Dict[str, Any]:
-    """Answer after </think> (the \\boxed{} content if any). A missing </think> (trace cut by the cap) is
-    no answer. Labels: the distinct labels mentioned; one → that label; several → the first, flagged."""
+    r"""Score the answer after </think> (inside \boxed{} if present). A trace cut before </think> has no answer. If
+    several labels are mentioned the first one counts and the row is flagged."""
     from ..eval.scoring import last_boxed
 
     if "</think>" not in text:

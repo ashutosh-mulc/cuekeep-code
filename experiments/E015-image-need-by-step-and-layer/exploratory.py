@@ -1,15 +1,14 @@
-"""E015, exploratory follow-up (decided 2026-12-22, after the results; NOT pre-registered; it decides nothing).
+"""E015, exploratory follow-up (decided 2026-12-22, after the results, NOT pre-registered, it decides nothing).
 
 Why: G16's A1 ratio is relative (hidden from step t against hidden from step 0, on the steps from t), so it says
 how much of the late need the text carries. It does not say where in the trace the need is large. This splits the
 KL of the pass that hides the image from step 0 into the fixed thinking segments:
 
-  per-step mean KL in each segment, the segment's share of all KL mass, and its share of all thinking steps,
-  pooled over traces (the null pass, the masked kernel with nothing hidden, beside it as the round-off level).
+  mean KL per step in each segment, the segment's share of all KL mass, and its share of all thinking steps,
+  pooled over traces (the null pass, the masked kernel with nothing hidden, is beside it as the round off level).
 
 Usage (from the repo root): python experiments/E015-image-need-by-step-and-layer/exploratory.py
-Reads results/map/results.jsonl and writes results/exploratory.md.
-"""
+Reads results/map/results.jsonl and writes results/exploratory.md."""
 from __future__ import annotations
 
 import json

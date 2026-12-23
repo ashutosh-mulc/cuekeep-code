@@ -14,6 +14,6 @@ warmup_frac: 0.05             # the static set is chosen from the first 5% of sa
 gate:
   region_size: 4
   budget: 0.10
-  min_gap: 0.10               # pass: median (dynamic − static) coverage ≥ 0.10 on at least one dataset
-  kill_gap: 0.05              # below this on every dataset: recall has no edge over pruning once → human
+  min_gap: 0.10               # pass: median coverage of dynamic minus static is at least 0.10 on at least one dataset
+  kill_gap: 0.05              # below this on every dataset, recall has no edge over pruning once, and the human decides
   max_lag1_gap: 0.05          # on dense windows, 1-step-lagged coverage within 0.05 of dynamic

@@ -28,7 +28,7 @@ def share_at(rows: Rows, cap: int) -> float:
 
 
 def compare(a: Rows, b: Rows, cap: int, measure=right_at) -> Dict[str, Any]:
-    """a − b in points over the problems both have, at token cap `cap`."""
+    """a minus b in points over the problems both have, counting only traces that fit within `cap` tokens."""
     from .gate_analysis import _paired
     x, y, unpaired = _paired(a, b)
     xa, ya = [measure(r, cap) for r in x], [measure(r, cap) for r in y]
@@ -131,7 +131,7 @@ def analyze_g25(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str
 
 
 def _sign(c: Dict[str, Any], alpha: float = 0.05) -> str:
-    """win / loss when the CI excludes 0 and McNemar agrees; otherwise unresolved."""
+    """"win" or "loss" when the confidence interval excludes 0 and McNemar's test agrees, else "unresolved"."""
     if c["lo"] > 0 and c["p"] < alpha:
         return "win"
     if c["hi"] < 0 and c["p"] < alpha:

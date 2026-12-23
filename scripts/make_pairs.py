@@ -1,15 +1,14 @@
 #!/usr/bin/env python
-"""Build the counterfactual chart pairs for gate G12 (and G13's key regions).
+r"""Build the counterfactual chart pairs for gate G12 (and the key regions of G13).
 
     python scripts/make_pairs.py --out data/chart_pairs/synthetic-v1 --n 100 --seed 20261126
     python scripts/make_pairs.py --out data/chart_pairs/chartqa-v1 --source chartqa_tables \
         --tables-dir <ChartQA Dataset>/test/tables --n 100 --seed 20261126      # only once ChartQA is cleared
 
-Writes <out>/images/*.png, pairs.jsonl and manifest.json, and checks every pair (only the edited mark's
-pixels differ; the gold answer flips). `--expect-sha` compares the manifest's pixel digest with the one
-recorded on the laptop. A mismatch is a warning, not an error: a different FreeType build can move pixels,
-and the per-pair checks above still hold.
-"""
+Writes <out>/images/*.png, pairs.jsonl and manifest.json, and checks every pair (only the pixels of the edited
+mark differ and the gold answer flips). `--expect-sha` compares the manifest's pixel digest with the one recorded
+on the laptop. A mismatch is a warning and not an error: a different FreeType build can move pixels, and the
+checks on each pair still hold."""
 from __future__ import annotations
 
 import argparse

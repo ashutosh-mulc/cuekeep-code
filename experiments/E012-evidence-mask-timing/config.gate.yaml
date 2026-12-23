@@ -1,7 +1,7 @@
 # Gate G13 (the plan's gate 3): if the key evidence disappears partway through reasoning, does the answer change?
-# Needs G12 passed and G12's finished `full` run (source_run below). Then: ./ck run E012 --gpus 0
-#   On the server the ledger still says G12 pending; ./ck accepts G12 when runs/E011-.../analysis computed
-#   gate/pass true, and records that in every run's config. The gate analysis runs at the end.
+# It needs G12 passed and G12's finished `full` run (source_run below). Then run: ./ck run E012 --gpus 0
+# On the server the ledger still says G12 pending. ./ck accepts G12 when runs/E011-.../analysis computed
+# gate/pass true, and records that in every run's config. The gate analysis runs at the end.
 extends:
   - configs/base.yaml
   - configs/model/qwen3_vl_4b_thinking.yaml
@@ -19,11 +19,11 @@ n_items: 30                            # the first 30 pairs (pair order) that fu
 require_correct_both: true
 role: edit                             # the edited image: the edited mark decides its answer by construction
 probe:
-  layers: [1, 18, 35]                  # per-step rvis_cos and key-region attention mass (steps.jsonl.gz); plus entropy
+  layers: [1, 18, 35]                  # rvis_cos and the attention mass on the key region at each step (steps.jsonl.gz), plus entropy
 
 condition: full
 conditions:
-  full:     {kind: full}                                          # rerun with the probe; determinism check vs G12
+  full:     {kind: full}                                          # rerun with the probe. It is also a determinism check against G12
   key-f0:   {kind: region_mask, region: key, from_frac: 0.0}
   key-f25:  {kind: region_mask, region: key, from_frac: 0.25}
   key-f50:  {kind: region_mask, region: key, from_frac: 0.5}

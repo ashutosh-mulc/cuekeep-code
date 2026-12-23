@@ -2,8 +2,7 @@
 
 Items, prompts and dataset settings come from G11's full run of the condition's arm (`source_runs.<arm>`), so
 the problems and prompts are exactly G11's. The reference answer, trace length T_ref and token ids are that
-run's too. The mask starts at t = floor(from_frac × T_ref). One condition per run (`./ck run E013`).
-"""
+run's too. The mask starts at t = floor(from_frac x T_ref). Each run is one condition (`./ck run E013`)."""
 from __future__ import annotations
 
 import json

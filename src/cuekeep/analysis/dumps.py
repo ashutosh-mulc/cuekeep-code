@@ -1,26 +1,23 @@
-"""The KV dump format, shared by E001 (stand-in fidelity) and E003 (attention shift).
+"""The key/value dump format shared by E001 (stand-in fidelity) and E003 (attention shift).
 
-One dump captures everything both gates need, and it is small. Visual KV does not change during
-decoding, so it is stored once per (sample, layer). The text and generated keys enter only through
-their summed contribution to each query's attention, so each sampled decode step stores a
-log-sum-exp and one mean value vector instead of the text KV (see `pooling.summarize_other`).
+The image keys and values do not change during decoding, so they are stored once per sample and layer. The
+text keys matter only through their total contribution to each query's attention, so each sampled step stores
+a log sum and one mean value vector instead of all text keys (see pooling.summarize_other).
 
-A dump is a directory of `.pt` files (or a single file). Each file holds one unit dict or a list of them:
+A dump is a folder of .pt files or a single file. Each file holds one unit dictionary or a list of them:
+    sample_id, dataset : str      layer : int
+    kind      "spread" (steps across the trace) or "dense" (consecutive steps)
+    grid      (h, w), the merged token grid of the image
+    rope      "post" or "pre": whether k was captured after or before position rotation
+    k, v      [kvh, n_vis, d], the image keys and values at this layer
+    steps     [S], the decode step of each sampled query
+    q         [heads, S, d], the decode queries after normalisation and rotation
+    other_lse [heads, S], log sum of the attention weights on all non image keys at that step
+    other_out [heads, S, d], their weighted mean value
+    attn_out  [heads, S, d], optional, the model's own attention output, used to check the capture
 
-    sample_id : str            dataset : str             layer : int
-    kind      : "spread" | "dense"         spread over the trace, or a window of consecutive steps
-    grid      : (h, w)         merged-token grid of the (single) image
-    rope      : "post" | "pre" whether k was captured after or before rotary embedding
-    k, v      : [kvh, n_vis, d]            visual KV at this layer (bf16 is fine)
-    steps     : LongTensor [S]             decode-step index of each sampled query
-    q         : [heads, S, d]              decode queries, post-norm and post-RoPE
-    other_lse : [heads, S]                 logsumexp of scale·q·k over all non-visual keys visible at that step
-    other_out : [heads, S, d]              their attention-weighted mean value (same scale, softmax over those keys)
-    attn_out  : [heads, S, d]  (optional)  the model's true per-head attention output, for the capture check
-
-Size: about 4 KB per visual token per (sample, layer) in bf16 for Qwen3-VL-4B (8 KV heads × 128 × K+V),
-plus about 16 KB per sampled step. 8,000 visual tokens and 64 steps come to about 34 MB per unit.
-"""
+One unit takes about 4 KB per image token in bf16 for Qwen3-VL-4B, plus about 16 KB per sampled step. 8,000
+image tokens and 64 steps come to about 34 MB."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -44,15 +41,12 @@ def iter_dump(path: Union[str, Path]) -> Iterator[Dict[str, Any]]:
 
 
 def to_unit(u: Dict[str, Any], device: Union[str, torch.device] = "cpu") -> Dict[str, Any]:
-    """Normalise a raw unit to the grouped form the experiments use.
+    """Turn a raw unit into the grouped form the experiments use: k and v [kvh, n, d], q [kvh, Q, d], other_lse and
+    other_out (or None), grid, the number of decode steps S, the stride between samples, kind and name.
 
-    Output: k, v [kvh, n, d]; q [kvh, Q, d]; other_lse [kvh, Q] or None; other_out [kvh, Q, d] or None;
-    grid; steps (S, the number of decode steps); stride (decode steps between samples); kind; name. With GQA, query head h belongs to KV head h // grp,
-    so [heads, S, ·] reshapes to [kvh, grp·S, ·], and the decode step of grouped query j is j % S.
-
-    Units that carry text KV (`text_k`, `text_v`, with q already grouped [kvh, Q, d]), as the synthetic
-    generator produces, are summarised here, so both sources share one code path.
-    """
+    With grouped attention, query head h belongs to key head h // grp, so [heads, S, ...] becomes
+    [kvh, grp x S, ...] and query j belongs to decode step j % S. Units that carry all text keys, as the synthetic
+    generator writes them, are summarised here so both sources share one code path."""
     k, v = u["k"].to(device).float(), u["v"].to(device).float()
     kvh, _, d = k.shape
     q = u["q"].to(device).float()
@@ -73,7 +67,7 @@ def to_unit(u: Dict[str, Any], device: Union[str, torch.device] = "cpu") -> Dict
         steps = int(u.get("steps_per_group", q.shape[1]))
     st = u.get("steps")
     stride = int(torch.as_tensor(st).diff().float().median()) if st is not None and len(st) > 1 else None
-    kind = u.get("kind") or ("dense" if stride == 1 else "spread")   # dumps store kind; old units infer it
+    kind = u.get("kind") or ("dense" if stride == 1 else "spread")   # dumps store kind, older units imply it
     name = u.get("name") or (f"{u.get('dataset', '?')}/{u.get('sample_id', '?')}/L{u.get('layer', '?')}"
                              f"/{u.get('rope', 'post')}/{kind}")
     return {"k": k, "v": v, "q": q, "other_lse": lse, "other_out": out, "grid": tuple(u["grid"]),

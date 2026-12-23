@@ -1,36 +1,21 @@
-"""PagedVisualCache: GPU-resident pooled stand-ins + capped slot pool + pinned host store.
+"""PagedVisualCache keeps one pooled stand-in per image region on the GPU, a fixed number of slots for exact
+tokens, and everything else in pinned host memory. Part of the paging work, which was dropped
+(decisions/0009). Storage, paging policy and attention inputs are tested on CPU, MPS and CUDA.
 
-Status (2026-11-16): storage, paging policy, the fetch/commit protocol and attention-input assembly
-are implemented and tested on CPU, MPS and (on the server) CUDA. G5 round 1 changes: persistent
-device buffers (attention inputs are views; no per-step concatenation) and batched scoring across
-layers (`queue_query` + `end_step`: one host sync per refresh instead of one per layer). The hookup
-to HF transformers attention is in `hf_adapter.py` (stub).
+Attention sees each paged layer as
+    [ text and generated tokens | R stand-ins | C slots of up to max_m exact tokens ]
+with an added mask row of
+    [ 0 ... | log(region size), or -inf for a committed region | 0 for used slot tokens, -inf otherwise ]
+so ordinary attention computes exactly pooling.attend_mixed.
 
-How this maps onto HF attention
--------------------------------
-For each paged layer, the key/value sequence handed to attention is
-
-    [ text/generated tokens | R pooled stand-ins | C slots × max_m exact tokens ]
-
-with an additive float mask row of
-
-    [ 0 ...                 | log m_R, or -inf if R is committed | 0 for valid slot tokens, -inf otherwise ]
-
-so eager and SDPA attention compute exactly `pooling.attend_mixed`, with no kernel changes.
-
-Fetch/commit protocol (per layer, per decode step t)
-----------------------------------------------------
-1. `step(layer, q, t, other_lse)`: score the regions, plan fetches and evictions. An evicted region's
-   stand-in is re-enabled at once (on the compute stream). Each fetch is issued as an async H2D copy
-   on a side stream, which first waits for compute already queued, so a reused slot is never
-   overwritten while an earlier attention still reads it. Fetches stay *pending*.
-2. `commit(layer, t)`: every pending fetch with `ready_step <= t` becomes visible. The compute
-   stream waits on that fetch's CUDA event (a GPU-side wait, with no host sync), then the slot length
-   and the committed bit are set.
-3. `attention_inputs(layer)`: K, V and bias, built only from committed regions.
-With `lookahead = 1`, a fetch decided at step t is used from step t+1, so its copy overlaps step t's
-compute. With `lookahead = 0`, it is used in the same step, and the GPU stalls until the copy lands.
-"""
+For each paged layer and decode step t:
+    1. step(layer, q, t, other_lse) scores the regions and plans fetches and evictions. An evicted region's
+       stand-in comes back at once. A fetch is copied to the GPU on a side stream that first waits for the
+       work already queued, so a slot is never overwritten while still being read.
+    2. commit(layer, t) makes the fetches that are due visible.
+    3. attention_inputs(layer) returns keys, values and mask for committed regions only.
+With lookahead 1 a fetch decided at step t is used from step t+1, so copying overlaps computing. With
+lookahead 0 it is used at once and the GPU waits for the copy."""
 from __future__ import annotations
 
 import math
@@ -141,26 +126,24 @@ class PendingFetch:
 
 @dataclass
 class LayerVisualStore:
-    """Visual KV of one layer.
+    """The visual cache of one layer.
 
-    Device memory is two persistent buffers, laid out sequence-major: rows [0, R) hold the pooled
-    stand-ins and rows R + j·max_m … hold slot j. `bias` [R + C·max_m] is the matching additive
-    attention bias. Fetches, commits and evictions update these in place, so building the attention
-    inputs costs nothing per step (views only).
-    """
+    The GPU holds two fixed buffers. Rows 0 to R-1 are the stand-ins and the rows after them are the slots. A
+    matching mask vector of the same length is kept up to date. Fetches and evictions change these in place, so
+    building the attention inputs costs nothing per step."""
     pooled: PooledRegions                 # on device (keys/values also live in buf rows [0, R))
-    host_k: Tensor                        # [n_vis, kvh, d] CPU, tokens grouped by region; pinned on CUDA
+    host_k: Tensor                        # [n_vis, kvh, d] on the CPU, grouped by region, pinned when CUDA is used
     host_v: Tensor
     region_start: List[int]               # offset of each region in host_k / host_v
     region_len: List[int]
-    buf_k: Tensor                         # [R + C·max_m, kvh, d] on device
+    buf_k: Tensor                         # [R + C x max_m, kvh, d] on the device
     buf_v: Tensor
-    bias: Tensor                          # [R + C·max_m] float32 on device
+    bias: Tensor                          # [R + C x max_m] float32 on the device
     num_regions: int
     capacity: int
     max_m: int
     committed: Tensor                     # [R] bool, CPU: exact KV usable by attention
-    slot_len: Tensor                      # [C] long, CPU: valid tokens per slot; 0 while empty or pending
+    slot_len: Tensor                      # [C] long on the CPU: tokens in each slot, 0 while empty or waiting
     pending: List[PendingFetch] = field(default_factory=list)
 
     @property
@@ -177,19 +160,12 @@ class LayerVisualStore:
 
 
 class PagedVisualCache:
-    """Per-layer visual KV store. Text KV stays in the HF cache; this class owns only visual KV.
+    """The visual key/value cache of every paged layer. Text stays in the Hugging Face cache.
 
-    Two ways to drive it per decode step t:
-    - per layer: `step(layer, q, t, other_lse)` scores and plans that layer immediately;
-    - batched (G5 round 1): `queue_query(layer, q, other_lse)` for every layer during the forward,
-      then `end_step(t)` once: one batched scoring call and one host sync for all layers, every
-      `refresh_every` steps. With `lookahead >= 1` this is the same protocol, since fetches decided
-      at step t are only used from step t + lookahead.
-    In both cases call `commit(layer, t)` before reading `attention_inputs(layer)`.
-
-    Multiple images: concatenate their visual K/V in sequence order, build ids with
-    `pooling.region_ids_for_spans`, and ingest once per layer.
-    """
+    It can be driven per layer with step(layer, q, t, other_lse), or batched with queue_query() for every layer
+    during the forward pass and end_step(t) once, which scores all layers together. Either way call
+    commit(layer, t) before attention_inputs(layer). For several images, concatenate their keys and values and
+    build the region ids with pooling.region_ids_for_spans."""
 
     def __init__(self, cfg: dict, device: torch.device | str = "cuda"):
         self.cfg = cfg
@@ -204,7 +180,7 @@ class PagedVisualCache:
         self._queued: Dict[int, tuple] = {}
         self._stacked: Optional[tuple] = None   # (layers, PooledRegions stacked over layers)
 
-    # -- prefill ---------------------------------------------------------------------------
+    # ---- prefill
     def ingest(self, layer: int, k: Tensor, v: Tensor, region_ids: Tensor) -> None:
         """k, v: [kvh, n_vis, d], all visual KV of the request at `layer` (batch size 1)."""
         if layer in self.layers:
@@ -229,7 +205,7 @@ class PagedVisualCache:
         buf_v[:R] = pooled.values.permute(1, 0, 2)
         bias = torch.full((rows,), float("-inf"), dtype=torch.float32, device=k.device)
         bias[:R] = pooled.log_m.to(k.device, torch.float32)
-        # The pooled table lives in the buffer rows; keep PooledRegions as views (no duplicate memory).
+        # The pooled rows live in the buffer, so keep views of them instead of copies.
         pooled = PooledRegions(buf_k[:R].permute(1, 0, 2), buf_v[:R].permute(1, 0, 2), pooled.counts,
                                pooled.log_m, pooled.cov_basis)
         self.layers[layer] = LayerVisualStore(
@@ -246,9 +222,10 @@ class PagedVisualCache:
         )
         self._stacked = None
 
-    # -- scoring ---------------------------------------------------------------------------
+    # ---- scoring
     def _aggregate(self, shares: Tensor) -> Tensor:
-        """[..., Q, R] per-(head, query) log shares → [..., R] (max, or log of the mean share)."""
+        """Combine the per head and per query shares [..., Q, R] into one score per region [..., R], as the maximum or
+        the log of the mean."""
         flat = shares.reshape(*shares.shape[:-3], -1, shares.shape[-1])
         if self.cfg.get("score_agg", "max") == "max":
             return flat.amax(-2)
@@ -286,7 +263,7 @@ class PagedVisualCache:
         self._stacked = (layers, stacked)
         return stacked
 
-    # -- decode ----------------------------------------------------------------------------
+    # ---- decoding
     def step(self, layer: int, q: Tensor, step: int, other_lse: Optional[Tensor] = None) -> None:
         """Score this layer's regions now, then plan and issue its fetches and evictions."""
         self._plan_and_fetch(layer, self.region_scores(layer, q, other_lse).detach().float().cpu(), step)
@@ -371,13 +348,13 @@ class PagedVisualCache:
         st.pending = keep
         return done
 
-    # -- attention inputs ------------------------------------------------------------------
+    # ---- attention inputs
     def attention_inputs(self, layer: int) -> Tuple[Tensor, Tensor, Tensor]:
-        """Visual K and V as [kvh, R + C·max_m, d] views, and the additive float32 bias [R + C·max_m]."""
+        """Visual keys and values as views of shape [kvh, R + C x max_m, d], and the float32 mask of the same length."""
         st = self.layers[layer]
         return st.buf_k.permute(1, 0, 2), st.buf_v.permute(1, 0, 2), st.bias
 
-    # -- accounting ------------------------------------------------------------------------
+    # ---- memory accounting
     def gpu_bytes(self) -> int:
         """Device bytes held for visual KV: the persistent buffers (pooled rows + slots), bias, covariance."""
         total = 0

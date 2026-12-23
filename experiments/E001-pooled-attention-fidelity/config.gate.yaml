@@ -18,10 +18,10 @@ sweep:
   oracle_benefit: true
   oracle_max_regions: 256
 
-gate:                         # pass thresholds; the runner writes the verdict to summary["gate/pass"]
+gate:                         # pass thresholds. The runner writes the verdict to summary["gate/pass"]
   capture_max_rel_err: 0.01   # 1. recomputed attention matches the model's recorded output
-  logm_helps_min_frac: 0.80   # 2. the log m bias lowers all-pooled error in ≥ 80% of units, at every g
+  logm_helps_min_frac: 0.80   # 2. the log m bias lowers the all pooled error in at least 80% of units, at every g
   budget: 0.25                # 3. with the oracle top 25% of regions exact and the rest pooled ...
   region_sizes: [2, 4]
-  max_rel_err: 0.10           #    ... median output error ≤ 0.10
-  min_frac: 0.75              #    ... in ≥ 75% of units, and stand-ins beat dropping in ≥ 75% of units
+  max_rel_err: 0.10           # ... median output error of at most 0.10
+  min_frac: 0.75              # ... in at least 75% of units, and stand-ins beat dropping in at least 75% of units

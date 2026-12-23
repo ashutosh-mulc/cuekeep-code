@@ -1,68 +1,59 @@
-"""Hide visual keys from chosen queries during free-running generation (gates G11–G13, decisions/0008).
+"""Hide image tokens from chosen steps while the model generates.
 
-`VisualKeyMasking` temporarily wraps the attention function that the text layers dispatch to
-(`ALL_ATTENTION_FUNCTIONS["sdpa"]`, as in analysis/capture.py). Per call it lets *observers* read that
-layer's queries and keys (rankings, triggers, per-step logs). It also lets one *policy* name visual keys
-that some query rows must not see. The KV stays in memory: pruning here is masking. That matches
-FastV's attention-mask variant and lets DSTP re-admit tokens. It does not save memory or time.
+Nothing is removed from memory. "Pruning" here means attention masking: a hidden token keeps its cached
+key and value, but the chosen rows cannot attend to it. This matches the mask variant of FastV and lets
+DSTP bring tokens back later. It saves no memory and no time.
 
-Exactness. A call in which the policy hides nothing goes straight to the model's own kernel, so an empty
-policy reproduces the full model bit for bit (tested). Otherwise the call is computed as usual. The rows
-whose causal window contains a hidden key are then recomputed through the same kernel with a boolean mask
-(True = attend), and only those rows are replaced.
+How it works
+    VisualKeyMasking wraps the attention function of the text layers while generate() runs. In each layer
+    it lets "observers" read the queries and keys (rankings, DSTP's trigger, per step logs) and lets one
+    "policy" say which image tokens which rows must not see. A call in which nothing is hidden goes straight
+    to the model's own kernel, so an empty policy gives exactly the full model. Otherwise only the rows that
+    could see a hidden token are computed again with a boolean mask (True means attend).
 
-Positions are KV-sequence indices. A call with n queries and L keys (cache included) has its queries at
-positions L−n … L−1. Decode step s (0-based) is the query at position P−1+s, where P is the prompt length.
-That query predicts generated token s, so step 0 is the last prompt row of the prefill call (as in
-analysis/capture.py). A generation of T tokens runs steps 0 … T−1.
+Positions and steps
+    P is the prompt length. Decode step s (starting at 0) is the query at position P-1+s, and it predicts
+    generated token s. So step 0 is the last prompt token, computed in the prefill call.
 
-Policies:
-  FastV       Ranks the visual tokens once, in prefill, by the last prompt token's attention at layer K−1:
-              softmax over all keys, mean over heads, image columns, top round(r·N_v) kept. From layer K on,
-              every query sees only the kept tokens. This follows the official FastV code
-              (pkunlp-icler/FastV, LlamaModel.forward, read 2026-11-26): 0-based layers, ranking from the
-              previous layer's attention, last query row only.
-  DSTP        FastV plus the decode-time trigger of Kim et al. (arXiv 2604.12358 v2, Sec. 4, Algorithm II).
-              At each decode step whose window is closed, s = cos(a_anchor, a_step). Both vectors are
-              softmaxes over the *retained* visual keys (Eq. 4–5), computed per head and then averaged
-              over heads. The anchor is the last prompt token's query. If s < τ, score every visual token as in
-              Eq. 6 (`reselect_scores`): the retained and the reserved tokens are each softmaxed over their own
-              keys by Eq. 4 and the two vectors are concatenated (Algorithm II lines 13 and 17). Take the top-k
-              of that. (Runs before 2026-12-22 used one softmax over all visual keys instead; `reselect="joint"`
-              reproduces them.) Their union with the prefill
-              set (k ≤ k* ≤ 2k, Eq. 7) is active for the L steps after the trigger, l+1 … l+L: Fig. 6(b) feeds the
-              set chosen at step l to step l+1 (`apply_from="next"`). Then the prefill set is restored. (Runs
-              before 2026-12-23 used steps l … l+L−1; `apply_from="same"` reproduces them.) Detection is skipped while the window is open, so a trigger neither resets nor
-              extends it. The same set applies to every layer ≥ K (Appendix N).
-              Choices the paper leaves open (recorded in decisions/0008): the signal is read at layer
-              `signal_layer` (default K−1, FastV's ranking layer), and heads are averaged after the softmax.
-  RegionMask  Hides a fixed set of visual tokens from every query at position ≥ P−1+t, in all layers or only in
-              the given `layers`.
-  KeepSet     FastV's masking with a kept set fixed before the prefill: a random set, or DivPrune's max-min
-              diversity set over the projector output (E016–E020, "where vs what").
-  NullMask    Hides nothing, but sends the rows from step t through the boolean-mask path: the kernel round-off
-              floor of a masked pass (E015).
-  TeacherForcedDSTP
-              DSTP's schedule replayed along a fixed trace in one teacher-forced pass (E015). Its signal layer is
-              K−1 and nothing is masked below layer K, so the signal-layer queries of a fixed trace do not depend
-              on the masking: the whole schedule (scores, triggers, re-admitted tokens) is computed from that one
-              call, then applied per query row in the layers ≥ K. Variants keep only some of DSTP's windows
-              (early / late), or place the same number of windows at random steps.
-  FastVCutoff FastV, and from decode step t on the whole image hidden from every query in every layer (E022:
-              E013's image cutoffs on a pruned view).
-  RegionWindow
-              RegionMask for decode steps [t, t + w) only; the region is visible again from t + w on (E015
-              Amendment 2: a hide-and-return window).
-  QuestionBlock
-              The prompt's text rows after the image (the question and the chat template, up to step 0's row)
-              cannot see the image in any layer, so the question cannot carry what it read into the trace.
-              Optionally the image is also hidden from decode step t on (E015 Amendment 2: the leak through the
-              question).
+Policies
+    FastV       Ranks the image tokens once, during the prefill, by the attention of the last prompt token at
+                layer K-1 (softmax over all keys, averaged over heads). It keeps the best round(r * N_v) of
+                the N_v image tokens and hides the rest from layer K on. This follows the official code
+                (pkunlp-icler/FastV, LlamaModel.forward, read 2026-11-26), with 0 based layers.
+    DSTP        FastV plus the trigger of Kim et al. (arXiv 2604.12358 v2, Section 4, Algorithm II).
+                While no window is open, each step computes s = cos(a_anchor, a_step). Both vectors are
+                softmaxes over the kept image tokens only (equations 4 and 5), computed per head and then
+                averaged. The anchor is the last prompt token. When s < tau, every image token is scored
+                again (equation 6, see reselect_scores) and the best k are added to the kept set (equation 7).
+                The larger set is used for the next L steps, l+1 to l+L, because Figure 6(b) passes the set
+                chosen at step l to step l+1. Then the kept set is restored. Detection pauses while the window
+                is open. The same set applies to every layer from K on (Appendix N).
+                Two options exist only to reproduce older runs: reselect="joint" (one softmax over all image
+                tokens, used before 2026-12-22) and apply_from="same" (the window starts at step l, used
+                before 2026-12-23).
+                The paper leaves two choices open (decisions/0008). The signal is read at layer signal_layer
+                (default K-1, the FastV ranking layer), and heads are averaged after the softmax.
+    RegionMask  Hides a fixed set of image tokens from every step at or after t, in all layers or only in the
+                given ones.
+    KeepSet     FastV's masking with a kept set chosen before the prefill: a random set, or DivPrune's most
+                diverse set of projector outputs (E016 to E020).
+    NullMask    Hides nothing but still sends the rows through the boolean mask path. It measures the rounding
+                noise of a masked pass (E015).
+    TeacherForcedDSTP
+                Replays DSTP's schedule on a fixed trace in a single pass (E015). The signal layer lies below
+                the first masked layer, so the whole schedule can be computed from that layer and then applied
+                row by row. Variants keep only the early or the late windows, or place the same number of
+                windows at random steps.
+    FastVCutoff FastV, and from step t on the whole image hidden from every step in every layer (E022).
+    RegionWindow
+                RegionMask for the steps from t up to t+w only. The region is visible again afterwards (E015).
+    QuestionBlock
+                The prompt text after the image (the question and the chat template) cannot see the image, so
+                it cannot carry what it read into the reasoning. The image can also be hidden from step t on.
 
-A policy whose rows differ inside one call (a teacher-forced pass, or a prefill that spans its change) returns
-the per-row form of `HiddenSpec`; one-row decode calls get the plain form. Both are tested against each other
-(a teacher-forced pass equals decoding under the same policy).
-"""
+A policy normally hides the same tokens from every row of a call. When the rows of one call differ (a teacher
+forced pass, or a prefill that crosses the change), it returns one mask per row. Tests check that both forms
+give the same result."""
 from __future__ import annotations
 
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
@@ -73,15 +64,17 @@ from torch import Tensor
 
 from ..analysis.capture import _text_attention_modules
 
-HiddenSpec = Tuple[int, Tensor, int]      # (first affected row position, hidden keys: bool [L], or bool [rows, n_vis] per
-                                         # query row from that position on; first hidden key position)
+# What a policy asks to hide in one attention call: (first affected row position, hidden tokens, first
+# position of a hidden token). The hidden tokens are a boolean vector over all keys, or a
+# [rows, image tokens] matrix with one row per query row.
+HiddenSpec = Tuple[int, Tensor, int]
 
 
 def head_softmax(q: Tensor, k: Tensor, scale: float) -> Tensor:
-    """Per-head attention of one query over a set of keys, in float32.
+    """The attention of one query over a set of keys, one softmax per head, in float32.
 
-    q [H, d]; k [kvh, n, d] (GQA: head h uses kv head h // (H / kvh), as in HF `repeat_kv`) → [H, n].
-    """
+    q has shape [H, d] for H heads. k has shape [kvh, n, d], where several heads share one key/value head as in
+    Hugging Face's repeat_kv. The result has shape [H, n]."""
     H, d = q.shape
     kvh, n, _ = k.shape
     grp = H // kvh
@@ -90,7 +83,8 @@ def head_softmax(q: Tensor, k: Tensor, scale: float) -> Tensor:
 
 
 def multi_head_softmax(q: Tensor, k: Tensor, scale: float) -> Tensor:
-    """`head_softmax` for many queries at once: q [H, m, d]; k [kvh, n, d] → [H, m, n], float32."""
+    """head_softmax for m queries at once. q has shape [H, m, d], k has shape [kvh, n, d], and the result has
+    shape [H, m, n] in float32."""
     H, m, d = q.shape
     kvh, n, _ = k.shape
     grp = H // kvh
@@ -103,15 +97,17 @@ APPLY_FROM = ("next", "same")             # DSTP: first step that sees the re-se
 
 
 def reselect_scores(q: Tensor, k: Tensor, keep: Tensor, scale: float, reselect: str = "per_set") -> Tensor:
-    """DSTP's importance of every visual token at a triggering step: q [H, d], k [kvh, n_vis, d] (all visual
-    keys, image order), keep bool [n_vis] (the prefill set) → [n_vis], heads averaged after the softmax.
+    """DSTP's score for every image token at a step where the trigger fires, averaged over heads.
 
-    "per_set"  Eq. 6 of arXiv 2604.12358 v2: a = [a_pruned, a_reserved], both "using Eq. 4" (Algorithm II, lines
-               13 and 17), so the retained and the reserved tokens are each softmaxed over their own keys and put
-               back in image order. The paper's choice; the default.
-    "joint"    One softmax over all visual keys (Eq. 1). What this repo ran before 2026-12-22 (E010, E011, E015);
-               kept to reproduce those runs.
-    """
+    q is the step's query [H, d]. k holds the keys of all image tokens [kvh, n_vis, d] in image order. keep is
+    the boolean vector of the tokens kept at the prefill. The result has one score per image token.
+
+    reselect="per_set" is the paper's equation 6 (arXiv 2604.12358 v2). The kept and the dropped tokens each
+    get their own softmax (Algorithm II, lines 13 and 17) and the two results are put back in image order.
+    This is the default.
+
+    reselect="joint" uses one softmax over all image tokens. This repo did that before 2026-12-22 (E010, E011,
+    E015), and the option stays so those runs can be reproduced."""
     if reselect == "joint":
         return head_softmax(q, k, scale).mean(0)
     if reselect != "per_set":
@@ -124,6 +120,7 @@ def reselect_scores(q: Tensor, k: Tensor, keep: Tensor, scale: float, reselect: 
 
 
 def _scale(module, query: Tensor) -> float:
+    """The attention scaling factor of a layer, usually 1 / sqrt(head dimension)."""
     return float(getattr(module, "scaling", query.shape[-1] ** -0.5))
 
 
@@ -142,12 +139,15 @@ class MaskPolicy:
         self._buf: Optional[Tensor] = None
 
     def observe(self, layer: int, module, query: Tensor, key: Tensor, pos0: int) -> None:
+        """Called for every attention layer with its queries and keys. pos0 is the position of the first query."""
         pass
 
     def hidden(self, layer: int, pos0: int, n: int, L: int, device) -> Optional[HiddenSpec]:
+        """What this layer call must hide, as a HiddenSpec, or None to run the model's own attention unchanged."""
         return None
 
     def visible_fraction(self, step: int) -> float:
+        """The share of image tokens that decode step `step` can see in the masked layers. Used for logging."""
         return 1.0
 
     def summary(self) -> Dict[str, object]:
@@ -164,6 +164,8 @@ class MaskPolicy:
 
 
 class FastV(MaskPolicy):
+    """Keep the image tokens the last prompt token attends to most, and hide the others from layer k_layer on.
+    With from_step=N the prompt and the first N steps still see the whole image."""
     name = "fastv"
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int, keep_ratio: float, k_layer: int = 2,
@@ -185,6 +187,7 @@ class FastV(MaskPolicy):
         self._first_hidden: Optional[int] = None
 
     def _rank(self, module, query: Tensor, key: Tensor) -> None:
+        """Choose the kept set from the last prompt token's attention in this layer."""
         a = head_softmax(query[0, :, self.P - 1], key[0, :, :self.P], _scale(module, query))   # [H, P]
         score = a.mean(0)[self.vs:self.ve]
         keep = torch.zeros(self.n_vis, dtype=torch.bool, device=score.device)
@@ -193,6 +196,7 @@ class FastV(MaskPolicy):
         self._set_active(keep)
 
     def _set_active(self, active: Tensor) -> None:
+        """Make `active` (a boolean vector over the image tokens) the set visible from now on."""
         self._active = active
         dropped = torch.nonzero(~active)
         self._first_hidden = self.vs + int(dropped[0]) if dropped.numel() else None   # one sync per change
@@ -221,6 +225,8 @@ class FastV(MaskPolicy):
 
 
 class DSTP(FastV):
+    """FastV that adds tokens back for a while when the attention over the kept tokens drifts from the prompt's.
+    See the module docstring for the rule."""
     name = "dstp"
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int, keep_ratio: float, k_layer: int = 2,
@@ -243,7 +249,7 @@ class DSTP(FastV):
         self._anchor: Optional[Tensor] = None
         self.scores: List[Tuple[int, float]] = []    # (step, s) at every step where detection ran
         self.triggers: List[int] = []                # steps at which a window opened
-        self.readmitted: List[int] = []              # tokens added by each trigger (k* − k)
+        self.readmitted: List[int] = []              # how many tokens each trigger added
 
     def observe(self, layer, module, query, key, pos0):
         super().observe(layer, module, query, key, pos0)
@@ -286,6 +292,7 @@ class DSTP(FastV):
                 self._switch(keep)                                                              # revert
 
     def _switch(self, active: Tensor) -> None:
+        """Change the visible set, either now or at the next step, depending on apply_from."""
         if self.apply_from == "same":
             self._set_active(active)
         else:
@@ -302,6 +309,7 @@ class DSTP(FastV):
 
 
 class RegionMask(MaskPolicy):
+    """Hide the given image token positions from every step at or after from_step."""
     name = "region_mask"
     count_layer = 0
 
@@ -337,7 +345,7 @@ class RegionMask(MaskPolicy):
 
 
 def keep_count(n_vis: int, keep_ratio: float) -> int:
-    """FastV's kept count, round(r·N_v) clipped to [1, N_v]; every 25 % selection method uses it (E016–E020)."""
+    """How many of n_vis tokens a keep ratio stands for, at least 1. Every 25 % selection method uses this count."""
     return min(int(n_vis), max(1, round(float(keep_ratio) * int(n_vis))))
 
 
@@ -350,11 +358,15 @@ def random_keep(n_vis: int, keep_n: int, seed: int) -> Tensor:
 
 
 def divprune_keep(features: Tensor, keep_n: int) -> Tensor:
-    """DivPrune's selection (Alvar et al., CVPR 2025, arXiv 2503.02175, Sec. 3.3 / Algorithm 1; written from the
-    paper, no code copied): greedy max-min diversity under the cosine distance d = 1 − cos. The first token is the
-    one whose distance to its nearest other token is largest; each next token is the remaining one farthest from
-    the kept set (its distance to the set = to its nearest kept token). `features`: [n_vis, d], the projector
-    output (the visual tokens as the LLM receives them). Returns bool [n_vis] on the features' device."""
+    """DivPrune's selection (Alvar et al., CVPR 2025, arXiv 2503.02175, Algorithm 1).
+
+    It builds a set of tokens that differ from each other as much as possible, with distance d = 1 - cosine.
+    The first pick is the token whose nearest neighbour is farthest away. Each next pick is the token farthest
+    from the set chosen so far, where the distance to the set means the distance to its closest member.
+
+    features has shape [n_vis, d] and holds the projector outputs, the image tokens as the language model
+    receives them. The result is a boolean vector of length n_vis. Written from the paper and later compared
+    with the authors' code (vbdi/divprune), which picks the same way."""
     x = F.normalize(features.float(), dim=-1)
     n = x.shape[0]
     keep_n = int(keep_n)
@@ -376,9 +388,11 @@ def divprune_keep(features: Tensor, keep_n: int) -> Tensor:
 
 
 class KeepSet(FastV):
-    """FastV's masking with a kept set chosen before the prefill (Random, DivPrune; E016–E020): the same layers
-    (K on), the same query rows (the prompt included) and the same count as FastV at the same ratio, so only
-    *which* tokens are kept differs. `k_layer` may be 0 (hidden in every layer, as DivPrune prunes before the LLM)."""
+    """FastV's masking with a kept set chosen before the prefill (random or DivPrune, E016 to E020).
+
+    The masked layers, the masked rows and the number of kept tokens are the same as FastV's at that ratio, so
+    only the choice of tokens differs. k_layer=0 hides the dropped tokens in every layer, which is where
+    DivPrune itself removes them (before the language model)."""
     name = "keep_set"
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int, keep: Tensor, k_layer: int = 2):
@@ -421,8 +435,8 @@ class NullMask(MaskPolicy):
 
 
 class FastVCutoff(FastV):
-    """FastV (keep r, ranked at layer K−1, masked from layer K on), then from decode step `cut_step` on the whole
-    image hidden from every query in every layer (E022). Before the cut it is FastV exactly."""
+    """FastV, and from decode step cut_step on the whole image is hidden from every step in every layer (E022).
+    Before the cut it behaves exactly like FastV."""
     name = "fastv_cutoff"
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int, keep_ratio: float, cut_step: int, k_layer: int = 2):
@@ -483,9 +497,10 @@ class RegionWindow(RegionMask):
 
 
 class QuestionBlock(MaskPolicy):
-    """The prompt's text rows after the image, [image end, P − 1), cannot see the image in any layer, so the
-    question and the chat template cannot carry what they read into the trace. Decode steps see the image, unless
-    `from_step` is set: then it is hidden from that decode step on, as `RegionMask` hides it (E015 Amendment 2)."""
+    """Hide the image from the prompt text that follows it (positions from the image end up to P-2).
+
+    The question and the chat template then cannot pass on anything they read from the image. Decode steps still
+    see the image unless from_step is set, in which case it is hidden from that step on (E015 Amendment 2)."""
     name = "question_block"
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int, from_step: Optional[int] = None):
@@ -523,12 +538,11 @@ class QuestionBlock(MaskPolicy):
 
 
 def random_windows(n_windows: int, n_steps: int, window: int, gen: torch.Generator, first: int = 1) -> List[int]:
-    """`n_windows` window starts in [first, n_steps), uniformly at random among placements whose starts are at
-    least window + 1 apart, as DSTP's own triggers are (detection resumes window + 1 steps after a trigger).
-    Fewer are returned when that many do not fit.
+    """Pick up to n_windows window starts in [first, n_steps) at random, at least window + 1 steps apart.
 
-    With u_k = s_k − first − k·window, the starts s_k map one to one onto sorted distinct u_k in [0, room), where
-    room = n_steps − first − (m − 1)·window; so a uniform m-subset of range(room) gives a uniform placement."""
+    That is the spacing of DSTP's own triggers, because detection resumes window + 1 steps after a trigger.
+    Fewer starts are returned when they do not all fit. To make every valid placement equally likely, the code
+    removes the required gaps, draws distinct positions in the smaller range and then puts the gaps back."""
     gap = window + 1
     m = max(0, min(int(n_windows), (n_steps - first + window) // gap))
     if m == 0:
@@ -539,14 +553,15 @@ def random_windows(n_windows: int, n_steps: int, window: int, gen: torch.Generat
 
 
 class TeacherForcedDSTP(FastV):
-    """DSTP's schedule replayed along a fixed trace, in one teacher-forced pass over prompt + trace[:T−1]
-    (rows P−1 … P+T−2 are decode steps 0 … T−1). See the module docstring; tested against `DSTP`.
+    """DSTP's schedule replayed on a fixed trace, in one pass over the prompt and the trace without its last token.
+    Rows P-1 to P+T-2 are decode steps 0 to T-1. Tests compare it with DSTP running step by step.
 
-    windows   "all": DSTP's own windows. "early" / "late": only the windows whose trigger step is < / ≥ `split`
-              (the two add up to "all"). "random": as many windows as DSTP opened, at random starts
-              (`random_windows`, seeded by `seed`); each re-admits the top-k of its own step's attention, as a
-              real trigger would. Only the timing is random.
-    """
+    windows chooses which windows are applied:
+        "all"     DSTP's own windows.
+        "early"   only the windows that start before step `split`.
+        "late"    only the windows that start at step `split` or later.
+        "random"  as many windows as DSTP opened, at random starts seeded by `seed`. Each one still adds the top
+                  tokens of its own step's attention, so only the timing is random."""
     name = "dstp_tf"
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int, keep_ratio: float, k_layer: int = 2,
@@ -651,16 +666,13 @@ class TeacherForcedDSTP(FastV):
 
 
 class StepProbe:
-    """Per-decode-step signals at chosen layers, for later analysis (G13, G14). Read-only.
+    """Log two attention signals at chosen layers for every decode step (G13, G14). It changes nothing.
 
-    rvis_cos  cosine between the step's attention over the visual tokens (softmax over visual keys, mean
-              over heads; DSTP Eq. 1) and the same vector for step 0 (the last prompt token). This is DSTP's
-              RVIS score (Sec. 3.1), unpruned.
-    key_mass  the step's attention mass on `key_positions`, from *unmasked* logits (softmax over all keys
-              up to the query, mean over heads). Under a region mask this is the attention the step would
-              give the hidden region, not what it actually receives (zero). In G14 the positions are the
-              whole image, so this is the step's attention mass on the image.
-    """
+    rvis_cos  cosine similarity between the step's attention over the image tokens (softmax over image tokens
+              only, averaged over heads) and that of step 0. This is DSTP's detection score without pruning.
+    key_mass  the share of the step's attention that falls on key_positions, computed without any mask. Under a
+              region mask this is what the step would give the hidden region, not what it receives. When the
+              positions are the whole image (G14), it is the step's attention on the image."""
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int, layers: Sequence[int],
                  key_positions: Optional[Sequence[int]] = None):
@@ -734,6 +746,8 @@ class VisualKeyMasking:
 
     @torch.no_grad()
     def _forward(self, base, module, query, key, value, attention_mask, **kwargs):
+        """The replacement attention function: show the call to observers and the policy, then mask only the rows
+        that need it."""
         layer = self.layer_of.get(id(module))
         if layer is None:                                              # vision tower
             return base(module, query, key, value, attention_mask, **kwargs)

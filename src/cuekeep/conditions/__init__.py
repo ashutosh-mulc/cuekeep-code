@@ -1,8 +1,8 @@
-"""Named visual-token conditions for free-running generation (gates G11–G13, research/decisions/0008).
+"""The named visual token conditions for free running generation (gates G11 to G13, decisions/0008).
 
-full, fastv, dstp, blank_image, blank_image_mean, region_mask. All write the same per-example schema
-(see runner.py). Masking hooks are in masking.py; box → token mapping and blank images in regions.py.
-"""
+The conditions are full, fastv, dstp, blank_image, blank_image_mean, region_mask and a few more in runner.py,
+which also defines the files every condition writes. masking.py hides tokens during generation.
+regions.py maps a pixel box to tokens and makes the blank images."""
 from .masking import DSTP, FastV, MaskPolicy, RegionMask, StepProbe, VisualKeyMasking, head_softmax
 from .regions import bbox_to_cells, blank_like, random_rect_like, rect_positions
 

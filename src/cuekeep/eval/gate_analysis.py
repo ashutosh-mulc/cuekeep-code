@@ -1,10 +1,9 @@
-"""Gate verdicts for G11–G15, computed from the condition runs (`./ck analyze`).
+"""Gate verdicts computed from the condition runs (`./ck analyze`).
 
-Each gate reads the finished run of every condition it needs (runs/<E###>/<condition>/, or the runs given
-explicitly), pairs
-rows by item id, and returns (markdown, summary). The summary holds `gate/*` values that decide the gate,
-with the thresholds taken from the experiment's config (`gate:` block), as pre-registered in its README.
-"""
+Each gate reads the finished run of every condition it needs (runs/<E###>/<condition>/, or the folders given
+with --runs), pairs their rows by item id and returns (markdown, summary). The summary holds the gate/* values
+that decide the gate. The thresholds come from the gate block of the experiment's config and were
+pre-registered in its README."""
 from __future__ import annotations
 
 import json
@@ -27,7 +26,7 @@ def _r(x: float) -> float:
 
 
 def _known_rate(rows: Rows, key: str) -> Optional[float]:
-    """Share of rows where `key` is true, among rows where it is known (not None); None if it is never known."""
+    """The share of rows where `key` is true, counting only rows where it is not None. None if it never is."""
     known = [r for r in rows if r.get(key) is not None]
     return sum(bool(r[key]) for r in known) / len(known) if known else None
 
@@ -183,12 +182,12 @@ def analyze_g11(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str
         md.append("**Verdict: incomplete** (the deciding arm needs the fastv and blank runs).")
         return "\n".join(md), out
     x, y, mismatch = _paired(fastv, blank)
-    d = paired_diff([r["correct"] for r in x], [r["correct"] for r in y])      # fastv − blank
+    d = paired_diff([r["correct"] for r in x], [r["correct"] for r in y])      # FastV minus blank
     gap = _r(100 * d["diff"])
     out.update({"gate/fastv_minus_blank_points": gap, "gate/fastv_minus_blank_ci": [100 * d["lo"], 100 * d["hi"]],
                 "gate/unpaired_items": mismatch})
     if gap <= g["priors_margin_points"]:
-        verdict = "priors"           # blank ≥ fastv − 5: the benchmark mostly measures priors for this model
+        verdict = "priors"           # the blank image is within 5 points of FastV, so this benchmark mostly tests guessing for this model
     elif gap >= g["image_matters_points"]:
         verdict = "image_matters"
     else:
@@ -373,9 +372,9 @@ def analyze_g13(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str
 # ----------------------------------------------------------------------------- G14: image-cutoff timing
 
 def same_answer(a: Any, b: Any, rel_tol: float = 0.01) -> bool:
-    """Two extracted answers match: both numeric with |a − b| ≤ rel_tol × max(1, |b|) (the MathVerse scorer's
-    tolerance: relative for |b| ≥ 1, absolute below 1), else equal as normalised strings (option letters).
-    No answer matches only no answer."""
+    """True when two extracted answers are the same. Numbers may differ by rel_tol of the second one (or by
+    rel_tol itself when it is below 1). Other answers must match as text. A missing answer only matches a
+    missing answer."""
     if a is None or b is None:
         return a is None and b is None
     try:
@@ -386,8 +385,8 @@ def same_answer(a: Any, b: Any, rel_tol: float = 0.01) -> bool:
 
 
 def repeated_ngram_share(tokens: Sequence[int], n: int = 8, window: int = 1000) -> float:
-    """Share of the n-grams starting in the last `window` tokens that repeat an n-gram seen earlier in that
-    window. A trace cycling with period p scores about 1 − p / window; varied text scores near 0."""
+    """How repetitive the end of a trace is: the share of n-grams in the last `window` tokens that already appeared
+    in that window. A trace stuck in a loop of period p scores about 1 - p / window, varied text scores near 0."""
     w = list(tokens[-window:])
     seen, rep, total = set(), 0, 0
     for i in range(len(w) - n + 1):
@@ -401,8 +400,8 @@ def repeated_ngram_share(tokens: Sequence[int], n: int = 8, window: int = 1000) 
 
 
 def loop_check(sources: Dict[str, Path], g: Dict[str, Any]) -> Tuple[List[str], Dict[str, Any], List[Dict[str, Any]]]:
-    """Repeated-n-gram share over the last `loop_window` tokens of every capped trace (and, for reference, of
-    finished traces at least that long), per run. Needs the runs' tokens.jsonl.gz; texts are optional."""
+    """The repetition score of every trace that hit the cap, per run, with finished traces of the same length for
+    reference. Needs tokens.jsonl.gz. The texts are optional."""
     from ..tracking.records import read_jsonl_gz
 
     n, win, cut = int(g.get("loop_ngram", 8)), int(g.get("loop_window", 1000)), float(g.get("loop_share_min", 0.5))
@@ -572,8 +571,9 @@ def analyze_g14(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
 
 def forced_readout(by_name: Dict[str, Rows], order: Sequence[str], g: Dict[str, Any], primary: Optional[str],
                    tol: float) -> Tuple[List[str], Dict[str, Any]]:
-    """E013's amendment (secondary, not deciding): traces that hit the cap were closed with Qwen's stop phrase
-    and answered. Per condition, the 2×2 against G11's full answer, and the rule recomputed on that readout."""
+    """A second reading for E013 that does not decide the gate. Traces that hit the cap were closed with Qwen's
+    stop phrase and then answered. Per condition it counts forced and finished answers that match or differ from
+    G11's full answer, and applies the gate's rule to that reading."""
     md = ["### Secondary readout: forced close of capped traces (amendment 2026-12-08; not deciding)", "",
           "Capped traces were closed with Qwen's thinking-budget phrase and answered (1,024-token budget, the "
           "condition still active). Changed (forced) = a finished trace changed, or a forced answer differs.", "",
@@ -650,8 +650,8 @@ def forced_by_loop(details: List[Dict[str, Any]], out: Dict[str, Any]) -> List[s
 # ----------------------------------------------------------------------------- G15: DSTP's detector under evidence removal
 
 def g15_verdict(a: float, lo: float, hi: float, g: Dict[str, Any]) -> str:
-    """The pre-registered rule on one signal: AUROC of the masked vs unmasked response, and the CI of the paired
-    mean difference (masked − unmasked)."""
+    """The pre-registered rule for one signal: how well it separates the masked from the unmasked response
+    (AUROC), and the confidence interval of the paired difference of means (masked minus unmasked)."""
     if a != a:
         return "incomplete"
     a = _r(a)
@@ -675,8 +675,8 @@ def _fmt(x: Optional[float], nd: int = 3) -> str:
 
 def analyze_g15(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[str, Path]] = None,
                 **_: Any) -> Tuple[str, Dict[str, Any]]:
-    """G15 (E014): does DSTP's detection score react when the image is hidden, within a trace? Units are
-    (problem, mask fraction); each compares the masked trace with E013's unmasked rerun at the same step t."""
+    """G15 (E014): does DSTP's detection score react within a trace when the image is hidden? Each unit is one
+    problem at one mask fraction. It compares the masked trace with E013's unmasked rerun at the same step."""
     import numpy as np
 
     from .step_signals import auroc, cluster_bootstrap
@@ -873,11 +873,12 @@ def analyze_g16(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
         return cluster_bootstrap(ids, lambda ix: stat(np.asarray(ix)), n_boot=n_boot, seed=seed)
 
     # ---------------- A: the map
-    # Primary (revised 2026-12-17, before any run): the reasoning steps themselves. Ratio at (t, layers) = Σ mean KL over
-    # thinking steps [t, end) with the image hidden from t in those layers / Σ the same steps' mean KL with the image
-    # hidden from step 0 in every layer. 0: the text written before t carries what the image gave those steps; 1: they
-    # lose as much as if the image had never been there. The answer readout is secondary: under teacher forcing the
-    # answer mostly restates the reasoning's conclusion, so it barely moves whatever is hidden.
+    # The main readout (revised 2026-12-17, before any run) is the reasoning steps themselves. For a step t and a
+    # set of layers: the mean KL over the thinking steps after t with the image hidden from t in those layers,
+    # divided by the same steps' mean KL with the image hidden from step 0 in all layers. 0 means the text written
+    # before t already carries what the image gave these steps. 1 means they lose as much as if there had never
+    # been an image. The answer readout is secondary: under teacher forcing the answer mostly repeats the
+    # reasoning's conclusion, so it barely moves whatever is hidden.
     ref = "img@0/all"
     rows_m = [d["_row"] for d in mp.values()]
     out["gate/n_map"] = len(mp)
@@ -1087,7 +1088,7 @@ def analyze_g16(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
 
 ANALYZERS = {"G11": analyze_g11, "G12": analyze_g12, "G13": analyze_g13, "G14": analyze_g14, "G15": analyze_g15, "G16": analyze_g16}
 
-from .wherewhat_analysis import ANALYZERS as _WHERE_WHAT  # noqa: E402  (G17–G21, E016–E020)
+from .wherewhat_analysis import ANALYZERS as _WHERE_WHAT  # noqa: E402  (G17 to G21 for E016 to E020)
 
 ANALYZERS.update(_WHERE_WHAT)
 

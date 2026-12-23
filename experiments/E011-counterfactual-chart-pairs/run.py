@@ -1,5 +1,5 @@
-"""E011 (gate G12): counterfactual chart pairs under pruning. One condition per run; both images of every
-pair run under that condition. The verdict across conditions comes from `./ck analyze E011`."""
+"""E011 (gate G12): counterfactual chart pairs under pruning. Each run is one condition and runs both images of
+every pair. `./ck analyze E011` gives the verdict across conditions."""
 from __future__ import annotations
 
 import json

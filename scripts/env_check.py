@@ -25,7 +25,7 @@ def gpu_checks() -> dict:
     x = torch.randn(4096, 4096, device=dev, dtype=torch.bfloat16)
     out["bf16_matmul_ok"] = bool(torch.isfinite(x @ x).all())
     out["bf16_supported"] = torch.cuda.is_bf16_supported()
-    # Pinned host → device copy bandwidth: this bounds region fetch cost (method.md, Q4).
+    # Bandwidth of pinned host to device copies. It bounds what fetching a region costs (method.md, Q4).
     n = 256 * 2**20 // 2
     host = torch.empty(n, dtype=torch.bfloat16).pin_memory()
     devbuf = torch.empty(n, dtype=torch.bfloat16, device=dev)

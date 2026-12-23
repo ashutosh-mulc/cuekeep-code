@@ -1,21 +1,21 @@
-# Gate G5: paging overhead per decode step. No dataset.
-#   python scripts/run.py experiments/E005-paging-overhead-microbench/config.gate.yaml --tag round1
-# Round 0 (2026-11-15) failed with the per-layer path; round 1 measures both paths and adds an
-# in-process baseline (the GPU is shared; see research/experiment_design.md § Timing on a shared GPU).
+# Gate G5: the overhead of paging per decode step. It uses no dataset.
+# python scripts/run.py experiments/E005-paging-overhead-microbench/config.gate.yaml --tag round1
+# Round 0 (2026-11-15) failed with the per layer path. Round 1 measures both paths and adds a baseline measured in
+# the same process, because the GPU is shared (see research/experiment_design.md, "Timing on a shared GPU").
 extends:
   - configs/base.yaml
   - configs/model/qwen3_vl_4b_thinking.yaml
 
 tier: gate
 requires_gates: [G1]
-allow_cpu: true               # a CPU run only checks that the benchmark executes; the gate needs CUDA
+allow_cpu: true               # a CPU run only checks that the benchmark executes. The gate needs CUDA
 
 bench:
   kv_heads: 8                 # Qwen3-VL-4B text config (checked 2026-11-12)
   heads: 32
   head_dim: 128
   paged_layers: 34            # layers_paged "2:" of 36
-  modes: [batched, per_layer] # batched = round 1; per_layer = round 0's scoring path (with round 1's buffers)
+  modes: [batched, per_layer] # batched is round 1. per_layer is round 0's scoring path (with round 1's buffers)
   visual_tokens: [1024, 4096, 8100]
   region_size: [2, 4]
   refresh_every: [1, 2, 4]
@@ -29,7 +29,7 @@ bench:
 
 baseline_in_process:
   enabled: true
-  visual_tokens: 4096         # synthetic 2048x2048 image → 64x64 merged tokens
+  visual_tokens: 4096         # a synthetic 2048x2048 image, which gives 64x64 merged tokens
   rounds: 8
   tokens_per_round: 32
 
@@ -38,6 +38,6 @@ gate:
   region_size: 4
   mode: batched
   max_refresh_every: 4
-  max_overhead_frac: 0.15     # paging adds ≤ 15% to a full-KV decode step
-  max_commit_frac: 0.05       # waiting for fetches adds ≤ 5% (lookahead hides the copy)
+  max_overhead_frac: 0.15     # paging adds at most 15% to a decode step with all keys kept
+  max_commit_frac: 0.05       # waiting for fetches adds at most 5% (lookahead hides the copy)
   judge: in_process          # decided by the human 2026-11-24, before round 1 ran (decisions/0006)

@@ -1,16 +1,16 @@
-"""E004: paging fidelity under teacher forcing (gate G4). Method and criteria: this folder's README.
+"""E004: how faithful paging is under teacher forcing (gate G4). The method and criteria are in this folder's README.
 
-Per sample:
-1. Generate a full-KV trace (the model's own decoding, per-sample seed); keep its first `trace_tokens`.
-2. Teacher-forced forwards over prompt + trace:
-     base           the untouched model (full KV, the model's own attention kernel)
-     all_resident   full KV through the simulation's float32 path: the reference for every comparison,
-                    so differences between conditions come from paging only, not from kernel numerics
-   then, for each region size g and budget f: cuekeep, oracle, random_regions, standins_only, and
-   prune_once (once per f; it does not depend on g).
-3. Next-token KL(reference ‖ condition) and top-1 agreement at the decode positions.
-The hook check (criterion 1) compares all_resident with base.
-"""
+For each sample:
+1. Generate a trace with all keys kept (the model's own decoding, one seed per sample) and keep its first
+   `trace_tokens`.
+2. Run teacher forced passes over the prompt and trace:
+     base           the untouched model (all keys, the model's own attention kernel)
+     all_resident   all keys through the simulation's float32 path. It is the reference for every comparison,
+                    so differences between conditions come from paging only and not from kernel numerics
+   then, for each region size g and budget f: cuekeep, oracle, random_regions, standins_only, and prune_once
+   (once per f, because it does not depend on g).
+3. Compare the next token KL(reference, condition) and top-1 agreement at the decode positions.
+The hook check (criterion 1) compares all_resident with base."""
 from __future__ import annotations
 
 import json
@@ -30,7 +30,7 @@ from cuekeep.sim.paged_sim import (
 
 
 def paged_layers(spec, n_layers: int) -> List[int]:
-    """Decoder layers to page: a Python-slice string ("2:" → [2, …, n-1]) or an explicit list of ints."""
+    """The decoder layers to page, given as a Python slice string ("2:" means layers 2 to n-1) or a list of ints."""
     if isinstance(spec, (list, tuple)):
         return [int(l) for l in spec if 0 <= int(l) < n_layers]
     if not isinstance(spec, str):

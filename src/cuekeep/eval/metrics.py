@@ -1,11 +1,11 @@
-"""Systems and accuracy metrics. Every method reports the same set (research/method.md § What we measure).
+"""Speed, memory and accuracy measurements shared by all methods.
 
-Memory is reported per phase and per component, because a whole-`generate` peak hides the effect we
-claim. Prefill holds the full visual KV for every method, and model weights (about 9 GB for the 4B model)
-dwarf a single request's visual KV (about 150 MB for 1k visual tokens). The headline numbers are:
-  visual_kv_gpu_bytes   device bytes for visual KV during decode (full KV: all of it; CueKeep: pooled + slots)
-  decode_peak_bytes     torch peak allocation during the decode phase only (reset after the first token)
-"""
+Memory is measured per phase and per component, because one peak over the whole generate() call would hide
+the effect under study. The prefill holds the full visual cache for every method, and the model weights
+(about 9 GB for the 4B model) are far larger than one request's visual cache (about 150 MB for 1,000 image
+tokens). The headline numbers are:
+    visual_kv_gpu_bytes   GPU bytes holding the visual cache during decoding
+    decode_peak_bytes     PyTorch peak allocation during decoding only (reset after the first token)"""
 from __future__ import annotations
 
 import math
@@ -75,8 +75,8 @@ class PhaseTracker:
         self.t0 = self.t_first = self.t_end = None
         self.start_alloc = self.prefill_peak = self.decode_peak = None
 
-    # self.device is None when nothing is measured; never pass that None on (to the helpers it means the
-    # current GPU).
+    # self.device is None when nothing is measured. Never pass that None on, because the helpers would read it
+    # as the current GPU.
     def start(self) -> "PhaseTracker":
         if self.cuda:
             synchronize(self.device)
@@ -113,7 +113,7 @@ class PhaseTracker:
 
 @contextmanager
 def cuda_peak_memory(device: DeviceLike = None) -> Iterator[Dict[str, int]]:
-    """Whole-block peak. Prefer PhaseTracker for generation; this one includes prefill. 0 when not on CUDA."""
+    """Peak GPU memory over a whole block, prefill included. 0 without CUDA. For generation use PhaseTracker."""
     out: Dict[str, int] = {"peak_bytes": 0}
     synchronize(device)
     reset_peak_memory(device)

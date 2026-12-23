@@ -1,5 +1,5 @@
-"""The "where vs what" conditions on the tiny random Qwen3-VL (E016–E020): a kept set fixed before the prefill is
-masked exactly as FastV masks, DivPrune reads the projector output, and Downsample feeds the target grid."""
+"""The "where vs what" conditions on the tiny random Qwen3-VL (E016 to E020). A kept set fixed before the prefill
+is masked exactly as FastV masks, DivPrune reads the projector output, and Downsample feeds the target grid."""
 import pytest
 
 torch = pytest.importorskip("torch")

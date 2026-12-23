@@ -1,13 +1,12 @@
-"""Teacher-forced passes over a fixed trace, and how far a masked pass's next-token predictions move (E015).
+"""Teacher forced passes over a fixed trace, and how far masking moves the next token predictions (E015).
 
-A trace of T generated tokens is replayed as one pass over prompt + trace[:T−1]. Row P−1+s is decode step s,
-which predicts generated token s (masking.py's convention), so rows P−1 … P+T−2 give the T next-token
-distributions of the trace. Nothing is sampled, so a masked and an unmasked pass see the same text: their
-difference is the mask's effect on the predictions, with no run-to-run divergence of the trace itself (Q26).
+A trace of T tokens is replayed in one pass over the prompt and the trace without its last token. Row P-1+s
+is decode step s and predicts generated token s, so rows P-1 to P+T-2 give the trace's T next token
+distributions. Nothing is sampled, so the masked and unmasked passes see the same text and differ only by the
+mask's effect.
 
-The final hidden states are kept, not the logits: KL and the reference tokens' log-probabilities are computed
-from them through the LM head in chunks, in float32, so a 8k-token trace never holds [T, vocab] at once.
-"""
+The final hidden states are kept rather than the logits, and the comparison runs through the output layer in
+chunks, so a trace of 8,000 tokens never needs all logits in memory at once."""
 from __future__ import annotations
 
 from typing import Dict, Optional, Sequence, Tuple
@@ -28,7 +27,8 @@ def tf_kwargs(inputs: Dict[str, Tensor], ids: Sequence[int]) -> Dict[str, Tensor
 @torch.no_grad()
 def final_hidden(model, kwargs: Dict[str, Tensor], prompt_len: int, n_steps: int, policy=None,
                  observers: Sequence = ()) -> Tensor:
-    """Final-norm hidden states of decode steps 0 … n_steps−1, [n_steps, d], under `policy` (None: unmasked)."""
+    """The final normalised hidden states of the first n_steps decode steps, [n_steps, d], under `policy` (None for
+    no mask)."""
     from ..conditions.masking import VisualKeyMasking
 
     with VisualKeyMasking(model, policy, observers):
@@ -41,9 +41,8 @@ def final_hidden(model, kwargs: Dict[str, Tensor], prompt_len: int, n_steps: int
 
 @torch.no_grad()
 def compare(lm_head, h_ref: Tensor, h: Tensor, ids: Sequence[int], chunk: int = 512) -> Tuple[Tensor, Tensor]:
-    """Per step: KL(p_ref ‖ p) in nats, and log p(token) − log p_ref(token) for the trace's own token.
-
-    Both from the same LM head, in float32; returned on the CPU as float64 [T] each."""
+    """For each step: the KL divergence of the other pass from the reference, in nats, and the change in log
+    probability of the trace's own token. Both as float64 tensors of length T on the CPU."""
     tgt = torch.as_tensor(list(ids), device=h.device)
     kl, dlp = [], []
     for a in range(0, h.shape[0], chunk):
@@ -58,8 +57,8 @@ def compare(lm_head, h_ref: Tensor, h: Tensor, ids: Sequence[int], chunk: int = 
 
 @torch.no_grad()
 def argmax_agreement(lm_head, h_ref: Tensor, ids: Sequence[int], chunk: int = 512) -> float:
-    """Share of steps whose unmasked argmax is the trace's own token (1.0 when the pass reproduces greedy decoding
-    exactly; below 1 where the trace was generated in another process and a near-tie fell the other way)."""
+    """The share of steps where the unmasked pass picks the trace's own token. It is 1.0 when greedy decoding is
+    reproduced exactly, and lower when a near tie went the other way in the process that wrote the trace."""
     tgt = torch.as_tensor(list(ids), device=h_ref.device)
     hits = 0
     for a in range(0, h_ref.shape[0], chunk):
@@ -69,8 +68,8 @@ def argmax_agreement(lm_head, h_ref: Tensor, ids: Sequence[int], chunk: int = 51
 
 
 def layer_set(spec: Sequence[float], n_layers: int) -> Tuple[int, ...]:
-    """Layers [round(lo·n), round(hi·n)) for a fraction pair (lo, hi): the same set definition on the 36-layer
-    model and on the tiny test model. Empty sets are refused."""
+    """The layers for a fraction range (lo, hi) of the network's depth, so the same definition works for the 36
+    layer model and the tiny test model. An empty set is an error."""
     lo, hi = float(spec[0]), float(spec[1])
     if not 0.0 <= lo < hi <= 1.0:
         raise ValueError(f"layer fractions must satisfy 0 <= lo < hi <= 1, got {spec}")

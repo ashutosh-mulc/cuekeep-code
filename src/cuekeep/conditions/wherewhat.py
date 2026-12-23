@@ -1,10 +1,9 @@
-"""One condition of the "where vs what" gates (E016–E020): a model, a dataset and a method.
+"""One condition of the "where vs what" experiments (E016 to E020): a model, a dataset and a method.
 
-A condition preset names its `dataset` (refcoco, textvqa, countbench, chartqa) and its `model` (a key of the
-config's `models` block; `thinking` is the config's own `model`, `instruct` overrides the id and the cap). Each
-experiment's run.py calls `main`. The items are the seeded sample of cuekeep.data.wherewhat, the same in every
-condition of every gate; the scorer is cuekeep.eval.wherewhat_scoring.
-"""
+A condition names its dataset (refcoco, textvqa, countbench or chartqa) and its model, a key of the config's
+models block ("thinking" is the config's own model, "instruct" changes the id and the token cap). Every
+experiment's run.py calls main(). The items are the same seeded sample in every condition of every gate
+(cuekeep.data.wherewhat), and they are scored by cuekeep.eval.wherewhat_scoring."""
 from __future__ import annotations
 
 from typing import Any

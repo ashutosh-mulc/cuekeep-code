@@ -1,23 +1,22 @@
-"""./ck: the one command for running CueKeep experiments on the server.
+"""./ck runs the CueKeep experiments on the GPU server.
 
     ./ck check                 after every `git pull`: tests, then a dry run of E011 and E012 on the tiny model
     ./ck run E011              start every condition of E011 in the background, or resume where it stopped
-    ./ck status [E011]         per condition: done / running / stopped / failed, items done, last update
-    ./ck log E011 dstp         follow one condition's log (without a condition: the scheduler's log)
+    ./ck status [E011]         per condition: done, running, stopped or failed, items done, last update
+    ./ck log E011 dstp         follow one condition's log (without a condition, the scheduler's log)
     ./ck stop E011             stop the scheduler and its conditions (finished items are kept)
-    ./ck analyze E011          gate verdict from the finished conditions (`./ck run` does it at the end too)
+    ./ck analyze E011          the gate verdict from the finished conditions (`./ck run` also does it at the end)
     ./ck report E011 E012      one text file to paste back to the laptop
-    ./ck dryrun E011           the whole pipeline on a tiny random model, in a temp folder (part of check)
-    ./ck smoke E013            a few items on the real model before a long run (experiments with a `smoke` block)
+    ./ck dryrun E011           the whole pipeline on a tiny random model, in a temporary folder
+    ./ck smoke E013            a few items on the real model before a long run (needs a smoke block)
 
-Run folders have fixed names: runs/<experiment>/<condition>/. Running the same command again resumes: items
-already in results.jsonl are kept and the rest run. If the config changed since the first attempt, the run
-refuses to mix the two; `--fresh` moves the old folder aside (to <name>.old-<time>) and starts over.
+Run folders have fixed names, runs/<experiment>/<condition>/. Running the same command again resumes: items
+already in results.jsonl are kept and the rest run. If the config changed since the first attempt the run
+refuses to mix the two. --fresh moves the old folder aside (to <name>.old-<time>) and starts over.
 
-Code map: this file schedules runs and reports on them. Each condition runs in its own process
-(`ck worker`), which calls experiments/<E###>/run.py, which calls cuekeep/conditions/runner.py, which runs
-the model with the masks in cuekeep/conditions/masking.py.
-"""
+How a run flows: this file schedules and reports. Each condition runs in its own process (ck worker), which
+calls experiments/<E###>/run.py, which calls cuekeep/conditions/runner.py, which runs the model with the masks
+in cuekeep/conditions/masking.py."""
 
 from __future__ import annotations
 
@@ -472,7 +471,7 @@ def schedule(
             analyze(exp, cfg, write=True)
         except SystemExit:
             pass
-        except Exception as e:  # the runs are fine; report and carry on
+        except Exception as e:  # the runs are fine, so report this and carry on
             print(f"[ck] analysis failed: {type(e).__name__}: {e}", flush=True)
     if failed:
         print(
@@ -795,9 +794,9 @@ def dryrun_experiments() -> list[str]:
 
 
 def cmd_dryrun(a) -> None:
-    """Every condition of each experiment on a tiny random Qwen3-VL (a few items, 16 tokens), in a temp folder
-    (CUEKEEP_RUNS), through the same `ck run` path as the real run; then `ck run` again, which must find
-    everything finished. Uses CUDA when there is one, so the GPU code paths run too."""
+    """Run every condition of each experiment on a tiny random Qwen3-VL (a few items, 16 tokens) in a temporary
+    folder, through the same code path as the real run. Then run again, which must find everything finished.
+    Uses CUDA when present, so the GPU code paths run too."""
     import torch
 
     from .testing.tiny_qwen3vl import build
@@ -892,11 +891,12 @@ def smoke_problems(
 
 
 def cmd_smoke(a) -> None:
-    """A few items of chosen conditions on the real model, before a long run, to check what the tiny model
-    cannot (E013: that the forced close gives a parseable answer). The config's `smoke` block gives the
-    conditions (`only`), the overrides (`set`), the fields to print (`show`), and the values (`expect`) that
-    every row matching `where` must have; each condition needs at least one such row. The runs go to runs/<experiment>/_smoke/ (wiped first; `./ck report` brings it back),
-    never to the condition folders, and runs from other experiments (`source_runs`) are read where they are."""
+    """Run a few items of some conditions on the real model before a long run, to check what the tiny model cannot.
+
+    The config's smoke block gives the conditions (only), the config overrides (set), the fields to print (show)
+    and the values every row matching `where` must have (expect). Each condition needs at least one matching row.
+    The runs go to runs/<experiment>/_smoke/, which is emptied first, never to the real condition folders. Runs of
+    other experiments (source_runs) are read where they are."""
     from .tracking.config import resolve_path
     from .tracking.records import read_jsonl
 

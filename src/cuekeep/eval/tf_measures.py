@@ -1,10 +1,8 @@
-"""Per-pass summaries of teacher-forced KL, and the ratio statistics of G16 (E015). numpy only.
+"""Summaries of teacher forced passes and the ratios used by G16 (E015). Numpy only.
 
-A pass compares a masked teacher-forced pass with the unmasked one on the same trace, step by step: kl[s] is
-KL(p_unmasked ‖ p_masked) at decode step s, and dlogp[s] the change in log-probability of the trace's own token s.
-Steps follow masking.py: step s predicts generated token s; the trace has T steps; `think_end` is the index of
-</think>, so the answer tokens are steps think_end+1 … T−1.
-"""
+Each masked pass is compared step by step with the unmasked pass on the same trace. kl[s] is how far the
+next token distribution moved at step s, KL(unmasked || masked). dlogp[s] is the change in log probability
+of the trace's own token. think_end is the step that writes </think>, so the answer is the steps after it."""
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Sequence
@@ -24,7 +22,7 @@ def segments(end: int) -> Dict[str, tuple]:
 
 
 def _sig(x: Optional[float], digits: int = 5) -> Optional[float]:
-    """Round to `digits` significant digits (rows stay small); None and non-finite values pass as None."""
+    """Round to `digits` significant digits to keep rows small. None and infinities become None."""
     if x is None or not np.isfinite(x):
         return None
     return float(f"{x:.{digits}g}")
@@ -83,7 +81,7 @@ def binned(x: Sequence[float], bin_: int) -> List[Optional[float]]:
 
 
 def ratio_of_sums(num: np.ndarray, den: np.ndarray, idx: Optional[np.ndarray] = None) -> float:
-    """Σ num / Σ den over the units in `idx` (all by default); nan when Σ den is 0."""
+    """sum(num) / sum(den) over the units in idx (all by default). NaN when sum(den) is 0."""
     if idx is not None:
         num, den = num[idx], den[idx]
     d = float(np.sum(den))
@@ -91,15 +89,15 @@ def ratio_of_sums(num: np.ndarray, den: np.ndarray, idx: Optional[np.ndarray] = 
 
 
 def repair(kl_c: np.ndarray, kl_base: np.ndarray, idx: Optional[np.ndarray] = None) -> float:
-    """1 − Σ KL(condition) / Σ KL(baseline): the share of the baseline's departure from the full model that the
-    condition removes (1: back to the full model; 0: no better than the baseline; < 0: worse)."""
+    """How much of the baseline's distance from the full model the condition removes: 1 - KL(condition) /
+    KL(baseline). 1 means fully back to the full model, 0 means no better than the baseline, below 0 is worse."""
     return 1.0 - ratio_of_sums(kl_c, kl_base, idx)
 
 
 def time_verdict(r: Dict[int, float], early_by: int, gradual_by: int, max_ratio: float) -> str:
-    """G16 A1: the first grid step t at which hiding the image from t on keeps at most `max_ratio` of the
-    from-0 effect on the answer. early: by `early_by`; gradual: by `gradual_by`; late: not by then;
-    incomplete: no usable ratio at or before `gradual_by`."""
+    """G16, question A1: from which step can the image be hidden while keeping at most max_ratio of the effect of
+    hiding it from the start? "early" if by step early_by, "gradual" if by gradual_by, "late" if not by then,
+    "incomplete" if no usable ratio exists by gradual_by."""
     usable = {t: v for t, v in r.items() if v == v and t <= gradual_by}
     if not usable:
         return "incomplete"
@@ -112,8 +110,8 @@ def time_verdict(r: Dict[int, float], early_by: int, gradual_by: int, max_ratio:
 
 
 def band_verdict(delta: float, ci: Sequence[float], margin: float) -> str:
-    """A paired difference against a margin: `above` (≥ margin, CI above 0), `below` (≤ −margin, CI below 0),
-    `same` (|Δ| < margin), otherwise `unclear`. nan: `incomplete`."""
+    """Judge a paired difference against a margin. "above" or "below" when it passes the margin and the confidence
+    interval excludes 0, "same" when it is within the margin, "unclear" otherwise, "incomplete" when NaN."""
     if delta != delta:
         return "incomplete"
     lo, hi = ci

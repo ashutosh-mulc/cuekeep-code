@@ -1,9 +1,7 @@
-"""Tiny fake copies of the four "where vs what" datasets (E016–E020), saved with `datasets.save_to_disk`, for
-dry runs. Each has the real columns, so the loader, the scorers and the runners take the same path as on the
-server. The images are simple drawings; the answers are meaningless to the tiny random model.
+"""Tiny fake copies of the four "where vs what" datasets for dry runs, with the real columns. The pictures are
+simple drawings and the answers mean nothing to the tiny random model.
 
-    python -m cuekeep.testing.fake_wherewhat <out_dir> [--n 4]      # writes <out_dir>/{refcoco,textvqa,...}
-"""
+    python -m cuekeep.testing.fake_wherewhat <out_dir> [--n 4]"""
 from __future__ import annotations
 
 import argparse

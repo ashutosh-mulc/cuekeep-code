@@ -1,30 +1,29 @@
 #!/usr/bin/env python
-"""Audit the curated results of a "where vs what" gate (E016–E020) on the laptop. It decides nothing.
+"""Audit the curated results of a "where vs what" gate (E016 to E020) on the laptop. It decides nothing.
 
     python scripts/audit_wherewhat.py E016 E017      # writes experiments/<E###-...>/results/audit.md for each
 
 It reads every condition folder in experiments/<E###-...>/results/ (results.jsonl and outputs.jsonl.gz, copied
-from runs/ when the run landed) and checks three things.
+from runs/ when the run arrived) and checks three things.
 
 1. Rescoring. Every item is scored again from its raw output with the committed scorer
    (cuekeep.eval.wherewhat_scoring.score_wherewhat) and compared with the stored score, parsed flag, correctness,
    IoU (RefCOCO) and answer text (the runner stores its first 300 characters). The server changes files locally
-   and those changes never reach the repo, so this is how a scorer that differed there would show up.
+   and those changes never reach the repo, so this is how a different scorer there would show up.
 2. Run integrity. Commit, local changes, attempts and status from meta.json. 100 distinct items, with the same
    ids in the same order in every condition of a dataset. Masked calls per generated token (the number of layers
-   masked at each step) and the visible share of image tokens, per condition.
-3. ChartQA format sensitivity. The pre-registered metric is pix2struct's relaxed accuracy. It marks some answers
-   wrong for their format alone, so each ChartQA condition is also read with five lenient rules, applied in this
-   order to items the official metric marks wrong:
-     percent sign        a bare-number gold answered with "%" (the official metric reads "56.6%" as 0.566)
+   masked at each step) and the visible share of image tokens, for each condition.
+3. Sensitivity of ChartQA to answer format. The pre-registered metric is pix2struct's relaxed accuracy. It marks
+   some answers wrong for their format alone, so each ChartQA condition is also read with five lenient rules,
+   applied in this order to the items the official metric marks wrong:
+     percent sign        a gold that is a bare number, answered with "%" (the official metric reads "56.6%" as 0.566)
      trailing period     the extraction drops a final "." and so turns "U.S." into "U.S"
      unevaluated expr.   "62/29" or "35283-8254=27029" (the value is evaluated, or the number after "=" is read)
      parenthetical gold  "Democrat (scores 60 to 100)" answered "Democrat"
      list gold           "[42.47, 54.91]" answered "42.47%, 54.91%" (every element present)
-   Year golds are counted as well: relaxed accuracy reads a year as a number, so any year within 5 % (about ±100
-   years around 2000) counts as correct. The lenient reading is a sensitivity analysis for the paper and is
-   never a gate input; gates are decided on the pre-registered metric.
-"""
+   Gold answers that are years are counted as well. Relaxed accuracy reads a year as a number, so any year within
+   5 % (about 100 years either side of 2000) counts as correct. The lenient reading is a sensitivity analysis for
+   the paper and never an input to a gate. Gates are decided on the pre-registered metric."""
 from __future__ import annotations
 
 import argparse
@@ -124,9 +123,9 @@ def item_of(r: dict) -> dict:
 # ----------------------------------------------------------------------------- the three checks
 
 def rescore(rows: List[dict], texts: Dict[str, str]) -> List[str]:
-    """Rows whose stored scoring differs from the committed scorer's; empty if all agree. A row scored by an older
-    scorer version whose dataset's scoring has changed since (wherewhat_scoring.LAST_CHANGE) is expected to differ:
-    it is skipped here, and the gate analyses score it again (`expected_changes` counts them)."""
+    """The rows whose stored scoring differs from what the committed scorer gives. Empty if all agree. A row scored by an
+    older scorer version, for a dataset whose scoring has changed since (wherewhat_scoring.LAST_CHANGE), is expected
+    to differ. It is skipped here and the gate analyses score it again (`expected_changes` counts them)."""
     bad = []
     for r in rows:
         if needs_rescoring(r):

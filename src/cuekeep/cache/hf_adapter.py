@@ -1,35 +1,21 @@
-"""Hookup of PagedVisualCache into HF transformers 5.x attention for Qwen3-VL.
-
-STUB, to be written on the GPU server against the installed transformers version (roadmap M1).
+"""Not written yet: connect PagedVisualCache to Qwen3-VL's attention in Hugging Face transformers 5.x. This
+belongs to the paging work, which was dropped (decisions/0009). The plan is kept for reference.
 
 Plan
-----
-1. Run prefill with the stock DynamicCache. Then, for each paged layer, split out the visual spans
-   (from `Qwen3VLAdapter.visual_spans`), concatenate them, build ids with
-   `pooling.region_ids_for_spans`, call `PagedVisualCache.ingest(layer, k_vis, v_vis, region_ids)`
-   once, and **physically delete** the visual spans from the DynamicCache layer.
-2. Wrap the attention of each paged decoder layer (register a custom attention function via
-   `AttentionInterface`, or patch `Qwen3VLTextAttention.forward`). At decode step t it should:
-     a. compute `other_lse` = logsumexp over the text/generated keys of scale·q·k, per head and query
-        (needed so region scores are per-head attention *shares*);
-     b. every `refresh_every` steps, call `cache.step(layer, q, t, other_lse)` (score, plan, issue async fetches);
-     c. call `cache.commit(layer, t)`: fetches due by t become visible (GPU-side event wait);
-     d. concatenate `[text K | cache.attention_inputs(layer)]`, build the additive float mask
-        `[0... | bias]`, and run SDPA with it.
-   With `lookahead=1` (default), a fetch issued in (b) at step t is committed in (c) at t+1.
-3. Correctness gate: with `slot_capacity >= R` and every region resident, the outputs must
-   match full KV to within bf16 tolerance (test on the server: tests/gpu/test_hf_equivalence.py).
+    1. Run the prefill with the normal cache. Then, for each paged layer, take out the image tokens, group
+       them into regions with pooling.region_ids_for_spans, give them to PagedVisualCache.ingest and delete
+       them from the normal cache.
+    2. Replace the attention of each paged layer. At each decode step it computes the attention mass outside
+       the image, lets the cache score regions and fetch, commits the fetches that are due, concatenates the
+       text keys with the cache's attention inputs and runs attention with the added bias.
+    3. Check: with room for every region, the output must match the full cache to bf16 precision.
 
-Open points to check on the server
-----------------------------------
-- Positions and RoPE: HF caches *post-RoPE* keys, so the pooled keys average rotated keys (Q1 in
-  research/open_questions.md). Compare with pooling pre-RoPE keys and re-rotating them at the
-  region centroid's position (mrope).
-- DeepStack: Qwen3-VL adds visual features to the hidden states of early LLM layers. The visual
-  KV in those layers is still ordinary KV, but record which layers are skipped (`layers_paged`).
-"""
+Points to check on the server
+    Keys are cached after position rotation, so pooled keys average rotated keys (research/open_questions.md,
+    Q1). Qwen3-VL also adds image features to the hidden states of early layers (DeepStack), so record which
+    layers are paged."""
 from __future__ import annotations
 
 
-def install_paged_attention(model, cache, cfg):  # pragma: no cover - server-only
+def install_paged_attention(model, cache, cfg):  # pragma: no cover (server only)
     raise NotImplementedError("Write against the installed transformers 5.x on the GPU server; see module docstring.")

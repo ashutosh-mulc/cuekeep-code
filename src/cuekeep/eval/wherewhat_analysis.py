@@ -1,21 +1,18 @@
-"""Gate analyses of the "where vs what" experiments (E016–E020, gates G17–G21; research/where_vs_what_design.md).
+"""Analyses of the "where vs what" experiments (E016 to E020, gates G17 to G21).
 
-Conditions are named `<model>-<dataset>-<method>`: model t (Qwen3-VL-4B-Thinking) or i (Instruct); dataset
-refcoco (W1), countbench (W2), textvqa (R1), chartqa (R2); method full, blank, random, fastv, divprune,
-downsample, dstp, fastv-matched. A gate reads its own experiment's runs and, for the conditions it does not run
-again (Full, and FastV after G18), the finished runs of the earlier experiments listed in `gate.baseline_runs`.
+A condition is named <model>-<dataset>-<method>. The model is t (Qwen3-VL-4B-Thinking) or i (Instruct). The
+datasets are refcoco (W1), countbench (W2), textvqa (R1) and chartqa (R2). The methods are full, blank,
+random, fastv, divprune, downsample, dstp and fastv-matched. A gate reads its own runs, and for conditions it
+does not repeat it reads the finished runs of the experiments listed in gate.baseline_runs.
 
-Every comparison is paired by item: the difference of mean scores in points (100 × the 0–1 metric), a percentile
-bootstrap 95 % CI over items, and an exact two-sided sign test on the items whose scores differ (the exact
-McNemar test when the scores are 0/1). p-values are Holm-adjusted within each gate. The decision rules use the
-point estimates, as pre-registered; the CIs and adjusted p-values are reported beside them.
+Comparisons are paired by item: the difference of mean scores in points, a bootstrap 95 % confidence
+interval over items, and an exact sign test on the items that differ (McNemar's test when scores are 0 or 1).
+The p values are Holm adjusted within a gate. The decision rules use the point estimates, as pre-registered.
 
-Item-level filter (added 2026-12-22 at the human's request; a reported readout, never the gate's decision): every
-gate's analysis is repeated on the items where the image changes the answer, i.e. right with the full image and
-wrong with the gray one in E016's runs of the same model and dataset (`filtered/*` keys, and a section at the end
-of analysis.md). The runs are not filtered, only the reporting, so the rule can change without a rerun
-(`gate.item_filter`; see `ITEM_FILTER_DEFAULTS`).
-"""
+Every analysis is repeated on the items where the image changes the answer: right with the full image and
+wrong with the gray one in E016 (the filtered/* keys and a last section of analysis.md). This is only a
+report, never the decision. The runs themselves are not filtered, so the filter can change without a rerun
+(gate.item_filter, see ITEM_FILTER_DEFAULTS)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -66,7 +63,7 @@ def holm(p: Dict[str, float]) -> Dict[str, float]:
 
 
 def compare(runs: Dict[str, Rows], a: str, b: str, n_boot: int = 10000, seed: int = 0) -> Dict[str, Any]:
-    """a − b on the items both ran, in points."""
+    """a minus b in points over the items both ran."""
     A, B = {r["id"]: r for r in runs[a]}, {r["id"]: r for r in runs[b]}
     ids = sorted(set(A) & set(B))
     x, y = [score(A[i]) for i in ids], [score(B[i]) for i in ids]
@@ -79,7 +76,7 @@ def compare(runs: Dict[str, Rows], a: str, b: str, n_boot: int = 10000, seed: in
 
 def contrast(runs: Dict[str, Rows], pairs: Sequence[Tuple[str, str]], signs: Sequence[float],
              n_boot: int = 10000, seed: int = 0) -> Dict[str, float]:
-    """Σ sign · (a − b) over paired comparisons on different item sets, each resampled on its own items."""
+    """A signed sum of paired differences over different item sets, each resampled over its own items."""
     import numpy as np
     rng = np.random.default_rng(seed)
     total, boots = 0.0, np.zeros(n_boot)
@@ -95,7 +92,7 @@ def contrast(runs: Dict[str, Rows], pairs: Sequence[Tuple[str, str]], signs: Seq
 
 def item_contrast(runs: Dict[str, Rows], a1: str, b1: str, a2: str, b2: str, n_boot: int = 10000,
                   seed: int = 0) -> Dict[str, float]:
-    """(a1 − b1) − (a2 − b2) per item on the items all four ran (two models on the same items)."""
+    """(a1 - b1) - (a2 - b2) per item, over the items all four runs share (two models on the same items)."""
     R = [{r["id"]: r for r in runs[c]} for c in (a1, b1, a2, b2)]
     ids = sorted(set.intersection(*(set(x) for x in R)))
     x = [score(R[0][i]) - score(R[1][i]) for i in ids]
@@ -125,9 +122,9 @@ def trace_stats(rows: Rows) -> Dict[str, Any]:
 # ----------------------------------------------------------------------------- RefCOCO diagnostics
 
 def box_diagnostics(runs: Dict[str, Rows], cond: str, full: str) -> Dict[str, Any]:
-    """`cond`'s boxes against Full's on the same items (0–1000 coordinates): IoU, area ratio, and the signed shift
-    of each edge (‰ of the image side; + = right/down), grouped by the vertical third of Full's box centre
-    (test 2's "bottom edge lost at every height")."""
+    """How cond's boxes differ from the full model's on the same items, in 0 to 1000 coordinates: overlap (IoU),
+    area ratio and the shift of each edge (positive is right or down), grouped by whether the full model's box
+    sits in the top, middle or bottom third of the image."""
     F, C = {r["id"]: r for r in runs[full]}, {r["id"]: r for r in runs[cond]}
     from .wherewhat_scoring import box_iou
     ious, areas = [], []
@@ -353,7 +350,7 @@ def analyze_g19(runs: Dict[str, Rows], g: Dict[str, Any], dirs=None, brief: bool
     cmps = {k: compare(runs, a, b) for k, (a, b) in tests.items()}
     padj = holm({k: c["p"] for k, c in cmps.items()})
     split = contrast(runs, [("t-countbench-fastv", "t-countbench-full"), ("t-chartqa-fastv", "t-chartqa-full")], [1, -1])
-    # rescue: Instruct's W2 loss − Thinking's W2 loss, per item (both models ran the same items)
+    # rescue: Instruct's loss on W2 minus Thinking's loss on W2, per item (both models ran the same items)
     rescue = item_contrast(runs, "t-countbench-fastv", "t-countbench-full", "i-countbench-fastv", "i-countbench-full")
     floor_ok = all(v >= floor for v in floors.values())
     survives = split["value"] <= -split_m
@@ -495,7 +492,7 @@ ITEM_FILTER_DEFAULTS: Dict[str, Any] = {
     "source": "runs/E016-where-what-floor",   # E016 ran Full and No image for both models on all four datasets
     "rerun_source": "runs/E023-where-what-noise-floor",   # E023 runs Full again (`<model>-<dataset>-full-rerun`)
     "rule": "image_needed",                   # see FILTER_RULES
-    "right_min": 0.5,                         # "right" = score >= 0.5: correct on 0/1 metrics; on TextVQA, >= 2 annotators
+    "right_min": 0.5,                         # "right" means a score of at least 0.5: correct for 0 or 1 metrics, at least 2 annotators on TextVQA
 }
 FILTER_RULES = {"image_needed": "right with the full image and wrong with the gray one",
                 "blank_wrong": "wrong with the gray one"}
@@ -509,7 +506,7 @@ FILTER_NOTE = ("No threshold is applied here (F7, review of 2026-12-22): the gat
 
 
 def parse_condition(name: str) -> Optional[Tuple[str, str, str]]:
-    """`<model>-<dataset>-<method>` → (model, dataset, method); None for any other folder name."""
+    """Split a folder name <model>-<dataset>-<method> into its parts. None for any other name."""
     parts = name.split("-", 2)
     if len(parts) == 3 and parts[0] in ("t", "i") and parts[1] in DATASETS and parts[2]:
         return parts[0], parts[1], parts[2]
@@ -628,9 +625,9 @@ def _readout(gid: str, fn, runs_all: Dict[str, Rows], g: Dict[str, Any], rule: s
 
 
 def filtered_readout(gid: str, fn, runs: Dict[str, Rows], g: Dict[str, Any], **kw: Any) -> Tuple[str, Dict[str, Any]]:
-    """The gate's quantities on the kept items (`filtered/*`; never `gate/*`), with no threshold applied. For a
-    gate whose quantities are differences from Full, under `image_needed`, and with any Full not read from a rerun,
-    the same quantities on the `blank_wrong` items follow (`filtered_blank_wrong/*`), as the unbiased reference."""
+    """The gate's quantities on the filtered items (filtered/* keys, never gate/*), with no threshold applied. When
+    the quantities are differences from the full model and the full run is not a rerun, they are also computed
+    on the items the blank image gets wrong (filtered_blank_wrong/*), which is an unbiased reference."""
     s = item_filter_settings(g)
     runs_all = with_all_baselines(runs, [*(g.get("baseline_runs") or []), s["source"], s["rerun_source"]])
     _, keep, full_from = filter_runs(runs_all, s["rule"], s["right_min"])
@@ -661,7 +658,7 @@ def filtered_readout(gid: str, fn, runs: Dict[str, Rows], g: Dict[str, Any], **k
 
 # ----------------------------------------------------------------------------- scoring every run alike (F1)
 
-_RESCORED: Dict[str, Dict[str, int]] = {}      # run folder → counts, filled by current_rows during one analysis
+_RESCORED: Dict[str, Dict[str, int]] = {}      # run folder and its rescoring counts, filled by current_rows during one analysis
 
 
 def current_rows(d: Path, rows: Optional[Rows] = None) -> Rows:
@@ -766,9 +763,8 @@ def with_item_filter(gid: Optional[str], fn):
 # ----------------------------------------------------------------------------- G24 (E023): the noise floor (F3)
 
 def rerun_noise(runs: Dict[str, Rows], cond: str) -> Optional[Dict[str, Any]]:
-    """Run-to-run noise of `cond`: `<cond>-rerun` against `cond`, on their shared items. `sd_pts` is the standard
-    deviation, in points, of a paired difference of means between two runs that differ only by being run again
-    (the items fixed); `band95_pts` = 1.96 × sd_pts."""
+    """How much `cond` changes when simply run again (<cond>-rerun against <cond>). sd_pts is the standard
+    deviation in points of the difference of means between two such runs, band95_pts is 1.96 times that."""
     a, b = runs.get(f"{cond}-rerun"), runs.get(cond)
     if a is None or b is None:
         return None

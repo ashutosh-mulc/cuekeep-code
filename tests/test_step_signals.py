@@ -1,5 +1,5 @@
-"""G15 (E014): per-step signal summaries, DSTP's simulated trigger, AUROC with problem-level bootstrap, and the
-gate rule at its boundaries. No model; seconds."""
+"""G15 (E014): summaries of the signals at each step, DSTP's simulated trigger, AUROC with a bootstrap over
+problems, and the gate rule at its boundaries. No model, takes seconds."""
 import importlib.util
 import json
 import random
@@ -15,7 +15,8 @@ from cuekeep.tracking import REPO_ROOT
 # ----------------------------------------------------------------------------- the simulated trigger
 
 def test_dstp_triggers_follow_the_policy_schedule():
-    # Detection from step 1; a trigger opens L steps (itself included) without detection; resumes at s + L + 1.
+    # Detection runs from step 1. A trigger opens L steps (itself included) without detection, which resumes at
+    # s + L + 1.
     assert dstp_triggers([1.0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1], tau=0.75, window=2) == [1, 4]
     assert dstp_triggers([0.1] * 10, tau=0.75, window=3) == [1, 5, 9]          # step 0 (the anchor) never fires
     assert dstp_triggers([1.0, 0.9, 0.8], tau=0.75, window=20) == []
@@ -23,7 +24,7 @@ def test_dstp_triggers_follow_the_policy_schedule():
 
 
 def test_dstp_triggers_match_the_dstp_policy_on_its_own_scores():
-    """Drive masking.DSTP with random query directions; its recorded scores, laid out per step (window steps
+    """Drive masking.DSTP with random query directions. Its recorded scores, laid out step by step (with window steps
     filled with values that would fire if detection ran there), must give back exactly its triggers."""
     torch = pytest.importorskip("torch")
     from test_conditions import _dstp_setup as dstp_setup, _step as step     # orthogonal visual keys (no model)
@@ -53,7 +54,7 @@ def test_window_mean_profile_and_window_stats():
     sig = {"rvis_cos/1": np.array([1, .9, .9, .5, .9, .5, .5, .9, .9, .9]), "entropy": x}
     st = window_stats(sig, T=10, t=4, w=3, tau=0.75, window=1, rvis=["rvis_cos/1"], span=2, bin_=2)
     r = st["rvis_cos/1"]
-    # triggers with L = 1: step 3 (0.5), then detection resumes at 5 (0.5) → [3, 5]; step 6 skipped
+    # triggers with L = 1: step 3 (0.5), then detection resumes at 5 (0.5), so [3, 5]. Step 6 is skipped
     assert r["trig_before"] == 1 and r["trig_after"] == 1
     assert r["before"] == pytest.approx((.9 + .9 + .5) / 3) and r["after"] == pytest.approx((.9 + .5 + .5) / 3)
     assert r["below_before"] == pytest.approx(1 / 3) and r["below_after"] == pytest.approx(2 / 3)
@@ -90,8 +91,8 @@ def test_auroc_ties_and_known_values():
 
 
 def test_cluster_bootstrap_resamples_whole_problems():
-    # Two problems with two units each; the statistic is the mean of x. Resampling problems can only give the
-    # means 1.0 (both draws problem a), 3.0 (both b) or 2.0 (one of each).
+    # Two problems with two units each, and the statistic is the mean of x. Resampling problems can only give the
+    # means 1.0 (both draws are problem a), 3.0 (both b) or 2.0 (one of each).
     x = np.array([1.0, 1.0, 3.0, 3.0])
     seen = set()
     lo, hi = cluster_bootstrap(["a", "a", "b", "b"], lambda ix: seen.add(float(x[ix].mean())) or float(x[ix].mean()),
@@ -109,7 +110,8 @@ G15 = {"primary": "rvis_cos/1", "direction": {"rvis_cos": -1, "key_mass": 1, "en
 
 
 def _units(n, masked_drop, null_drop, n_problems=None):
-    """n units; the RVIS score falls by masked_drop[i] after t in the masked trace, null_drop[i] in the unmasked."""
+    """n units. After t the RVIS score falls by masked_drop[i] in the masked trace and by null_drop[i] in the unmasked
+    one."""
     rows = []
     for i in range(n):
         def side(drop):
@@ -123,7 +125,7 @@ def _units(n, masked_drop, null_drop, n_problems=None):
 
 
 def _with_auroc(target, n=100):
-    """Masked responses k/n·… arranged so that AUROC against a fixed null set is exactly `target` (n = 100)."""
+    """Masked responses k/n, ... arranged so that the AUROC against a fixed null set is exactly `target` (n = 100)."""
     null = [0.0] * n
     k = round(target * n)                       # k units above every null value, the rest below
     masked = [0.2] * k + [-0.2] * (n - k)

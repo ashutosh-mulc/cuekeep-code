@@ -1,10 +1,8 @@
-"""An independent float64 attention for the text layers of a Qwen3-VL model, for testing masking hooks.
+"""A separate float64 attention for the text layers, used to test the masking hooks.
 
-`ReferenceAttention(model, hide)` replaces ALL_ATTENTION_FUNCTIONS["sdpa"] while active. For every text
-layer it computes softmax(scale · q kᵀ) v from scratch in float64, with an explicit causal mask and the
-extra keys `hide(layer, query_positions, L)` returns (bool [n, L], or None for none). The vision tower is
-passed through to the model's own kernel.
-"""
+While active, ReferenceAttention(model, hide) replaces the model's attention function and computes every text
+layer from scratch, with an explicit causal mask and the extra keys that hide(layer, positions, L) returns.
+The vision tower uses the model's own function."""
 from __future__ import annotations
 
 import torch

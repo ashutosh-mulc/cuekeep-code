@@ -1,23 +1,15 @@
-"""MathVerse testmini (HF `AI4Math/MathVerse`, config/split `testmini`): 788 problems × 5 versions = 3,940 rows.
+"""MathVerse testmini (Hugging Face AI4Math/MathVerse): 788 problems in 5 versions, 3,940 rows.
 
-Columns (checked 2026-11-26 via the HF datasets-server): sample_index, problem_index (strings),
-problem_version, question, image, answer, question_type (multi-choice | free-form), metadata, query_wo,
-query_cot, question_for_eval.
+The versions differ in how much of the problem is written as text:
+    Text Dominant, Text Lite, Vision Intensive, Vision Dominant   the question and choices are text. Vision
+        Dominant moves the essential facts, such as measurements, into the diagram.
+    Vision Only   the question text is empty. The question and its choices are drawn in the image, so a blank
+        image removes the question itself (G11).
 
-Versions differ in how much of the problem is in the text:
-  Text Dominant, Text Lite, Vision Intensive, Vision Dominant: the question and the answer choices are in
-      the text; Vision Dominant moves the essential conditions (e.g. measurements) into the diagram.
-  Vision Only: `question` is empty. The prompt says "According to the question shown in the image": the
-      question *and its choices* are drawn in the image.
-So a blank-image control on Vision Only removes the question itself, not just the visual evidence (G11).
-
-Selection: problems, not rows. The 788 problem indices (sorted numerically) go through the repo's dev/test
-split (`split_indices`); the first `limit` dev problems are used, and each arm takes the row of its version
-for the same problems, so arms are paired. `ids_file` (one problem_index per line) overrides the selection,
-e.g. to reuse the problem list of an earlier run. `from_disk` loads a copy saved with
-`datasets.Dataset.save_to_disk` instead of the Hub (the dry run's fake MathVerse,
-`cuekeep.testing.fake_mathverse`).
-"""
+Selection is by problem. The problem numbers are sorted and split into dev and test (split_indices), and the
+first `limit` of the chosen part are used. Each version takes the same problems, so versions are paired.
+ids_file (one problem number per line) replaces the selection. from_disk reads a saved copy instead of the
+Hub (used by the dry run's fake MathVerse)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -36,6 +28,7 @@ ARM = {"text_dominant": "td", "text_lite": "tl", "vision_intensive": "vi", "visi
 
 
 def version_name(v: str) -> str:
+    """The canonical key of a version name such as "Vision Dominant". Raises for unknown names."""
     key = v.strip().lower().replace(" ", "_")
     if key not in VERSIONS:
         raise ValueError(f"unknown MathVerse version {v!r}; use one of {sorted(VERSIONS)}")
@@ -58,6 +51,7 @@ def select_problems(problem_index: Sequence[str], cfg: Dict[str, Any]) -> List[s
 
 
 def normalize_mathverse(row: Dict[str, Any], version: str, prompt_field: str) -> Optional[Dict[str, Any]]:
+    """One dataset row as a run item, or None if it has no image or no question."""
     image = row.get("image")
     question = row.get(prompt_field) or ""
     if image is None or not question:

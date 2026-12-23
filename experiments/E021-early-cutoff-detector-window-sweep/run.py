@@ -1,17 +1,16 @@
 """E021 (gate G22): early image cutoffs, and DSTP's detection score with windows that fit before them.
 
-Two kinds of condition (one `./ck run E021`; `sweep` waits for the four generations):
-  img-f02 … img-f15  E013's masked condition at earlier fractions: the whole image hidden from decode step
-                     t = floor(λ × T_ref) on, prefill untouched, the same problems, prompts and settings. E013's
-                     run.py does the work, unchanged.
-  sweep              CPU, no model. For each problem and λ (these four, and E013's 0.25 / 0.5 / 0.75), the masked
-                     trace and E013's unmasked rerun at the same t, each summarised over [t − W, t) and [t, t + W)
-                     for every W in `sweep.windows` that fits, and for W_max = min(w_cap, t). Also each trace's
-                     answer flip (E013's "changed"), for every λ including E013's 0. Within-trace comparisons only
-                     (Q26), as in E014.
-Writes (small; `./ck report E021` brings them back): results.jsonl (one row per unit), answers.jsonl (one row per
-trace), run_config.json (settings, and the SHA-256 of every file read, Q24).
-"""
+There are two kinds of condition (one `./ck run E021`, and `sweep` waits for the four generations):
+  img-f02 to img-f15  E013's masked condition at earlier fractions: the whole image is hidden from decode step
+                      t = floor(lambda x T_ref) on, the prefill is untouched, and the problems, prompts and
+                      settings are the same. E013's run.py does the work, unchanged.
+  sweep               CPU, no model. For each problem and lambda (these four, and E013's 0.25, 0.5 and 0.75), the
+                      masked trace and E013's unmasked rerun at the same t, each summarised over [t - W, t) and
+                      [t, t + W) for every W in `sweep.windows` that fits, and for W_max = min(w_cap, t). Also
+                      whether each trace's answer flipped (E013's "changed"), for every lambda including E013's
+                      0. Every comparison stays within one trace (Q26), as in E014.
+Writes (small, `./ck report E021` brings them back): results.jsonl (one row per unit), answers.jsonl (one row per
+trace) and run_config.json (settings, and the SHA-256 of every file read, Q24)."""
 from __future__ import annotations
 
 import importlib.util
@@ -43,8 +42,8 @@ def r6(v: Optional[float]) -> Optional[float]:
 
 def unit_windows(sm: Dict[str, Any], sn: Dict[str, Any], Tm: int, Tn: int, t: int, windows: List[int],
                  w_cap: int) -> Dict[str, Any]:
-    """Per window W (and "max" = min(w_cap, t)): why it does not fit, or for each signal in both traces
-    [masked before, masked after, unmasked before, unmasked after], the means over [t − W, t) and [t, t + W)."""
+    """For each window W (and "max" = min(w_cap, t)): either why it does not fit, or for each signal in both traces the
+    list [masked before, masked after, unmasked before, unmasked after] of means over [t - W, t) and [t, t + W)."""
     out: Dict[str, Any] = {}
     for key, W in [*((str(w), int(w)) for w in windows), ("max", min(int(w_cap), t))]:
         why = ("mask_at_step_0" if t == 0 else "mask_too_early" if t < W or W < 1 else

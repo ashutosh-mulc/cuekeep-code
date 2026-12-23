@@ -1,25 +1,21 @@
-"""Run folders: one folder per run, holding everything needed to trace a number back.
+"""Run folders: one folder per run with everything needed to trace a number back to its source.
 
 Two kinds of folder:
-
-* **Named, resumable** (`Run(exp, cfg, name="full")`, used by `./ck run`): runs/<exp>/<name>/. The first
-  attempt creates it; running the same thing again reopens it and carries on. Each attempt is listed in
-  meta.json. Reopening with a different config raises RunConfigChanged, because mixing two configs in one
-  run would break paired comparisons. `./ck run --fresh` moves the old folder aside instead.
-* **Timestamped** (`Run(exp, cfg, tag="gate")`, used by scripts/run.py): runs/<exp>/<YYYYmmdd-HHMMSS>[-tag]/,
-  a new folder every time.
+    named    runs/<experiment>/<name>/, used by ./ck run. The first attempt creates it and a later run of
+             the same thing reopens it and continues. Each attempt is listed in meta.json. Reopening with a
+             different config raises RunConfigChanged, because mixing two configs would break comparisons.
+    stamped  runs/<experiment>/<date>-<time>[-tag]/, used by scripts/run.py. A new folder each time.
 
 Files:
-    config.yaml      resolved config (after extends + overrides)
-    meta.json        status, and per attempt: git SHA, local changes, command line, host, pid, start/end, error
-    env.json         python/torch/transformers/CUDA versions and GPUs, from the latest attempt
-    metrics.jsonl    one JSON object per log() call
-    summary.json     final aggregate metrics (written when the run finishes)
-    run.log          the run's printed output, every attempt appended (written by ./ck run)
-    .lock            host and pid of the process using the folder; removed when it exits
+    config.yaml    the resolved config
+    meta.json      status and, per attempt, the git commit, local changes, command, host, start, end, error
+    env.json       Python, torch, transformers, CUDA and GPU versions
+    metrics.jsonl  one JSON object per log() call
+    summary.json   final numbers, written when the run finishes
+    run.log        everything the run printed, all attempts
+    .lock          host and process using the folder, removed when it exits
 
-status in meta.json: running | ok | failed | stopped (interrupted: Ctrl-C or kill).
-"""
+The status in meta.json is running, ok, failed or stopped (interrupted or killed)."""
 from __future__ import annotations
 
 import json
@@ -238,7 +234,7 @@ class Run:
         if attempt["n"] > 1:
             print(f"[tracking] resuming {self.dir} (attempt {attempt['n']})")
 
-    # -- state -------------------------------------------------------------------------------------
+    # ---- state
     @property
     def attempt(self) -> int:
         return self.meta["attempts"][-1]["n"]

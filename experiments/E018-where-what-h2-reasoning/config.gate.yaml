@@ -1,8 +1,8 @@
 # E018 / gate G19 (the plan's G2, H2): does the split survive reasoning, and does thinking rescue it?
-# Pre-registered in README.md; the whole design is research/where_vs_what_design.md (2026-12-17).
+# Pre-registered in README.md. The whole design is in research/where_vs_what_design.md (2026-12-17).
 #
-#   ./ck run E018 --gpus 0       # 12 conditions, then the analysis (Full and No image come from E016)
-#   ./ck report E018
+# ./ck run E018 --gpus 0       # 12 conditions, then the analysis (Full and No image come from E016)
+# ./ck report E018
 extends:
   - configs/base.yaml
   - configs/model/qwen3_vl_4b_thinking.yaml
@@ -47,5 +47,5 @@ gate:
   id: G19
   baseline_runs: [runs/E016-where-what-floor]
   floor_min_pts: 20           # W2 and R2 must have passed G17's floor
-  split_max_pts: 10           # the split survives if (ΔW2 − ΔR2) ≤ −10 points for Thinking
-  rescue_min_pts: 10          # Thinking rescues if its W2 loss is ≥ 10 points smaller than Instruct's
+  split_max_pts: 10           # the split survives if (change on W2 minus change on R2) is at most -10 points for Thinking
+  rescue_min_pts: 10          # Thinking rescues if its W2 loss is at least 10 points smaller than Instruct's

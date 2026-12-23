@@ -1,39 +1,40 @@
-"""E017, exploratory follow-ups (decided 2026-12-22, after the results; NOT pre-registered; they decide nothing).
+"""E017, exploratory follow-ups (decided 2026-12-22, after the results, NOT pre-registered, they decide nothing).
 
-Why: G18 passed on its pre-registered rule, but the kept-token map, which the pre-registration listed as a
+Why: G18 passed on its pre-registered rule, but the map of kept tokens, which the pre-registration listed as a
 reported diagnostic with a prediction ("FastV keeps the interior and drops the border"), came out the other way
 round: FastV keeps less of the box interior than random does. These follow-ups ask what the RefCOCO loss is made
 of, and whether it goes with the tokens FastV dropped:
 
-  A. Failure anatomy on RefCOCO: for each wrong box, its IoU with the gold box (0 = no overlap, a wrong object
-     or a box elsewhere; 0.25 to 0.5 = the right region drawn too loosely or too tightly). Also for the items
-     the full model gets right and the pruned model gets wrong.
-  B. Kept-token coverage and correctness: the share of the gold box's cells that the condition kept, on items it
-     gets right vs wrong, within thirds of box size (small boxes fail more often and could drive the gap), and
-     an AUROC on the items the full model gets right (does more coverage go with keeping the item?), with a
+  A. What the failures on RefCOCO look like: for each wrong box, its IoU with the gold box (0 = no overlap, a
+     wrong object or a box elsewhere, 0.25 to 0.5 = the right region drawn too loosely or too tightly). Also for
+     the items the full model gets right and the pruned model gets wrong.
+  B. Coverage by kept tokens and correctness: the share of the gold box's cells that the condition kept, on items
+     it gets right and wrong, within thirds of box size (small boxes fail more often and could drive the gap),
+     and an AUROC on the items the full model gets right (does more coverage go with keeping the item?), with a
      bootstrap 95 % interval.
-  C. Trace length under pruning: the per-item ratio of output tokens to the full run's, and cap hits.
+  C. Trace length under pruning: the ratio of output tokens to the full run's for each item, and cap hits.
   D. Reproducibility on short traces: E016's `./ck smoke` rerun of 3 items in 6 full conditions against the
      main runs (same code, inputs and greedy decoding). Skipped when runs/E016-where-what-floor/_smoke is absent.
   E. FastV against random selection on both tasks, paired per item (the gate reports this contrast on RefCOCO
      only): items better and worse, an exact sign test and a bootstrap 95 % interval, as in the gate analysis.
 
-Added later on 2026-12-22, in the full audit of E016 and E017 (same status: exploratory, decide nothing):
+Added later on 2026-12-22, in the full audit of E016 and E017 (same status: exploratory, decides nothing):
 
-  F. Shared and selection-specific losses on RefCOCO: items lost under both selections against the overlap
-     independence would give (hypergeometric tail), with box size and FastV's coverage per group.
-  G. Task by selection: (RefCOCO change − TextVQA change) for each selection and the difference between them.
-     Items are resampled within each dataset, jointly for both selections (they share items).
-  H. RefCOCO at other IoU thresholds (0.3, 0.7) and mean IoU, against Full and FastV against random; box size
-     relative to the gold box.
-  I. Agreement with Full: the same normalised TextVQA answer, and a RefCOCO box overlapping Full's (IoU ≥ 0.5).
+  F. Losses on RefCOCO that are shared or specific to one selection: items lost under both selections against the
+     overlap that independence would give (hypergeometric tail), with box size and FastV's coverage per group.
+  G. Task by selection: (RefCOCO change minus TextVQA change) for each selection and the difference between
+     them. Items are resampled within each dataset, jointly for both selections (they share items).
+  H. RefCOCO at other IoU thresholds (0.3, 0.7) and mean IoU, against Full and FastV against random, and box
+     size relative to the gold box.
+  I. Agreement with Full: the same normalised TextVQA answer, and a RefCOCO box overlapping Full's (IoU at least
+     0.5).
   J. Traces in which the model says the named object is not in the image (a fixed phrase list, read by hand).
   K. Wall time: tokens, seconds and capped traces per condition against Full, for planning G19 to G21.
 
 Usage (from the repo root): python experiments/E017-where-what-h1-split/exploratory.py
-Reads the curated rows in experiments/E016-where-what-floor/results and experiments/E017-where-what-h1-split/results,
-and writes experiments/E017-where-what-h1-split/results/exploratory.md.
-"""
+Reads the curated rows in experiments/E016-where-what-floor/results and
+experiments/E017-where-what-h1-split/results, and writes
+experiments/E017-where-what-h1-split/results/exploratory.md."""
 from __future__ import annotations
 
 import gzip
@@ -51,7 +52,7 @@ from cuekeep.eval.wherewhat_scoring import vqa_normalize  # noqa: E402
 
 E16 = REPO / "experiments/E016-where-what-floor/results"
 E17 = REPO / "experiments/E017-where-what-h1-split/results"
-SMOKE = E16 / "_smoke"  # E016's `./ck smoke` rerun, curated; runs/E016-where-what-floor/_smoke/... before that
+SMOKE = E16 / "_smoke"  # E016's `./ck smoke` rerun, curated. Before that it was runs/E016-where-what-floor/_smoke/...
 if not SMOKE.exists():
     SMOKE = REPO / "runs/E016-where-what-floor/_smoke/runs/E016-where-what-floor"
 OUT = E17 / "exploratory.md"
@@ -71,7 +72,7 @@ def area(r: dict) -> float:
 
 
 def auroc(pos: list[float], neg: list[float]) -> float:
-    """P(a random kept item has more coverage than a random lost item); ties count half."""
+    """P(a random kept item has more coverage than a random lost item). Ties count half."""
     return sum((a > b) + 0.5 * (a == b) for a in pos for b in neg) / (len(pos) * len(neg))
 
 

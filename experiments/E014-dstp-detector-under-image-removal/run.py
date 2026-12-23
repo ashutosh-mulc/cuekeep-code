@@ -1,21 +1,20 @@
-"""E014 (gate G15): summarise E013's per-step logs around each mask step. No model; CPU; minutes.
+"""E014 (gate G15): summarise E013's logs of each step around every mask step. No model, CPU only, minutes.
 
-Reads E013's condition folders (config `source`), where E013 ran:
-  results.jsonl     per trace: mask step t, length, answers (small; also on the laptop)
-  steps.jsonl.gz    per decode step: DSTP's RVIS score and the attention mass on the image at layers 1/18/35, and
-                    the next-token entropy (too large to send back, so it is summarised here)
-  tokens.jsonl.gz   generated token ids: where </think> is (the thinking-only subset)
+Reads E013's condition folders (config `source`), on the machine where E013 ran:
+  results.jsonl     per trace: mask step t, length and answers (small, also on the laptop)
+  steps.jsonl.gz    per decode step: DSTP's RVIS score, the attention mass on the image at layers 1, 18 and 35,
+                    and the next token entropy (too large to send back, so it is summarised here)
+  tokens.jsonl.gz   generated token ids, to find </think> (for the subset of thinking steps only)
 Writes into this run folder (all small, so `./ck report E014` brings them back):
-  results.jsonl     one row per unit = problem × mask fraction: the masked trace and the unmasked rerun (`full`)
-                    at the same step t, each summarised over [t − W, t) and [t, t + W), with DSTP's simulated
-                    trigger and a profile around t. Units whose windows do not fit are written too
+  results.jsonl     one row per unit (problem and mask fraction): the masked trace and the unmasked rerun
+                    (`full`) at the same step t, each summarised over [t - W, t) and [t, t + W), with DSTP's
+                    simulated trigger and a profile around t. Units whose windows do not fit are written too
                     (eligible false, with the reason).
   traces.jsonl      one row per E013 trace: signal levels and DSTP's simulated trigger rate (selectivity).
-  run_config.json   settings, and each source file's SHA-256, so the analysed logs are pinned (Q24).
+  run_config.json   settings, and the SHA-256 of each source file, so the analysed logs are pinned (Q24).
 
-Within-trace comparisons only: E013's conditions split from each other before their mask steps (Q26), so a
-masked trace is compared with itself before t, and with the unmasked rerun's own before/after change at t.
-"""
+Every comparison stays within one trace. E013's conditions split from each other before their mask steps (Q26),
+so a masked trace is compared with itself before t, and with the change that the unmasked rerun shows at t."""
 from __future__ import annotations
 
 import hashlib

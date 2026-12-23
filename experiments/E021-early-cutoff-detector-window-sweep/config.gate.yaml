@@ -70,11 +70,11 @@ gate:
   run: sweep
   primary: rvis_cos/1         # DSTP's signal as G11 ran it
   direction: {rvis_cos: -1, key_mass: 1, entropy: 1}
-  window: 32                  # common window: fits ≥ 69 % of traces at λ = 0.02 and ≥ 95 % at 0.05
+  window: 32                  # common window: it fits at least 69 % of traces at lambda = 0.02 and at least 95 % at 0.05
   early: [0.02, 0.05, 0.10]
   late: [0.5, 0.75]
-  flip_gap_min: 0.10          # no_gradient unless early cutoffs flip ≥ 10 points more answers than late ones
-  follows_min: 0.10           # follows: AUROC(early) − AUROC(late) ≥ 0.10 with the CI above 0
+  flip_gap_min: 0.10          # no_gradient unless early cutoffs flip at least 10 points more answers than late ones
+  follows_min: 0.10           # follows: AUROC(early) minus AUROC(late) is at least 0.10, with the confidence interval above 0
   flat_band: 0.05
   min_units: 60
   n_boot: 2000

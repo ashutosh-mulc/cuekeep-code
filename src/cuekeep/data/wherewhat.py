@@ -1,31 +1,20 @@
-"""The four datasets of the "where vs what" gates (E016–E020, G17–G21): a 2 × 2 of task families.
+"""The four datasets of the "where vs what" experiments (E016 to E020), two task types by two kinds of answer.
 
-            perception only                          perception + reasoning
-  where     W1 refcoco     RefCOCO val, one box      W2 countbench  CountBenchQA, an exact count
-  what      R1 textvqa     TextVQA val, a short      R2 chartqa     ChartQA test, human split, a value read
-                           answer (10 references)                   off the chart (relaxed 5 %)
+                perception only                  perception and reasoning
+    where       W1 refcoco: one box              W2 countbench: an exact count (2 to 10)
+    what        R1 textvqa: a short answer       R2 chartqa: a value read from a chart
 
-Sources (checked 2026-12-17 on the Hugging Face datasets server; revisions pinned in the configs):
-  refcoco     lmms-lab-encoder/RefCOCO (was lmms-lab/RefCOCO), split val, 8,811 rows: one object per row,
-              `answer` = its referring expressions (the first one is used, as lmms-eval's REC task does),
-              `bbox` = COCO [x, y, w, h] in pixels, `image` = the plain COCO image (no drawn region).
-  textvqa     lmms-lab-encoder/textvqa (was lmms-lab/textvqa), split validation, 5,000 rows, `answers` = 10.
-  countbench  vikhyatk/CountBenchQA, split test, 491 rows, images stored in the dataset (none missing),
-              `number` = 2–10.
-  chartqa     HuggingFaceM4/ChartQA, split test, 2,500 rows; `human_or_machine` = human keeps the 1,250
-              human-written questions; `label` = [answer].
+Sources (checked 2026-12-17, revisions pinned in the configs):
+    refcoco     lmms-lab-encoder/RefCOCO, split val. One object per row. The first referring expression is
+                used. bbox is COCO [x, y, w, h] in pixels, and the image has no box drawn on it.
+    textvqa     lmms-lab-encoder/textvqa, split validation, 10 reference answers per row.
+    countbench  vikhyatk/CountBenchQA, split test.
+    chartqa     HuggingFaceM4/ChartQA, split test, human written questions only.
 
-Item ids are `<dataset>-<row index>`. Items are a fixed seeded sample: the eligible rows are permuted with `seed` and the first `n` are taken, so a
-100-item gate sample is the prefix of a 300-item confirmation sample. Every condition of every gate runs the
-same items in the same order.
-
-Prompts follow the usual evaluation prompts: lmms-eval's "Answer the question using a single word or phrase."
-for TextVQA and ChartQA, and the Qwen3-VL grounding cookbook's single-object prompt ("Locate ..., output its
-bbox coordinates using JSON format.") for RefCOCO. A config can replace any of them (`prompt`).
-
-`from_disk` loads a `datasets.save_to_disk` folder instead of the Hub (the dry run's fake datasets,
-cuekeep.testing.fake_wherewhat).
-"""
+Items are a fixed seeded sample: the rows are shuffled with `seed` and the first n taken, so a 100 item
+sample is the start of a 300 item one. Every condition of every gate runs the same items in the same order.
+The prompts follow common evaluation prompts and a config can replace them. from_disk reads saved copies
+(used by the dry run)."""
 from __future__ import annotations
 
 from typing import Any, Dict, List

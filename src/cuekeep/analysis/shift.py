@@ -21,7 +21,8 @@ from torch import Tensor
 
 
 def per_step_mass(log_shares: Tensor, steps: int) -> Tensor:
-    """log_shares [kvh, grp·S, R] (grouped; step of query j is j % S) → mass [S, R], summed over heads."""
+    """The attention mass of each region at each step, summed over heads. log_shares is [kvh, grp x S, R] and query j
+    belongs to step j % S. The result is [S, R]."""
     kvh, Q, R = log_shares.shape
     return log_shares.exp().reshape(kvh, Q // steps, steps, R).sum(dim=(0, 1))
 

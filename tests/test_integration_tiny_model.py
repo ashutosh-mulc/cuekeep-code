@@ -1,10 +1,9 @@
-"""End-to-end checks of the model-facing code on a tiny random Qwen3-VL (real architecture, tokenizer and
-image processor; see cuekeep.testing.tiny_qwen3vl). Runs on CPU in about a minute.
+"""End to end checks of the code that touches the model, on a tiny random Qwen3-VL (the real architecture,
+tokenizer and image processor, see cuekeep.testing.tiny_qwen3vl). Runs on CPU in about a minute.
 
-Needs transformers and the Qwen3-VL-4B-Thinking config + processor files (HF cache or Hub; no weights).
-Skipped when those are unavailable. On the server, run these before any expensive job:
-    pytest -q -m integration
-"""
+It needs transformers and the config and processor files of Qwen3-VL-4B-Thinking (HF cache or Hub, no weights),
+and is skipped when those are unavailable. On the server, run these before any expensive job:
+    pytest -q -m integration"""
 import json
 import os
 import subprocess

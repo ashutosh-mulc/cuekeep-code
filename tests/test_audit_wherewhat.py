@@ -48,7 +48,7 @@ def test_mask_summary():
 
 
 def _refcoco_row(score: float, iou: float) -> dict:
-    # a 640 x 480 image; gold box in pixels and on Qwen's 0-1000 scale
+    # a 640 x 480 image, with the gold box in pixels and on Qwen's scale of 0 to 1000
     return {"id": "refcoco-1", "dataset": "refcoco", "model_key": "thinking", "gold": [64.0, 48.0, 320.0, 240.0],
             "gt_box_rel": [100.0, 100.0, 500.0, 500.0], "score": score, "parsed": True, "correct": score == 1.0,
             "iou": iou, "prediction": '{"bbox_2d": [100, 100, 500, 500]}'}

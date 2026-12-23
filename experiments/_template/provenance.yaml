@@ -11,7 +11,7 @@ planned_vs_executed:
   - planned: "Describe each planned measurement"
     executed: false
     skip_reason: "not yet run"
-    # result_file: experiments/{{ID}}-…/results/xxx.json
+    # result_file: experiments/{{ID}}-<slug>/results/xxx.json
     # metric: name
 negative_results: []
 known_limitations: []

@@ -1,5 +1,6 @@
-# ARS experiment_provenance[] entry. Update `executed`, `result_file` and the negative results as runs land.
-# Only main-tier results back paper claims; gate-tier results decide go / no-go and are listed for the record.
+# This is an ARS experiment_provenance[] entry. Update `executed`, `result_file` and the negative results as runs
+# land. Only results of the main tier back claims in the paper. Gate results decide go or no-go and are listed for
+# the record.
 experiment_id: "E004"
 title: "Paging fidelity under teacher forcing"
 description: "Replays full-KV traces through a masked simulation of paging and measures next-token KL and top-1 agreement against full KV, for CueKeep, oracle paging, prune-once, random regions and stand-ins only, at matched visual budgets."

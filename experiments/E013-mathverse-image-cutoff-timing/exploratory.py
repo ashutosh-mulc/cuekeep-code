@@ -1,31 +1,30 @@
-"""E013, exploratory follow-ups (decided 2026-12-14, after the results; NOT pre-registered; they decide nothing).
+"""E013, exploratory follow-ups (decided 2026-12-14, after the results, NOT pre-registered, they decide nothing).
 
 Why: G14's noise flag is raised. The full rerun changes 13.3 % of G11's answers, above the pre-registered 5 %
-threshold, so the late-mask change rates cannot be read against the thresholds alone. These comparisons pair
-each condition with E013's own full rerun, on the same 83 problems:
+threshold, so the change rates of the late masks cannot be read against the thresholds alone. These comparisons
+pair each condition with E013's own full rerun, on the same 83 problems:
 
-  A. "changed vs G11" per problem, condition vs full rerun: discordant pairs and an exact McNemar test;
-  B. "changed vs E013's full rerun" (same torch build and GPU; a capped trace on either side counts as changed);
-  C. correctness per problem, condition vs full rerun: discordant pairs and an exact McNemar test.
+  A. "changed vs G11" per problem, condition against full rerun: discordant pairs and an exact McNemar test.
+  B. "changed vs E013's full rerun" (same torch build and GPU, a capped trace on either side counts as changed).
+  C. Correctness per problem, condition against full rerun: discordant pairs and an exact McNemar test.
 
 Added 2026-12-15, when the full texts (outputs.jsonl.gz) arrived with `./ck report E013`:
 
-  D. Same-environment reproducibility. Before its mask step t, a late-mask condition runs exactly the code of
-     `full` (RegionMask hides nothing, so every attention call goes to the model's own kernel), on the same
-     inputs, greedily. So two conditions should produce the same tokens up to the earlier of their mask steps.
-     D counts the problems whose traces split before that step, per pair, from the retokenized texts (the token
-     ids stay on the server). Retokenizing a decoded text need not give back the generated ids, so D also
-     reports how many retokenized traces have the generated length (`output_tokens`, less the end-of-sequence
-     token that decoding drops from a finished trace), and counts the
-     splits again with a margin: at least MARGIN tokens before t, so that a split step off by a few tokens
-     cannot move a split from after the mask to before it. It also lists the problems where a late mask never
-     fired (the trace ended before t): those are pure reruns of `full`.
-     (Corrected 2026-12-15, after a code review: this said the split step was "exact to within a token", which
-     retokenizing does not guarantee; the length check and the margin column replace that claim.)
+  D. Reproducibility in the same environment. Before its mask step t, a condition with a late mask runs exactly
+     the code of `full` (RegionMask hides nothing, so every attention call goes to the model's own kernel), on
+     the same inputs, greedily. So two conditions should produce the same tokens up to the earlier of their mask
+     steps. D counts the problems whose traces split before that step, for each pair, from the retokenized texts
+     (the token ids stay on the server). Retokenizing a decoded text need not give back the generated ids, so D
+     also reports how many retokenized traces have the generated length (`output_tokens`, less the end of
+     sequence token that decoding drops from a finished trace), and counts the splits again with a margin: at
+     least MARGIN tokens before t, so that a split step off by a few tokens cannot move a split from after the
+     mask to before it. It also lists the problems where a late mask never fired (the trace ended before t).
+     Those are pure reruns of `full`.
+     (Corrected 2026-12-15 after a code review. This said the split step was "exact to within a token", which
+     retokenizing does not guarantee. The length check and the margin column replace that claim.)
 
 Usage (from the repo root): python experiments/E013-mathverse-image-cutoff-timing/exploratory.py [runs_dir]
-D needs each condition's outputs.jsonl.gz and the Qwen3-VL tokenizer (Hugging Face cache); it is skipped otherwise.
-"""
+D needs each condition's outputs.jsonl.gz and the Qwen3-VL tokenizer (Hugging Face cache). It is skipped otherwise."""
 from __future__ import annotations
 
 import gzip

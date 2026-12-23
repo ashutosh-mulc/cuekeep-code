@@ -1,4 +1,5 @@
-"""The "where vs what" gates (E016–E020): scorers, kept-set selection, loaders and the G17–G21 analyses."""
+"""The "where vs what" gates (E016 to E020): scorers, selection of the kept set, loaders and the analyses of G17 to
+G21."""
 import json
 import random
 
@@ -36,7 +37,7 @@ def test_parse_box(text, box):
 
 def test_refcoco_scales_0_1000_coordinates_to_pixels():
     W, H = 640, 480
-    gt = [64.0, 48.0, 320.0, 240.0]                       # = [100, 100, 500, 500] on the 0–1000 scale
+    gt = [64.0, 48.0, 320.0, 240.0]                       # = [100, 100, 500, 500] on the scale of 0 to 1000
     s = score_refcoco('[{"bbox_2d": [100, 100, 500, 500]}]', gt, (W, H))
     assert s["parsed"] and s["correct"] and s["iou"] == pytest.approx(1.0) and s["box_out_of_range"] is False
     s = score_refcoco('[{"bbox_2d": [64, 48, 320, 240]}]', gt, (W, H))      # absolute pixels by mistake
@@ -105,7 +106,7 @@ def test_random_keep_is_fixed_by_the_item_and_has_fastv_s_count():
 
 
 def _greedy_maxmin_reference(x, m):
-    """A plain-Python max-min greedy under 1 − cos, to check divprune_keep against."""
+    """A greedy max-min in plain Python under 1 - cos, to check divprune_keep against."""
     import math
     n = len(x)
 
@@ -166,14 +167,14 @@ def test_downsample_grid_is_close_to_a_quarter(gh, gw):
 def test_box_coverage_splits_interior_and_border_ring():
     gw = 6
     keep = torch.zeros(5 * gw, dtype=torch.bool)
-    rect = (1, 5, 1, 5)                                  # rows 1–4, cols 1–4: 16 cells, interior 2×2
+    rect = (1, 5, 1, 5)                                  # rows 1 to 4 and cols 1 to 4: 16 cells, with a 2 x 2 interior
     for r, c in [(2, 2), (2, 3), (3, 2), (3, 3), (1, 1)]:
         keep[r * gw + c] = True
     cov = box_coverage(keep, rect, gw)
     assert cov["box_cells"] == 16 and cov["interior_cells"] == 4
     assert cov["cover_interior"] == 1.0 and cov["cover_border"] == pytest.approx(1 / 12, abs=5e-5)   # stored to 4 decimals
     assert cov["cover_outside"] == 0.0
-    small = box_coverage(keep, (1, 3, 1, 3), gw)          # a 2×2 box has no interior
+    small = box_coverage(keep, (1, 3, 1, 3), gw)          # a 2 x 2 box has no interior
     assert small["cover_interior"] is None and small["interior_cells"] == 0
 
 
@@ -189,7 +190,7 @@ def test_loader_samples_are_nested_and_chartqa_keeps_the_human_split(tmp_path):
     assert [x["id"] for x in a] == [x["id"] for x in b[:2]]
     it = b[0]
     x0, y0, x1, y1 = it["answer"]
-    assert x1 - x0 == pytest.approx(40) and y1 - y0 == pytest.approx(40)   # COCO [x, y, w, h] → corners
+    assert x1 - x0 == pytest.approx(40) and y1 - y0 == pytest.approx(40)   # COCO [x, y, w, h] to corners
     assert it["region"]["bbox"] == it["answer"] and it["question"].startswith('Locate "')
     c = load_wherewhat("chartqa", {"from_disk": tmp_path / "chartqa", "n": 6})
     assert all(int(x["id"].split("-")[1]) % 2 == 0 for x in c)            # rows with human_or_machine = human
@@ -221,7 +222,7 @@ def _rows(scores, cond, **extra):
 
 
 def _acc(p, n=100, seed=0):
-    """n scores in {0, 1} with exactly round(p·n) ones, shuffled."""
+    """n scores in {0, 1} with exactly round(p x n) ones, shuffled."""
     k = round(p * n)
     v = [1] * k + [0] * (n - k)
     random.Random(seed).shuffle(v)
@@ -403,8 +404,8 @@ def test_filter_rules_on_mixed_scores():
 
 
 def _g18_filter_case(tmp_path):
-    """RefCOCO: Full right on x0–x89, No image right on x0–x9, so 80 items are kept. FastV loses x10–x29 (kept
-    items) and gains x90–x94 (not kept): −15 points on all items, −25 on the kept ones."""
+    """RefCOCO: Full is right on x0 to x89 and No image on x0 to x9, so 80 items are kept. FastV loses x10 to x29
+    (kept items) and gains x90 to x94 (not kept): -15 points on all items and -25 on the kept ones."""
     full_w = [1] * 90 + [0] * 10
     blank_w = [1] * 10 + [0] * 90
     fastv_w = [0 if 10 <= i < 30 else (1 if 90 <= i < 95 else v) for i, v in enumerate(full_w)]
@@ -451,7 +452,7 @@ def test_filtered_readout_reads_full_from_its_rerun_when_there_is_one(tmp_path, 
     _write_run(tmp_path, "E023-where-what-noise-floor", "t-textvqa-full-rerun", _rows(_acc(0.7, seed=2), "r"))
     md, out = wa.ANALYZERS["G18"](runs, g)
     assert out["filtered/full_read_from"] == {"t-refcoco": "E023's rerun (unbiased)", "t-textvqa": "E023's rerun (unbiased)"}
-    assert out["filtered/d_W1_fastv"] == pytest.approx(100 * (60 - 75) / 80, abs=0.06)   # FastV 60/80, rerun 75/80; rounded to 0.1
+    assert out["filtered/d_W1_fastv"] == pytest.approx(100 * (60 - 75) / 80, abs=0.06)   # FastV 60/80 and the rerun 75/80, rounded to 0.1
     assert not any(k.startswith("filtered_blank_wrong/") for k in out)       # nothing biased left to compare with
 
 
@@ -486,7 +487,7 @@ def test_g17_filtered_readout_counts_the_kept_items(tmp_path, monkeypatch):
     assert "Kept for both models" in md and "refcoco 70" in md
 
 
-# ----------------------------------------------------------------------------- scorer version 2 (F1, F5; 2026-12-22)
+# ----------------------------------------------------------------------------- scorer version 2 (F1, F5, 2026-12-22)
 
 def test_chartqa_reads_a_percent_sign_as_a_unit_and_ignores_a_final_full_stop():
     from cuekeep.eval.wherewhat_scoring import SCORER_VERSION, score_chartqa

@@ -53,7 +53,7 @@ def reset_peak_memory(device: DeviceLike = None) -> None:
 
 
 def peak_memory_bytes(device: DeviceLike = None) -> Optional[int]:
-    """Peak CUDA allocation since the last reset; None when there is no CUDA device to measure."""
+    """Peak CUDA memory allocated since the last reset. None when there is no CUDA device."""
     d = cuda_device(device)
     return None if d is None else int(torch.cuda.max_memory_allocated(d))
 

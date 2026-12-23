@@ -1,7 +1,7 @@
 # Pooled-KV paging, first version. Knobs documented in research/method.md.
 method:
   name: cuekeep
-  region_size: 4          # g: g×g merged tokens per region
+  region_size: 4          # g: each region holds g x g merged tokens
   cov_rank: 0             # r: low-rank key-covariance factor (0 = plain pooled logit). Stays 0 until E001
                           #    shows the correction helps on real keys (it hurt at large logit scales, review 2026-11-12)
   cov_mode: capped        # none | quadratic | capped (only used when cov_rank > 0)

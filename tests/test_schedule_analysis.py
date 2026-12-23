@@ -7,7 +7,7 @@ from cuekeep.tracking import REPO_ROOT, load_config
 
 
 def rows(n_right, n=300, vis=0.42, tokens=2000, unfinished=0, cap=8192):
-    """The first n_right problems right; the last `unfinished` ones hit the cap."""
+    """The first n_right problems are right and the last `unfinished` ones hit the cap."""
     return [{"id": f"p{i}", "correct": i < n_right, "output_tokens": cap if i >= n - unfinished else tokens,
              "hit_cap": i >= n - unfinished, "think_closed": i < n - unfinished, "visible_visual_frac": vis}
             for i in range(n)]

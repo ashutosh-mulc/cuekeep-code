@@ -14,7 +14,7 @@ def test_multi_choice_letter_forms():
     for text in ("</think>The answer is C.", "</think>(C) 145°", r"</think>\boxed{C}", "</think>Answer: **C**"):
         assert score_mathvista(text, "145°", "multi_choice", "text", CH)["correct"], text
     assert not score_mathvista("</think>The answer is B", "145°", "multi_choice", "text", CH)["correct"]
-    # Letters inside the reasoning do not count; only the final answer region does.
+    # Letters inside the reasoning do not count. Only the region of the final answer does.
     assert score_mathvista("<think>maybe C</think>B", "145°", "multi_choice", "text", CH)["pred"] == "140°"
     assert score_mathvista("</think>It is 145°", "145°", "multi_choice", "text", CH)["correct"]   # choice text
 

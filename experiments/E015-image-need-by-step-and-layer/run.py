@@ -1,22 +1,24 @@
 """E015 (gate G16): when and where the thinking model needs the image, and where DSTP's repair comes from.
 
-Teacher-forced passes over E013's unmasked traces (`full`, Vision Dominant), on the GPU. Nothing is generated: every
-pass reads the same trace, so a masked pass differs from the unmasked one only by the mask (no run-to-run
-divergence, Q26). Per decode step, KL(p_unmasked ‖ p_masked) and the change in the trace's own token's log-prob
-(analysis/teacher_forced.py) are summarised per pass (eval/tf_measures.py).
+Teacher forced passes over E013's unmasked traces (`full`, Vision Dominant), on the GPU. Nothing is generated.
+Every pass reads the same trace, so a masked pass differs from the unmasked one only by the mask (no divergence
+between runs, Q26). For each decode step, KL(p_unmasked, p_masked) and the change in the log probability of the
+trace's own token (analysis/teacher_forced.py) are summarised for each pass (eval/tf_measures.py).
 
-Two conditions, one folder each (resumable per problem; one row per problem in results.jsonl):
-  map    the image hidden from decode step t on (t on a fixed grid, or from the first answer token), in one set of
-         layers (all, thirds, the top half, the top sixth); plus a second unmasked pass (determinism) and a
-         null pass that hides nothing through the masked kernel path (round-off floor).
-  dstp   FastV (keep 1/3), DSTP (FastV + trigger, τ 0.75, L 20, as G11) replayed on the trace, DSTP with only its
-         early or only its late windows, DSTP's window count at random steps (5 seeds), FastV at DSTP's own budget
-         on that problem, and the schedule "whole image until step N, FastV's set after" for N in `schedule`.
-Also written: profiles.jsonl.gz, the per-step KL of selected passes in 32-step bins (stays on the server).
+Two conditions, one folder each (each resumes problem by problem, with one row per problem in results.jsonl):
+  map    the image is hidden from decode step t on (t on a fixed grid, or from the first answer token), in one
+         set of layers (all, thirds, the top half, the top sixth). Also a second unmasked pass (determinism) and
+         a null pass that hides nothing through the masked kernel path (round off floor).
+  dstp   FastV (keep 1/3), DSTP (FastV and trigger, tau 0.75, L 20, as in G11) replayed on the trace, DSTP with
+         only its early or only its late windows, DSTP's number of windows at random steps (5 seeds), FastV at
+         DSTP's own budget on that problem, and the schedule "whole image until step N, FastV's set after" for
+         each N in `schedule`.
+Also written: profiles.jsonl.gz, the KL of each step for selected passes in bins of 32 steps (stays on the
+server).
 
-Sources (where E013 ran): runs/E013-.../full: results.jsonl, tokens.jsonl.gz (token ids), run_config.json (which
-leads to G11's run and dataset settings, so the problems and prompts are exactly E013's).
-"""
+Sources (on the machine where E013 ran): runs/E013-.../full holds results.jsonl, tokens.jsonl.gz (token ids)
+and run_config.json, which leads to G11's run and dataset settings, so the problems and prompts are exactly
+E013's."""
 from __future__ import annotations
 
 import json
@@ -150,7 +152,7 @@ def policy_for(p: Dict[str, Any], cfg: dict, span, P: int, seed_base: int, vis_d
 
 def run_problem(adapter, cfg: dict, kind: str, tr: Dict[str, Any], close_id: Optional[int],
                 seed_base: int, profile_names: Tuple[str, ...]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """Every pass of one condition on one trace → (results row, profiles row)."""
+    """Run every pass of one condition on one trace and return the results row and the profiles row."""
     item, ids = tr["item"], list(tr["tokens"])
     T = len(ids)
     inputs = adapter.build_inputs(item["image"], item["question"], item.get("system"))

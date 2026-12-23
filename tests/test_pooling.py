@@ -32,7 +32,7 @@ def test_region_ids_tile_grid_with_ragged_edges():
     assert rid.shape == (35,)
     counts = torch.bincount(rid)
     assert counts.numel() == math.ceil(5 / 2) * math.ceil(7 / 2)
-    assert counts.max() == 4 and counts.min() == 1      # corner region is 1×1
+    assert counts.max() == 4 and counts.min() == 1      # the corner region is 1 x 1
     assert int(counts.sum()) == 35
 
 
@@ -126,7 +126,7 @@ def test_capped_correction_never_exceeds_hard_bound():
     capped = demand_scores(q, p, SCALE, cov_mode="capped")
     quad = demand_scores(q, p, SCALE, cov_mode="quadratic")
     t = ((quad - plain) * 2).sqrt()
-    bound = plain + (p.counts.float() - 1).sqrt() * t        # ≥ log m + max_i scale·q·k_i ≥ true log-mass
+    bound = plain + (p.counts.float() - 1).sqrt() * t        # at least log m + max_i scale * q . k_i, which is at least the true log mass
     assert (capped <= bound + 1e-5).all()
     truth = exact_region_log_mass(q, k, rid, R, SCALE)
     assert (truth <= bound + 1e-5).all()

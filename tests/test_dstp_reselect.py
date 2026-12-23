@@ -19,7 +19,7 @@ def _softmax(xs):
     return [v / sum(z) for v in z]
 
 
-# retained tokens 0, 1 score 2.0 and 1.9; the best reserved token (2) scores 1.8, the others -5
+# retained tokens 0 and 1 score 2.0 and 1.9. The best reserved token (2) scores 1.8 and the others -5
 LOGITS = [2.0, 1.9, 1.8, -5.0, -5.0, -5.0]
 
 

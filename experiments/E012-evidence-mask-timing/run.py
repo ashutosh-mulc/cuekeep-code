@@ -1,9 +1,8 @@
 """E012 (gate G13): hide the edited mark's tokens from step t onward and see whether the answer changes.
 
 Items come from G12's `full` run (`source_run`): the first `n_items` pairs it answered right on both images,
-using the edited image. The mask starts at t = floor(from_frac × T_ref), where T_ref is that run's trace
-length for the image; the reference answer and tokens are that run's too. One condition per run.
-"""
+using the edited image. The mask starts at t = floor(from_frac x T_ref), where T_ref is that run's trace length
+for the image. The reference answer and tokens come from that run too. Each run is one condition."""
 from __future__ import annotations
 
 import gzip

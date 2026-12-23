@@ -1,5 +1,5 @@
-"""E016 (gate G17): one condition of the "where vs what" gates. The shared logic is cuekeep.conditions.wherewhat;
-the conditions are in config.gate.yaml. Launched by `./ck run E016`."""
+"""E016 (gate G17): runs one condition of the "where vs what" gates. The shared logic is in cuekeep.conditions.wherewhat and
+the conditions are listed in config.gate.yaml. Start it with `./ck run E016`."""
 from __future__ import annotations
 
 from cuekeep.conditions.wherewhat import main  # noqa: F401

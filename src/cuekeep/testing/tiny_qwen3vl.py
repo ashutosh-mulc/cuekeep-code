@@ -1,15 +1,13 @@
-"""Build a tiny, randomly initialised Qwen3-VL for CPU integration tests.
+"""Build a tiny, randomly initialised Qwen3-VL for CPU tests.
 
-It keeps everything the pipeline depends on from the real model: the architecture classes, the
-tokenizer and chat template, the image processor (patch 16, spatial merge 2, so 32 px per merged
-token), special token ids, M-RoPE, DeepStack and GQA. Only the sizes shrink: 4 text layers, hidden
-64, 4 query heads / 2 KV heads of dim 16, and a 2-block vision tower. The weights are random, so its
-outputs are meaningless; the tests check that the code runs and that captured tensors are consistent.
+It keeps what the pipeline depends on: the model classes, tokenizer and chat template, the image processor
+(32 pixels per merged token), the special tokens, positions, DeepStack and grouped key heads. Only the sizes
+shrink (4 text layers, hidden size 64). The weights are random, so tests check that the code runs and that
+captured tensors are consistent, not what the model says.
 
     python -m cuekeep.testing.tiny_qwen3vl <out_dir> [--source Qwen/Qwen3-VL-4B-Thinking]
 
-Needs the source model's config and processor files (a few MB; no weights), from the HF cache or the Hub.
-"""
+It needs the source model's config and processor files (a few MB, no weights)."""
 from __future__ import annotations
 
 import argparse
@@ -26,7 +24,7 @@ MROPE_SECTION = [2, 3, 3]          # must sum to head_dim / 2
 
 
 def _set_mrope(text_cfg) -> None:
-    """Shrink mrope_section to the tiny head_dim (transformers 5.x: rope_parameters; older: rope_scaling)."""
+    """Shrink the positional encoding sections to the tiny head size."""
     attr = "rope_parameters" if isinstance(getattr(text_cfg, "rope_parameters", None), dict) else "rope_scaling"
     rp = dict(getattr(text_cfg, attr))
     rp["mrope_section"] = list(MROPE_SECTION)

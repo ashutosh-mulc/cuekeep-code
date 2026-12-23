@@ -24,7 +24,7 @@ def seeded_order(n: int, seed: int) -> List[int]:
     return idx
 
 
-DEV_SEED = 20261112   # fixes dev/test membership for every experiment; never change it once a gate has run
+DEV_SEED = 20261112   # decides which items are dev and which are test. Never change it once a gate has run.
 
 
 def split_indices(n: int, role: str = "all", dev_size: int = 0, seed: int = 0) -> List[int]:

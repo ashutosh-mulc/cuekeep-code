@@ -1,10 +1,8 @@
-"""Rule-based answer scoring for the in-repo reference harness (E002).
+"""Rule based answer scoring for MathVista and ScreenSpot-Pro, and the dispatch used by all gate runs.
 
-Thinking models write `… </think> answer`; only the text after the last `</think>` is scored.
-These rules are deliberately simple and conservative: an unparseable answer is wrong. Official
-leaderboards often use an LLM judge to extract answers, so rule-based accuracy can sit a few points
-below them; gate G6 allows 8 points for this and for sampling noise.
-"""
+A thinking model writes its reasoning, then </think>, then the answer. Only the text after the last </think>
+is scored. The rules are simple and strict: an answer that cannot be read is wrong. Public leaderboards
+often use an LLM judge, so these accuracies can be a few points lower than theirs."""
 from __future__ import annotations
 
 import ast
@@ -25,6 +23,7 @@ _LETTER_PATTERNS = [
 
 
 def final_answer_text(text: str) -> str:
+    """The text after the last </think>."""
     return text.split("</think>")[-1].strip()
 
 
@@ -51,7 +50,8 @@ def _last_number(s: str) -> Optional[float]:
 
 def score_mathvista(text: str, answer: str, question_type: str, answer_type: str,
                     choices: Optional[List[str]] = None, precision: Optional[float] = None) -> Dict[str, Any]:
-    """MathVista testmini: option letter → choice text; integer; float at `precision` decimals; list."""
+    """Score a MathVista testmini answer: an option letter, an integer, a float with the dataset's number of
+    decimals, or a list."""
     final = final_answer_text(text)
     region = last_boxed(final) or final
     pred: Any = None
@@ -103,14 +103,14 @@ def score_sample(sample: Dict[str, Any], text: str) -> Dict[str, Any]:
 
 
 def score_item(item: Dict[str, Any], text: str) -> Dict[str, Any]:
-    """Scorer for the gate conditions (G11–G21): dispatch on the item's dataset."""
+    """Score one gate item with the scorer of its dataset."""
     ds = (item.get("row_extra") or {}).get("dataset")
     if ds == "mathverse":
         return score_mathverse(text, item["answer"], item["meta"].get("question_type"))
     if ds == "chart_pairs":
         from ..data.chart_pairs import score_chart
         return score_chart(text, item["answer"], item["meta"]["kind"], item["meta"]["labels"])
-    if ds in ("refcoco", "textvqa", "countbench", "chartqa"):       # E016–E020
+    if ds in ("refcoco", "textvqa", "countbench", "chartqa"):       # the four "where vs what" datasets
         from .wherewhat_scoring import score_wherewhat
         return score_wherewhat(item, text)
     return score_sample(item, text)

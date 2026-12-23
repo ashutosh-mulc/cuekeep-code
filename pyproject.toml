@@ -15,7 +15,7 @@ dependencies = [
   "pyyaml>=6",
   "numpy>=1.26",
   "torch==2.11.0",                  # +cu130 on the server (E000-E011 ran 2.15.0+cu132)
-  "torchvision==0.26.0",            # pairs with torch 2.11.0 (requires torch==2.11.0); fast image processors
+  "torchvision==0.26.0",            # pairs with torch 2.11.0 (requires torch==2.11.0), for the fast image processors
   "transformers==5.23.0",           # the version the tests and E000 ran with
   "accelerate>=1.0",
   "safetensors",
@@ -23,7 +23,7 @@ dependencies = [
   "datasets>=3",
   "pandas",
   "wandb",
-  "matplotlib==3.10.7",             # chart pairs (G12); pinned so pixels match the laptop build
+  "matplotlib==3.10.7",             # chart pairs (G12). Pinned so that pixels match the laptop build
 ]
 
 [dependency-groups]
@@ -60,4 +60,4 @@ markers = [
 
 [tool.ruff]
 line-length = 120
-extend-exclude = ["legacy"]  # kept verbatim from the earlier direction; see legacy/vlm2_gate0/README.md
+extend-exclude = ["legacy"]  # kept word for word from the earlier direction, see legacy/vlm2_gate0/README.md

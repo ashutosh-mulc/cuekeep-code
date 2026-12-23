@@ -1,27 +1,19 @@
-"""Masked simulation of region paging inside a Qwen3-VL forward (teacher-forced). Used by E004 (gate G4).
+"""A simulation of region paging inside Qwen3-VL, using masks only, on a fixed trace (E004, gate G4). Part of
+the paging work, which was dropped (decisions/0009).
 
-All KV stays on the GPU. For the paged layers, the attention of every decode query (positions
-P … L-1, where P is the prompt length) is recomputed in float32 over
+All keys stay on the GPU. In the paged layers each decode query is recomputed in float32 over the text keys,
+the image tokens its policy keeps exactly, and one stand-in per other region (mean key and value, with a
+log of the region size added to its logit). Prompt positions keep full attention. Comparing the next token
+distributions with those of the full cache on the same trace isolates the effect of paging.
 
-    [ non-visual keys ≤ p | exact visual tokens kept at that step | stand-ins of the other regions ]
-
-with each stand-in entering as a single key (mean K, mean V) with a log m logit bias, as in
-`pooling.attend_mixed`. Prompt positions keep the model's own (full) attention, as prefill does.
-What each step keeps is decided by a policy (below). Comparing the next-token distributions of a
-policy with those of full KV, under the same teacher-forced trace, isolates the effect of paging.
-
-Policies (all return, per decode step t, which visual tokens are exact and which stand-ins are used):
-  AllResident    everything exact: full KV through the same code path (the reference, and the hook check)
-  StandinsOnly   no region exact, every region as its stand-in
-  RandomRegions  a fixed random set of C regions exact, stand-ins for the rest
-  Oracle         at each step, the C regions with the most true attention (heads summed) exact
-  CueKeep        the slot-pool policy, run causally as in PagedVisualCache's batched protocol:
-                 at the end of prefill the pool is filled from the last prompt query's scores;
-                 after decode step t, the step-t query scores regions, and fetches become visible at
-                 t + lookahead; evictions take effect from t + 1
-  PruneOnce      FastV-style: the K visual tokens with the most attention from the last prompt query
-                 are kept exact, the rest dropped (no stand-ins); K matches CueKeep's entry count
-"""
+Policies:
+    AllResident    everything exact, which checks the hook against the full model
+    StandinsOnly   every region as its stand-in
+    RandomRegions  a fixed random set of regions exact
+    Oracle         at each step the regions with the most true attention
+    CueKeep        the slot pool policy run causally: the pool is filled at the end of the prefill, each step's
+                   query scores the regions and fetches arrive after `lookahead` steps
+    PruneOnce      FastV style: keep the most attended tokens and drop the rest"""
 from __future__ import annotations
 
 from typing import Dict, Optional, Tuple
@@ -57,14 +49,14 @@ class LayerContext:
     def decode_positions(self, with_prefill: bool = False) -> Tensor:
         return torch.arange(self.P - 1 if with_prefill else self.P, self.L, device=self.q.device)
 
-    def _qg(self, pos: Tensor) -> Tensor:                                  # [kvh, grp·n, d], head h = kv·grp + i
+    def _qg(self, pos: Tensor) -> Tensor:                                  # [kvh, grp x n, d], where head h is kv head x grp + i
         return self.q[:, pos].float().reshape(self.kvh, self.grp * pos.numel(), self.d)
 
-    def _ungroup(self, x: Tensor, n: int) -> Tensor:                       # [kvh, grp·n, ...] → [H, n, ...]
+    def _ungroup(self, x: Tensor, n: int) -> Tensor:                       # from [kvh, grp x n, ...] to [H, n, ...]
         return x.reshape(self.H, n, *x.shape[2:])
 
     def other_lse(self, pos: Tensor) -> Tensor:
-        """[H, n] logsumexp of scale·q·k over the non-visual keys at positions ≤ each query's."""
+        """For each query, the log of the summed attention weights on the non image keys before it. Shape [H, n]."""
         out = []
         kf = self.k.float()
         for c in range(0, pos.numel(), self.chunk):
@@ -103,7 +95,7 @@ class Policy:
     name = "policy"
 
     def residency(self, ctx: LayerContext) -> Tuple[Tensor, Tensor, Dict[str, float]]:
-        """→ (tok_keep [T|1, n_vis] bool, pooled_use [T|1, R] bool, stats)."""
+        """Which tokens are exact and which stand-ins are used at each step, plus statistics."""
         raise NotImplementedError
 
     @staticmethod
@@ -311,7 +303,7 @@ class PagingSimulation:
 
 @torch.no_grad()
 def compare_next_token(h_ref: Tensor, h: Tensor, lm_head, chunk: int = 256) -> Dict[str, Tensor]:
-    """Per-position KL(ref ‖ h) and top-1 agreement of the next-token distributions. h_*: [T, hidden]."""
+    """The KL divergence from the reference and the top 1 agreement of the next token at each position."""
     kls, agree = [], []
     for c in range(0, h_ref.shape[0], chunk):
         lp_ref = torch.log_softmax(lm_head(h_ref[c:c + chunk]).float(), -1)

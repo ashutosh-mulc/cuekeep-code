@@ -1,5 +1,6 @@
-# ARS experiment_provenance[] entry. Update `executed`, `result_file` and the negative results as runs land.
-# Only main-tier results back paper claims; gate-tier results decide go / no-go and are listed for the record.
+# This is an ARS experiment_provenance[] entry. Update `executed`, `result_file` and the negative results as runs
+# land. Only results of the main tier back claims in the paper. Gate results decide go or no-go and are listed for
+# the record.
 experiment_id: "E002"
 title: "Full-KV reference on the thinking suite"
 description: "Full-KV accuracy, trace length, response time and memory of Qwen3-VL-4B-Thinking on MathVista-mini and ScreenSpot-Pro, through an in-repo harness with rule-based scoring. A 150-per-benchmark dev-split gate (G6) checks the harness against the official scores before the full 3-seed main tier."

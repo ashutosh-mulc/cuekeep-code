@@ -24,7 +24,7 @@ def _ctx(seed=0, h=4, w=6, g=2, H=4, kvh=2, d=8, n_text_before=5, P_extra=3, T=1
 
 
 def _reference(ctx, resident_by_t, standins=True, tok_keep_by_t=None):
-    """attend_mixed per decode position, with the non-visual keys ≤ p as dense keys."""
+    """attend_mixed for each decode position, with the non visual keys up to p as dense keys."""
     out = []
     grp = ctx.H // ctx.kvh
     pooled = pool_regions(ctx.k[:, ctx.vs:ctx.ve], ctx.v[:, ctx.vs:ctx.ve], ctx.rid, ctx.R)

@@ -8,7 +8,7 @@ extends:
   - configs/base.yaml
   - configs/model/qwen3_vl_8b_thinking.yaml
 
-tier: gate                    # this file name's tier (plain `./ck run`); it backs the paper, and G25 holds it
+tier: gate                    # the tier named by this file (plain `./ck run`). It backs the paper, and G25 holds it
 requires_gates: [G25]
 runner: ../E024-protect-the-opening-gate/run.py
 seed: 0

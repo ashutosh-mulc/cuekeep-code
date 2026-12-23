@@ -1,10 +1,11 @@
-# E019 / gate G20 (the plan's G3, H3): is the *where* loss a selection problem or a budget problem?
-# Pre-registered in README.md; the whole design is research/where_vs_what_design.md (2026-12-17).
+# E019 / gate G20 (the plan's G3, H3): is the *where* loss a problem of selection or of budget?
+# Pre-registered in README.md. The whole design is in research/where_vs_what_design.md (2026-12-17).
 #
-#   ./ck smoke E019 --gpus 0     # first: DivPrune and Downsample on 2 RefCOCO items of the real model
-#   ./ck run E019 --gpus 0       # 6 conditions, then the analysis (Full from E016, FastV from E017)
-# Amendment 2 (2026-12-22, decision 0015): RefCOCO (W1) and TextVQA (R1) only; divprune-k0 added, reported only.
-#   ./ck report E019
+# ./ck smoke E019 --gpus 0     # first: DivPrune and Downsample on 2 RefCOCO items of the real model
+# ./ck run E019 --gpus 0       # 6 conditions, then the analysis (Full from E016, FastV from E017)
+# Amendment 2 (2026-12-22, decision 0015): RefCOCO (W1) and TextVQA (R1) only. divprune-k0 was added and is only
+# reported.
+# ./ck report E019
 extends:
   - configs/base.yaml
   - configs/model/qwen3_vl_4b_thinking.yaml
@@ -17,8 +18,8 @@ model:
   revision: 1de27d8c51f12e819435303b9e84c4e25ba8401e    # the weights of E016 and E017, its baselines
 
 condition: t-refcoco-divprune
-conditions:                   # DivPrune: max-min diversity over the projector output, masked as FastV masks (layers ≥ 2);
-                              # Downsample: the image resized so the encoder emits about 25 % of the tokens
+conditions:                   # DivPrune: max-min diversity over the projector output, masked as FastV masks (layers from 2 up).
+                              # Downsample: the image is resized so that the encoder emits about 25 % of the tokens
   t-refcoco-divprune:        {kind: divprune, keep_ratio: 0.25, k_layer: 2, dataset: refcoco}
   t-textvqa-divprune:        {kind: divprune, keep_ratio: 0.25, k_layer: 2, dataset: textvqa}
   t-countbench-divprune:     {kind: divprune, keep_ratio: 0.25, k_layer: 2, dataset: countbench}
@@ -60,5 +61,5 @@ gate:
   datasets: [refcoco, textvqa]   # Amendment 2: the cells the rule reads (W1, R1)
   methods: [divprune, downsample]
   report_only: [divprune-k0]     # Amendment 2: shown beside the methods, never decides
-  recover_min: 0.5            # recovers ≥ half of FastV's loss on W1 ...
+  recover_min: 0.5            # recovers at least half of FastV's loss on W1 ...
   r_tolerance_pts: 3          # ... while staying within 3 points of FastV on R1

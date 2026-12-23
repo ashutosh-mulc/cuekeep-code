@@ -1,7 +1,7 @@
 # Gate G11 (the plan's gate 1): does MathVerse need the image for this model? Dev split, 100 problems.
-# One condition and one version arm per run. Ran 2026-11-27 with the old launcher (timestamped folders; see the
-# README). With ./ck it would be: ./ck run E010 --gpus 0 --jobs 4 --prefix vd- --set dataset.version=vision_dominant
-# Verdict from the old folders: ./ck analyze E010 --runs <the eight run folders> --no-write
+# One condition and one version arm per run. It ran on 2026-11-27 with the old launcher (timestamped folders, see
+# the README). With ./ck it would be: ./ck run E010 --gpus 0 --jobs 4 --prefix vd- --set dataset.version=vision_dominant
+# The verdict from the old folders: ./ck analyze E010 --runs <the eight run folders> --no-write
 extends:
   - configs/base.yaml
   - configs/model/qwen3_vl_4b_thinking.yaml
@@ -44,6 +44,6 @@ gate:
   deciding_arm: vd
   arms: [vd, vo]
   conditions: {full: full, fastv: fastv33, dstp: dstp, blank: blank}
-  priors_margin_points: 5        # fastv − blank ≤ 5 points → MathVerse mostly measures priors
-  image_matters_points: 15       # fastv − blank ≥ 15 points → the image matters
-  max_hit_cap_rate: 0.15         # any condition above this → flag truncation before further gates
+  priors_margin_points: 5        # if fastv minus blank is at most 5 points, MathVerse mostly measures priors
+  image_matters_points: 15       # if fastv minus blank is at least 15 points, the image matters
+  max_hit_cap_rate: 0.15         # any condition above this flags truncation before further gates

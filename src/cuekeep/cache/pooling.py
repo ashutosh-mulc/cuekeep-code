@@ -27,19 +27,15 @@ COV_MODES = ("none", "quadratic", "capped")
 
 
 def _acc(x: Tensor) -> Tensor:
-    """x in its accumulation dtype: at least float32 (bf16/fp16 → float32; float64 stays float64)."""
+    """x in at least float32, so that sums are accurate (float64 stays float64)."""
     return x.to(torch.promote_types(x.dtype, torch.float32))
 
 
 def region_ids_for_grid(h: int, w: int, g: int, device=None) -> Tensor:
-    """Region index for each token of a row-major h×w token grid, tiled by g×g regions.
+    """The region of each token of an h x w token grid read row by row, using g x g regions.
 
-    Edge regions are smaller when g does not divide h or w. Their size is carried by
-    log m, so this needs no special handling.
-
-    Token order: Qwen2/2.5/3-VL processors emit merged tokens row-major over the merged grid (the 2×2
-    merge window is folded into each token). Verify once against the installed processor (E000).
-    """
+    Edge regions are smaller when g does not divide h or w. Their size enters through log m, so they need no
+    special case. Qwen's processors emit tokens row by row (checked in E000)."""
     if g <= 0:
         raise ValueError("region size g must be positive")
     rows = torch.arange(h, device=device) // g
@@ -68,7 +64,7 @@ class PooledRegions:
     values: Tensor                       # [..., R, d] mean value per region (input dtype)
     counts: Tensor                       # [R] tokens per region (m)
     log_m: Tensor                        # [R] log m (accumulation dtype): the logit bias of each stand-in
-    cov_basis: Optional[Tensor] = None   # [..., R, d, r] (accumulation dtype); Σ_R ≈ B Bᵀ, so qᵀΣq ≈ ‖Bᵀq‖²
+    cov_basis: Optional[Tensor] = None   # [..., R, d, r]: the covariance factor B, so q' cov q is about the squared length of B' q
 
     @property
     def num_regions(self) -> int:
@@ -88,7 +84,8 @@ def pool_regions(
     num_regions: Optional[int] = None,
     cov_rank: int = 0,
 ) -> PooledRegions:
-    """Mean-pool K/V per region (accumulated in ≥ float32). Optionally store a rank-r covariance factor."""
+    """The mean key and value of each region, summed in at least float32. Optionally also a low rank factor of the
+    keys' covariance."""
     region_ids = region_ids.to(keys.device)
     R = int(num_regions if num_regions is not None else int(region_ids.max()) + 1)
     counts = torch.bincount(region_ids, minlength=R)
@@ -107,13 +104,11 @@ def pool_regions(
 
 
 def _low_rank_covariance(keys32: Tensor, k_bar32: Tensor, region_ids: Tensor, counts: Tensor, rank: int) -> Tensor:
-    """B_R [.., R, d, r] with Σ_R ≈ B_R B_Rᵀ (population covariance), batched over regions of equal size.
+    """A rank r factor B of each region's key covariance, so that covariance is about B times B transposed.
 
-    With X_R the centred keys / √m ([m, d]), Σ_R = X_Rᵀ X_R. Rather than an SVD of X_R, use the tiny
-    m×m Gram matrix X_R X_Rᵀ = U Λ Uᵀ (m = g² ≤ 64). Then the top-r factor is B_R = X_Rᵀ U_r,
-    since B Bᵀ = Xᵀ U_r U_rᵀ X is the rank-r truncation of Σ_R. Regions are grouped by size
-    (interior regions are all g², edge regions are smaller), so this is one batched eigh per group.
-    """
+    With X the centred keys divided by sqrt(m), the covariance is X' X. The small m x m matrix X X' has the same
+    non zero eigenvalues, so B = X' U_r, where U_r holds its top r eigenvectors. Regions of equal size are
+    processed together."""
     lead = keys32.shape[:-2]
     d = keys32.shape[-1]
     R = counts.shape[0]
@@ -137,7 +132,7 @@ def _low_rank_covariance(keys32: Tensor, k_bar32: Tensor, region_ids: Tensor, co
 # ----------------------------------------------------------------------------- scores
 
 def pooled_logits(q: Tensor, pooled: PooledRegions, scale: float, use_log_m: bool = True) -> Tensor:
-    """Logit of each stand-in, scale·q·k̄ (+ log m), in ≥ float32. Returns [..., nq, R]."""
+    """The attention logit of each stand-in, scale x q.mean_key (+ log of the region size). Shape [..., nq, R]."""
     logits = scale * (_acc(q) @ _acc(pooled.keys).transpose(-1, -2))
     if use_log_m:
         logits = logits + pooled.log_m.to(logits.device, logits.dtype)
@@ -145,16 +140,15 @@ def pooled_logits(q: Tensor, pooled: PooledRegions, scale: float, use_log_m: boo
 
 
 def demand_scores(q: Tensor, pooled: PooledRegions, scale: float, cov_mode: str = "capped") -> Tensor:
-    """Estimate of each region's log attention mass, log Σ_{i∈R} exp(scale·q·k_i), in ≥ float32. [..., nq, R].
+    """An estimate of each region's log attention mass, log of the sum over its tokens of exp(scale x q.k).
 
-    With t = scale·√(qᵀΣ_R q) (low-rank Σ_R), and x_i = scale·q·(k_i − k̄) (mean 0, mean square t²):
-      cov_mode="none"       s = scale·q·k̄ + log m                        (Jensen lower bound)
-      cov_mode="quadratic"  s = … + ½ t²                                  (second-order / log-normal)
-      cov_mode="capped"     s = … + min(½ t², √(m−1)·t)
-    The cap is valid because a zero-mean set of m numbers with mean square t² has max ≤ √(m−1)·t, and
-    log-mean-exp ≤ max. The quadratic term alone grows without bound and overshoots once logits are
-    large (review 2026-11-12). Without a covariance factor, all modes reduce to "none".
-    """
+    Let t be the spread of the logits inside the region, estimated from the covariance factor.
+        cov_mode="none"       scale x q.mean_key + log m (a lower bound)
+        cov_mode="quadratic"  the same plus t^2 / 2
+        cov_mode="capped"     the same plus min(t^2 / 2, sqrt(m - 1) x t)
+    The cap holds because m numbers with mean zero and mean square t^2 have a maximum of at most sqrt(m - 1) x t.
+    Without it the quadratic term overshoots when logits are large. Without a covariance factor every mode is
+    the same as "none"."""
     if cov_mode not in COV_MODES:
         raise ValueError(f"cov_mode must be one of {COV_MODES}")
     s = pooled_logits(q, pooled, scale)
@@ -187,7 +181,7 @@ def region_log_shares(scores: Tensor, other_lse: Optional[Tensor] = None) -> Ten
 
 
 def exact_region_log_mass(q: Tensor, keys: Tensor, region_ids: Tensor, num_regions: int, scale: float) -> Tensor:
-    """Ground truth log Σ_{i∈R} exp(scale·q·k_i), in ≥ float32. Returns [..., nq, R]."""
+    """The exact value that demand_scores estimates. Shape [..., nq, R]."""
     logits = scale * (_acc(q) @ _acc(keys).transpose(-1, -2))            # [..., nq, n]
     idx = region_ids.to(logits.device).expand_as(logits)
     mx = logits.new_full((*logits.shape[:-1], num_regions), float("-inf"))
@@ -235,15 +229,13 @@ def attend_mixed(
     other_lse: Optional[Tensor] = None,
     other_out: Optional[Tensor] = None,
 ) -> Tensor:
-    """Reference attention over [dense tokens | stand-ins of non-resident regions | exact resident tokens].
+    """Reference attention over dense tokens, stand-ins of the regions that are not resident and exact tokens of
+    the regions that are.
 
-    resident : bool [R] (one set for every query) or [..., nq, R] (a set per query, e.g. per decode step).
-               The stand-in of a resident region is masked out, so no region is counted twice.
-    standins : if False, non-resident regions are dropped instead of pooled (prune-style baseline).
-    other_lse, other_out : optional summary of further keys (see `summarize_other`), used in place of,
-               or in addition to, dense_k / dense_v.
-    Logits and softmax are computed in ≥ float32 (`_acc`). Returns [..., nq, d_v] in the value dtype.
-    """
+    resident is a boolean vector over regions, one for all queries or one per query. A resident region's stand-in
+    is masked, so no region counts twice. With standins=False the other regions are dropped instead of pooled, as
+    a pruning baseline. other_lse and other_out summarise further keys (see summarize_other). Everything is
+    computed in at least float32 and returned in the value type."""
     region_ids = region_ids.to(q.device)
     resident = resident.to(q.device)
     qf = _acc(q)

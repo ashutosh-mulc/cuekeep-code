@@ -1,11 +1,8 @@
-"""A tiny fake MathVerse testmini, saved with `datasets.save_to_disk`, for dry runs (`./ck dryrun E010 E013`).
+"""A tiny fake MathVerse for dry runs, with the real columns and versions, so the loader, the scorer and the
+runner take the same path as on the server. The pictures are simple drawings and the answers mean nothing to
+the tiny random model.
 
-It has the real columns and versions (Vision Dominant and Vision Only rows for each problem), so the loader,
-the scorer and the runners take the same path as on the server. The images are simple drawings; the answers
-are meaningless to the tiny random model.
-
-    python -m cuekeep.testing.fake_mathverse <out_dir> [--n 4]
-"""
+    python -m cuekeep.testing.fake_mathverse <out_dir> [--n 4]"""
 from __future__ import annotations
 
 import argparse

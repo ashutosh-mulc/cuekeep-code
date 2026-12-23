@@ -9,26 +9,26 @@ extends:
   - configs/model/qwen3_vl_4b_thinking.yaml
 
 tier: gate
-requires_gates: [G11]         # G12 failed (no_gap); the human moved the timing question here (decisions/0011)
+requires_gates: [G11]         # G12 failed (no_gap), so the human moved the timing question here (decisions/0011)
 seed: 0
 model:
   decoding: greedy            # G11's settings: greedy, 8,192-token cap, default processor resolution
   max_new_tokens: 8192
 
-# G11's full runs (legacy timestamped folders on the server). Items, prompts and dataset settings are taken
-# from their run_config.json; reference answers, trace lengths and token ids from their outputs.
+# G11's full runs (the old timestamped folders on the server). Items, prompts and dataset settings are taken from
+# their run_config.json, and reference answers, trace lengths and token ids from their outputs.
 source_runs:
   vd: runs/E010-no-image-control/20261127-131231-vd-full
   vo: runs/E010-no-image-control/20261127-202754-vo-full
 only_finished: true           # only the problems whose G11 full trace did not hit the cap (vd: 83, vo: 85)
 
-forced_close:                 # amendment 2026-12-08 (secondary readout; the primary metric is unchanged):
+forced_close:                 # amendment 2026-12-08 (a secondary readout, the primary metric is unchanged):
   budget: 1024                # a trace that hits the cap is closed with Qwen's thinking-budget phrase and
   phrase: "Considering the limited time by the user, I have to give the solution based on the thinking directly now."
                               # answered with up to 1,024 more tokens, the condition still active
 
 probe:                        # per-step logs in steps.jsonl.gz, every condition (for the DSTP-detector and
-  layers: [1, 18, 35]         # per-step reliance analyses; not used by the gate)
+  layers: [1, 18, 35]         # reliance analyses at each step, not used by the gate
   mass_on: image              # key_mass = the step's attention mass on the whole image
 
 condition: full
@@ -38,13 +38,13 @@ conditions:
   img-f25:   {kind: region_mask, region: image, from_frac: 0.25}
   img-f50:   {kind: region_mask, region: image, from_frac: 0.5}
   img-f75:   {kind: region_mask, region: image, from_frac: 0.75}
-  vo-img-f0: {kind: region_mask, region: image, from_frac: 0.0, arm: vo}   # Vision Only; read when vd f0 < 20 %
+  vo-img-f0: {kind: region_mask, region: image, from_frac: 0.0, arm: vo}   # Vision Only, read when vd f0 is below 20 %
   fastv33:   {kind: fastv, keep_ratio: 0.333, k_layer: 2}                  # rerun with saved traces (loop check)
 run_conditions: [full, img-f0, img-f25, img-f50, img-f75, vo-img-f0, fastv33]
 jobs: 4                       # as G11: four conditions at a time on one GPU
 
 report:
-  include_gz: [outputs.jsonl.gz]   # ./ck report brings back the full decoded text; token ids and step logs stay here
+  include_gz: [outputs.jsonl.gz]   # ./ck report brings back the full decoded text. Token ids and step logs stay here
 
 dryrun:                       # ./ck dryrun E013: E010's dry run first (fake MathVerse), for its `full` run
   needs: [E010]
@@ -86,4 +86,4 @@ gate:
     - runs/E010-no-image-control/20261127-131231-vd-blank
   loop_ngram: 8
   loop_window: 1000
-  loop_share_min: 0.5         # descriptive label: "loop" if ≥ 50 % of the window's 8-grams repeat an earlier one
+  loop_share_min: 0.5         # a descriptive label: "loop" if at least 50 % of the window's 8-grams repeat an earlier one

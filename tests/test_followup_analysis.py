@@ -11,7 +11,8 @@ G22 = {"run": "sweep", "primary": "rvis_cos/1", "direction": {"rvis_cos": -1}, "
 
 
 def _sweep(tmp_path, early_drop, flip_early, flip_late, n=60, seed=0):
-    """Masked traces drop the score by `early_drop` at early cutoffs, by nothing late; unmasked never."""
+    """Masked traces drop the score by `early_drop` at early cutoffs and not at all at late ones. Unmasked traces never
+    drop it."""
     rng = np.random.default_rng(seed)
     units, answers = [], []
     for lam in (0.02, 0.05, 0.5):

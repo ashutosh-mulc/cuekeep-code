@@ -113,8 +113,8 @@ G = {"id": "G16", "map": "map", "dstp": "dstp", "times": [0, 16, 64, 256, 1024],
 
 
 def _map_row(i, ratio_at, set_ratio, null=0.001, rng=None, end=1899):
-    """A synthetic map row: the reference (image hidden from 0, all layers) has mean KL `base` on every thinking span,
-    and the cell (t, set) keeps ratio_at[t] × set_ratio[set] of it on its own steps [t, end)."""
+    """A synthetic row of the map. The reference (image hidden from step 0, all layers) has mean KL `base` on every
+    thinking span, and the cell (t, set) keeps ratio_at[t] x set_ratio[set] of it on its own steps [t, end)."""
     base = 1.0 + (rng.random() if rng is not None else 0.0)
     starts = [t for t in G["times"] if t < end]
     passes = [{"pass": "unmasked-again", "t": 0, "kl_all": 0.0, "kl_ans": 0.0},
@@ -192,7 +192,8 @@ def test_g16_late_need_fails_and_no_repair_is_not_read():
 
 
 def test_g16_floor_and_sample_size_guards():
-    """A round-off floor can only raise ratios, so it is flagged without blocking; too few traces: incomplete."""
+    """A round off floor can only raise the ratios, so it is flagged without blocking. Too few traces give
+    "incomplete"."""
     rng = np.random.default_rng(2)
     ratios = {0: 1.0, 16: 0.08, "answer": 0.0}
     m = [_map_row(i, ratios, {}, null=0.05, rng=rng) for i in range(70)]       # null pass at 5 % of the effect
@@ -216,7 +217,7 @@ def test_g16_cells_past_the_end_of_thinking_are_not_used():
 
 
 def test_g16_answer_readout_is_secondary():
-    """The answer barely moves under teacher forcing (it restates the reasoning); its ratios are reported only."""
+    """The answer barely moves under teacher forcing (it restates the reasoning), so its ratios are reported only."""
     rng = np.random.default_rng(5)
     m = [_map_row(i, {0: 1.0, 16: 0.5, 64: 0.05}, {}, rng=rng) for i in range(70)]
     md, s = _analyze(m, [_dstp_row(i, DSTP_GOOD, rng) for i in range(70)])

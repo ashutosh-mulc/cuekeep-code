@@ -9,11 +9,11 @@ torch = pytest.importorskip("torch")
 
 from cuekeep.conditions.masking import FastV, FastVCutoff, QuestionBlock, RegionMask, RegionWindow  # noqa: E402
 
-VIS, P = (3, 13), 20          # 10 visual tokens at positions 3..12; prompt rows 0..19; step s is row 19 + s
+VIS, P = (3, 13), 20          # 10 visual tokens at positions 3..12. The prompt rows are 0..19 and step s is row 19 + s
 
 
 def _rows_hidden(spec, rows, n_vis=10):
-    """bool [len(rows), n_vis] from a HiddenSpec, for the query rows `rows` (None → nothing hidden)."""
+    """bool [len(rows), n_vis] from a HiddenSpec, for the query rows `rows` (None means nothing is hidden)."""
     out = torch.zeros(len(rows), n_vis, dtype=torch.bool)
     if spec is None:
         return out

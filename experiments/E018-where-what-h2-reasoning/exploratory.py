@@ -1,19 +1,19 @@
-"""E018, exploratory follow-ups (decided 2026-12-22, after the results; NOT pre-registered; they decide nothing).
+"""E018, exploratory follow-ups (decided 2026-12-22, after the results, NOT pre-registered, they decide nothing).
 
 Why: G19 failed because counting and chart reading lose as much as RefCOCO. These ask what those losses are made
 of, from the raw outputs:
 
-  A. ChartQA generation length: tokens, cap hits and repetition. A capped trace "loops" by the same check as G14's
-     (`gate_analysis.repeated_ngram_share`): at least half of the 8-grams in its last 1,000 tokens repeat an
-     earlier one. Needs the Qwen3-VL tokenizer from the local Hugging Face cache.
-  B. ChartQA under FastV: how many of the items lost against Full are capped, and the accuracy change on the items
-     that finish (a subset selected by the condition itself, so conditional, not a causal effect).
-  C. CountBenchQA errors: too low vs too high.
+  A. ChartQA generation length: tokens, cap hits and repetition. A capped trace "loops" by the same check as
+     G14's (`gate_analysis.repeated_ngram_share`): at least half of the 8-grams in its last 1,000 tokens repeat
+     an earlier one. Needs the Qwen3-VL tokenizer from the local Hugging Face cache.
+  B. ChartQA under FastV: how many of the items lost against Full are capped, and the accuracy change on the
+     items that finish (a subset selected by the condition itself, so it is conditional and not a causal effect).
+  C. CountBenchQA errors: too low and too high.
   D. All eight cells: FastV minus Random, paired (the gate reports FastV minus Full).
 
 Usage (from the repo root): python experiments/E018-where-what-h2-reasoning/exploratory.py
-Reads the curated rows of E016 (Full), E017 and E018, and writes experiments/E018-where-what-h2-reasoning/results/exploratory.md.
-"""
+Reads the curated rows of E016 (Full), E017 and E018, and writes
+experiments/E018-where-what-h2-reasoning/results/exploratory.md."""
 from __future__ import annotations
 
 import gzip
