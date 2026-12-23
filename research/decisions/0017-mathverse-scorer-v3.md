@@ -1,7 +1,7 @@
 # 0017: MathVerse scorer version 3
 
 - **Date:** 2026-12-23
-- **Status:** accepted (the human asked for the fix). Applied in the laptop's working tree, not yet committed.
+- **Status:** accepted (the human asked for the fix). Committed in 79645cc.
 
 ## Context
 
