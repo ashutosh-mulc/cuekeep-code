@@ -1,0 +1,170 @@
+{
+  "condition": {
+    "kind": "region_mask",
+    "region": "image",
+    "from_step": 0,
+    "name": "img-0"
+  },
+  "experiment": "E026-second-model-8b",
+  "run_dir": "<home>/Research/ICML2027/cuekeep-code/runs/E026-second-model-8b/img-0",
+  "model_id": "Qwen/Qwen3-VL-8B-Thinking",
+  "model_revision": null,
+  "decoding": "greedy",
+  "max_new_tokens": 8192,
+  "dtype": "bfloat16",
+  "attn_implementation": "sdpa",
+  "processor_image": {
+    "size": "SizeDict(height=None, width=None, longest_edge=16777216, shortest_edge=65536, max_height=None, max_width=None, min_pixels=None, max_pixels=None)",
+    "patch_size": 16,
+    "merge_size": 2,
+    "temporal_patch_size": 2
+  },
+  "seed": 0,
+  "git_commit": "4f4a50f4c3f0210c1dc459ad8b3006966bc4a75d",
+  "git_dirty": true,
+  "n_items": 150,
+  "probe_layers": [
+    1,
+    18,
+    35
+  ],
+  "torch": "2.11.0+cu130",
+  "config": {
+    "seed": 0,
+    "seeds": [
+      0
+    ],
+    "device": "cuda",
+    "allow_cpu": false,
+    "tracking": {
+      "wandb": false,
+      "wandb_project": "cuekeep"
+    },
+    "model": {
+      "family": "qwen3_vl",
+      "id": "Qwen/Qwen3-VL-8B-Thinking",
+      "dtype": "bfloat16",
+      "attn_implementation": "sdpa",
+      "device_map": "cuda:0",
+      "decoding": "greedy",
+      "max_new_tokens": 8192,
+      "revision": "92f3c4b4feadd3a016ef468d103bb5f58b2a2c6b"
+    },
+    "tier": "gate",
+    "requires_gates": [
+      "G25"
+    ],
+    "runner": "../E024-protect-the-opening-gate/run.py",
+    "dataset": {
+      "name": "mathverse",
+      "hf_id": "AI4Math/MathVerse",
+      "hf_config": "testmini",
+      "split": "testmini",
+      "revision": "3bc86196678bad115a923d2851c6821dbe235939",
+      "version": "vision_dominant",
+      "prompt_field": "query_cot",
+      "role": "test",
+      "dev_size": 150,
+      "limit": 150,
+      "ids_file": null
+    },
+    "condition": "img-0",
+    "conditions": {
+      "sched256": {
+        "kind": "fastv",
+        "keep_ratio": 0.333,
+        "k_layer": 2,
+        "from_step": 256
+      },
+      "full": {
+        "kind": "full"
+      },
+      "fastv33": {
+        "kind": "fastv",
+        "keep_ratio": 0.333,
+        "k_layer": 2
+      },
+      "img-0": {
+        "kind": "region_mask",
+        "region": "image",
+        "from_step": 0
+      },
+      "fastv-matched": {
+        "kind": "fastv",
+        "k_layer": 2,
+        "keep_ratio_from_run": "sched256"
+      }
+    },
+    "run_conditions": [
+      "sched256",
+      "full",
+      "fastv33",
+      "img-0",
+      "fastv-matched"
+    ],
+    "after": {
+      "fastv-matched": [
+        "sched256"
+      ]
+    },
+    "jobs": 3,
+    "probe": {
+      "layers": [
+        1,
+        18,
+        35
+      ],
+      "mass_on": "image"
+    },
+    "report": {
+      "include_gz": [
+        "outputs.jsonl.gz"
+      ]
+    },
+    "smoke": {
+      "set": [
+        "model.max_new_tokens=512",
+        "dataset.limit=2"
+      ],
+      "show": [
+        "condition",
+        "id",
+        "output_tokens",
+        "keep_ratio",
+        "visible_visual_frac",
+        "peak_gpu_mem"
+      ]
+    },
+    "dryrun": {
+      "prepare": [
+        "{python} -m cuekeep.testing.fake_mathverse {tmp}/mathverse"
+      ],
+      "set": [
+        "dataset.from_disk={tmp}/mathverse",
+        "dataset.dev_size=1",
+        "dataset.limit=3",
+        "conditions.sched256.from_step=6",
+        "gate.n_problems=3"
+      ],
+      "jobs": 3
+    },
+    "gate": {
+      "id": "G27",
+      "conditions": {
+        "full": "full",
+        "fastv": "fastv33",
+        "matched": "fastv-matched",
+        "sched": "sched256",
+        "hide0": "img-0"
+      },
+      "n_problems": 150,
+      "cap": 8192,
+      "max_budget_gap": 0.01
+    },
+    "run_prefix": "",
+    "gate_override": {
+      "reason": "G25: gate/pass true in runs/E024-protect-the-opening-gate/analysis (the ledger is updated on the laptop)"
+    }
+  },
+  "transformers": "5.23.0"
+}

@@ -1,0 +1,62 @@
+{
+  "exp_id": "E023-where-what-noise-floor",
+  "name": "t-refcoco-fastv-rerun",
+  "tag": null,
+  "started": "2026-12-23T13:27:05",
+  "attempts": [
+    {
+      "n": 1,
+      "started": "2026-12-23T13:27:05",
+      "host": "<job-host>",
+      "pid": 441334,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E023-where-what-noise-floor/config.gate.yaml",
+        "t-refcoco-fastv-rerun",
+        "--prefix",
+        ""
+      ],
+      "git_sha": "53031649684217667963cae3f3b75e59e535af56",
+      "git_dirty": true,
+      "status": "failed",
+      "loaded": "2026-12-23T13:27:23",
+      "ended": "2026-12-23T13:56:33",
+      "seconds": 1768.3,
+      "error": "RuntimeError: Expected mha_graph.execute(handle, variant_pack, workspace_ptr.get()).is_good() to be true, but got false.  (Could this error message be improved?  If so, please report an enhancement request to PyTorch.)\nFile \"<home>/Research/ICML2027/cuekeep-code/src/cuekeep/conditions/masking.py\", line 807, in _forward\n    return base(module, query, key, value, attention_mask, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<home>/Research/ICML2027/cuekeep-code/.venv/lib/python3.12/site-packages/transformers/integrations/sdpa_attention.py\", line 193, in sdpa_attention_forward\n    attn_output = torch.nn.functional.scaled_dot_product_attention(\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nRuntimeError: Expected mha_graph.execute(handle, variant_pack, workspace_ptr.get()).is_good() to be true, but got false.  (Could this error message be improved?  If so, please report an enhancement request to PyTorch.)"
+    },
+    {
+      "n": 2,
+      "started": "2026-12-23T14:32:49",
+      "host": "<job-host>",
+      "pid": 582853,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E023-where-what-noise-floor/config.gate.yaml",
+        "t-refcoco-fastv-rerun",
+        "--prefix",
+        ""
+      ],
+      "git_sha": "53031649684217667963cae3f3b75e59e535af56",
+      "git_dirty": true,
+      "status": "ok",
+      "loaded": "2026-12-23T14:33:08",
+      "ended": "2026-12-23T15:34:06",
+      "seconds": 3677.8
+    }
+  ],
+  "git_sha": "53031649684217667963cae3f3b75e59e535af56",
+  "git_dirty": true,
+  "argv": [
+    "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+    "worker",
+    "<home>/Research/ICML2027/cuekeep-code/experiments/E023-where-what-noise-floor/config.gate.yaml",
+    "t-refcoco-fastv-rerun",
+    "--prefix",
+    ""
+  ],
+  "status": "ok",
+  "ended": "2026-12-23T15:34:06",
+  "seconds": 5446.1
+}

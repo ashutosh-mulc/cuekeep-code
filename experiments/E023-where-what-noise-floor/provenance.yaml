@@ -5,8 +5,17 @@ repro_lock: null
 repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per condition in runs/E023-where-what-noise-floor/<condition>/."
 planned_vs_executed:
   - planned: "Gate G24 reruns (10 conditions x 100 items), then `./ck analyze`"
-    executed: false
-    skip_reason: "Not run yet: pre-registered and dry-run tested on 2026-12-22, waiting for the human's approval of its thresholds (research/decision_queue.md, P6)."
+    executed: true
+    result_file: "experiments/E023-where-what-noise-floor/results/analysis.md"
+  - planned: "Laptop audit of the curated runs (after the results; decides nothing): every item rescored from its raw output (`python scripts/audit_wherewhat.py E023`)"
+    executed: true
+    result_file: "experiments/E023-where-what-noise-floor/results/audit.md"
+  - planned: "Exploratory follow-ups decided after the results (2026-12-24, not pre-registered): text reproduced by a rerun, noise by trace length, H1 and G19's quantity read from the reruns"
+    executed: true
+    result_file: "experiments/E023-where-what-noise-floor/results/exploratory.md"
 negative_results: []
 known_limitations:
   - "One rerun per condition; measures run-to-run noise only, not item sampling."
+  - "A band of 0.0 means no change was seen in 100 items, not that none is possible. DivPrune's TextVQA band borrows Full's noise, which was 0."
+  - "Short traces only (medians of 78 to 206 tokens for Thinking). It does not measure the noise on MathVerse's long traces."
+  - "The server had local changes (git dirty at 5303164) that are not in the archive. All 1,000 items rescore to their stored scores."

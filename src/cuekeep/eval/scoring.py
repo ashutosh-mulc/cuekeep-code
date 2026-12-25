@@ -10,7 +10,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from .answer_format import plain_text
-from .mathverse_scoring import score_mathverse
+from .mathverse_scoring import score_mathverse, whole_answer
 
 _NUM = re.compile(r"-?\d+(?:,\d{3})*(?:\.\d+)?")
 _LETTER_PATTERNS = [
@@ -107,7 +107,8 @@ def score_item(item: Dict[str, Any], text: str) -> Dict[str, Any]:
     """Score one gate item with the scorer of its dataset."""
     ds = (item.get("row_extra") or {}).get("dataset")
     text = plain_text(text, (item.get("row_extra") or {}).get("answer_format"))
-    if ds == "mathverse":
+    if ds in ("mathverse", "mmstar"):          # MMStar is all multiple choice, read by the same letter rules
+        text = whole_answer(text, bool((item.get("row_extra") or {}).get("answer_whole")))
         return score_mathverse(text, item["answer"], item["meta"].get("question_type"))
     if ds == "chart_pairs":
         from ..data.chart_pairs import score_chart

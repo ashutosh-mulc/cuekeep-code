@@ -7,8 +7,22 @@ repro_lock: null
 repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment (torch/transformers/CUDA/GPU) are recorded per condition in runs/E019-where-what-h3-selection/<condition>/."
 planned_vs_executed:
   - planned: "Gate G20 conditions on 100 seeded items per dataset, then `./ck analyze` (gate/* values)"
-    executed: false
-    skip_reason: "not yet run"
-negative_results: []
+    executed: true
+    result_file: "experiments/E019-where-what-h3-selection/results/analysis.md"
+  - planned: "Laptop audit of the curated runs (after the results; decides nothing): every item rescored from its raw output (`python scripts/audit_wherewhat.py E019`)"
+    executed: true
+    result_file: "experiments/E019-where-what-h3-selection/results/audit.md"
+  - planned: "Exploratory follow-ups decided after the results (2026-12-24, not pre-registered): five ways to spend the same budget, stricter box overlap, task by method contrast, resampling of the verdict, items solved by either of two runs, gold box size, trace length, misread text"
+    executed: true
+    result_file: "experiments/E019-where-what-h3-selection/results/exploratory.md"
+negative_results:
+  - description: "G20 failed (verdict budget): at 25 % of the tokens neither method recovers half of FastV's RefCOCO loss and also stays within 3 points of FastV on TextVQA. DivPrune: recovery 0.44, TextVQA -2.8. Downsample: recovery 0.70, TextVQA -8.6."
+    result_file: experiments/E019-where-what-h3-selection/results/analysis.md
+  - description: "DivPrune is not resolved from random selection on RefCOCO (+4.0 [-6.0, 15.0] points, exploratory)."
+    result_file: experiments/E019-where-what-h3-selection/results/exploratory.md
 known_limitations:
   - "Gate sample of 100 items per dataset: a paired difference has a standard error of about 3–5 points, so thresholds of 3 points sit inside the noise; the gate decides on point estimates as pre-registered."
+  - "Two of the four planned datasets were run (Amendment 2, before any run): RefCOCO and TextVQA. One model."
+  - "The verdict is not firm: DivPrune missed the recovery rule by 2 items, and one method meets both rules in 24 % of item resamples."
+  - "Downsample differs from the masked methods in coverage, in what the image encoder sees and in token positions. The gate does not separate these."
+  - "Every condition was interrupted and resumed (four crashes, likely GPU memory). The server had local changes (git dirty at 5303164 and 8255aaf) that are not in the archive. All 600 items rescore to their stored scores."

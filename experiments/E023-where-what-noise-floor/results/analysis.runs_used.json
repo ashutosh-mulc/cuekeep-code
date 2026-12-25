@@ -1,0 +1,12 @@
+{
+  "i-chartqa-full-rerun": "runs/E023-where-what-noise-floor/i-chartqa-full-rerun",
+  "i-countbench-full-rerun": "runs/E023-where-what-noise-floor/i-countbench-full-rerun",
+  "i-refcoco-full-rerun": "runs/E023-where-what-noise-floor/i-refcoco-full-rerun",
+  "i-textvqa-full-rerun": "runs/E023-where-what-noise-floor/i-textvqa-full-rerun",
+  "t-chartqa-full-rerun": "runs/E023-where-what-noise-floor/t-chartqa-full-rerun",
+  "t-countbench-full-rerun": "runs/E023-where-what-noise-floor/t-countbench-full-rerun",
+  "t-refcoco-fastv-rerun": "runs/E023-where-what-noise-floor/t-refcoco-fastv-rerun",
+  "t-refcoco-full-rerun": "runs/E023-where-what-noise-floor/t-refcoco-full-rerun",
+  "t-textvqa-fastv-rerun": "runs/E023-where-what-noise-floor/t-textvqa-fastv-rerun",
+  "t-textvqa-full-rerun": "runs/E023-where-what-noise-floor/t-textvqa-full-rerun"
+}

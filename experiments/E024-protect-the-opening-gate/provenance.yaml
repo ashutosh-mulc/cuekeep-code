@@ -5,8 +5,15 @@ repro_lock: null
 repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per condition in runs/E024-protect-the-opening-gate/<condition>/."
 planned_vs_executed:
   - planned: "2 conditions on 100 MathVerse dev problems, `./ck analyze`"
-    executed: false
-    skip_reason: "Not run yet: pre-registered and dry-run tested on 2026-12-23."
+    executed: true
+    result_file: "experiments/E024-protect-the-opening-gate/results/analysis.md"
+  - planned: "Audit and exploratory follow-ups decided after the results (2026-12-24, not pre-registered): rescore from raw outputs, the gain split by finished traces, budget per token, shared opening with E013's full run"
+    executed: true
+    result_file: "experiments/E024-protect-the-opening-gate/results/exploratory.md"
 negative_results: []
 known_limitations:
   - "100 problems; screens only, the main run decides."
+  - "The schedule also leaves the prompt unpruned, so the gain is not yet attributed to the first 256 steps."
+  - "The 256-step length was read from E015's replays of the same dev problems. E025 uses fresh ones."
+  - "No full-image condition, so the share of FastV's loss that is recovered is unknown."
+  - "The server had local changes (git dirty) that the report does not list: it was built from a second checkout. The resolved run configs match the repo and all 200 items rescore."

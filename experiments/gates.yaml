@@ -211,7 +211,10 @@ gates:
       A2 top-sixth, A3 mid. B1-B3 read no_repair; the DSTP passes used the joint-softmax re-selection
       (runs before 2026-12-22), not the paper''s two, so they are not paper-literal. A1 does not involve
       DSTP. Exploratory: half of the KL mass from hiding the image from step 0 falls in the first 256
-      of a median 2,356 steps. (human) direction.'
+      of a median 2,356 steps. (human) direction. DSTP rerun 2026-12-23 with the paper''s two softmaxes,
+      applied from the next step (recorded 2026-12-24): repair 0.009 [-0.020, 0.032], below random timing
+      (0.055) and FastV at DSTP''s budget (0.153), so B1-B3 still read no_repair and the gate stays failed.
+      A1 comes from the map run, which was not repeated.'
     evidence: runs/E015-image-need-by-step-and-layer/analysis
     decided_by: agent
     decided: '2026-12-22'
@@ -274,13 +277,18 @@ gates:
     unlocks:
     - 'method direction (human): coverage-aware selection if selection, coarse context + detail on demand
       if budget'
-    status: pending
-    note: 'Amended 2026-12-22 before any run (E019 Amendment 2, decision 0015, delegated by the human):
-      W1 and R1 only, requires G18. Passes (selection) if DivPrune or Downsample recovers >= half of FastV''s
-      W1 loss while staying >= FastV - 3 points on R1. divprune-k0 is reported only.'
-    evidence: null
+    status: failed
+    note: 'Verdict budget: neither method meets both rules at 25 % (n = 100 per task). DivPrune: RefCOCO
+      recovery 0.44 (needs 0.50), TextVQA -2.8 against FastV (allowed -3). Downsample: recovery 0.70,
+      TextVQA -8.6. All 600 items rescore identically on the laptop. Not firm: DivPrune missed by 2 RefCOCO
+      items, and one method meets both rules in 24 % of item resamples (exploratory). The label does not
+      mean that the budget alone explains the loss: at the same budget Downsample is +19.0 [9, 29] over
+      FastV on RefCOCO (Holm p 0.005) and still -8 [-14, -2] below Full. DivPrune is not resolved from
+      random on RefCOCO (+4 [-6, 15]). (human) direction: the pre-registered reading is coarse full-image
+      context plus fine detail on demand.'
+    evidence: runs/E019-where-what-h3-selection/analysis
     decided_by: agent
-    decided: '2026-12-22'
+    decided: '2026-12-24'
   G21:
     title: '"Where vs what" G4 (H4): does DSTP restoration fix where? (DSTP vs FastV at DSTP''s measured
       budget, W2 and R2)'
@@ -298,23 +306,30 @@ gates:
     experiment: E023-where-what-noise-floor
     unlocks:
     - reading G19-G21 thresholds against a measured noise floor
-    status: pending
-    note: Pre-registered 2026-12-22, before any run; Amendment 1 removes two checks. Approved to run first
-      (decision 0015, delegated by the human).
-    evidence: null
+    status: passed
+    note: 'Verdict above_noise: every registered threshold is above 1.96 x the rerun noise of its statistic
+      (the smallest margin is the 3-point TextVQA tolerance against a band of 1.2). 10 conditions x 100
+      items, all rescored identically on the laptop. This covers rerun noise only. The sampling of 100
+      items gives the same TextVQA differences a 95 % CI of about +/-5 to 7 points, so a 3-point rule
+      is still not resolved. Exploratory: H1 repeats on the reruns (RefCOCO -26.0 [-36, -17], TextVQA
+      +1.4 [-2.8, 5.6]). Score changes sit in long traces: 0 of 431 Thinking items under 200 tokens, 9
+      of 65 at 500 or more. G17 to G19 keep their decisions.'
+    evidence: runs/E023-where-what-noise-floor/analysis
     decided_by: agent
-    decided: '2026-12-22'
+    decided: '2026-12-24'
   G22:
     title: Does DSTP's score drop follow the answer-flip rate over early image cutoffs? (E014 follow-up)
     experiment: E021-early-cutoff-detector-window-sweep
     unlocks:
     - whether DSTP's trigger can be a part of any method
-    status: pending
-    note: Pre-registered 2026-12-22, before any run. Approved to run last (decision 0015, delegated by
-      the human).
-    evidence: null
+    status: failed
+    note: 'Verdict flat: AUROC early 0.475, late 0.498, difference -0.022 [-0.066, 0.023] (needs >= 0.10),
+      while early cutoffs change 33.1 points more answers. All 332 items rescore and the AUROCs recompute
+      on the laptop. With G15, DSTP''s score does not sense a missing image at any cutoff tested. Exploratory:
+      hiding the whole image from 10 % of the trace (median step 223) costs 18 points.'
+    evidence: runs/E021-early-cutoff-detector-window-sweep/analysis
     decided_by: agent
-    decided: '2026-12-22'
+    decided: '2026-12-25'
   G23:
     title: Does a late look at the image matter more after a pruned first look? (E013 vs ViMoD)
     experiment: E022-pruned-view-cutoff-timing
@@ -327,23 +342,46 @@ gates:
     decided_by: agent
     decided: '2026-12-22'
   G25:
-    title: 'Does a whole-image opening beat even pruning at the same budget in free generation? (first check)'
+    title: Does a whole-image opening beat even pruning at the same budget in free generation? (first
+      check)
     experiment: E024-protect-the-opening-gate
     unlocks:
     - E025 and E026
-    status: pending
-    note: 'Pre-registered 2026-12-23, before any run (decision 0016, delegated by the human). Passes if sched256 - fastv-matched >= 3 points with budgets within 0.01.'
+    status: passed
+    note: 'Verdict go: sched256 69.0 against fastv-matched 55.0 (n = 100), +14.0 [4.0, 24.0], 20 gained
+      / 6 lost, McNemar p 0.0094; needs >= 3 with budgets within 0.01 (gap 0.0008). All 200 items rescore
+      on the laptop under scorer 3. Not only more finished traces: on the 75 problems both finish it is
+      58 against 50 (exploratory). It does not separate the unpruned prompt from the unpruned first 256
+      steps; E025 does.'
+    evidence: runs/E024-protect-the-opening-gate/analysis
+    decided_by: agent
+    decided: '2026-12-24'
   G26:
-    title: 'The same on 300 fresh problems, with FastV and DSTP estimates (main table)'
+    title: The same on 300 fresh problems, with FastV and DSTP estimates (main table)
     experiment: E025-protect-the-opening-main
     unlocks:
     - a recommendation to spend the budget on the opening
     status: pending
-    note: 'Pre-registered 2026-12-23, before any run (decision 0016, delegated by the human). Passes if the 95 % CI of sched256 - fastv-matched is above 0 and McNemar p < 0.05 at 8,192 tokens.'
+    note: Pre-registered 2026-12-23, before any run (decision 0016, delegated by the human). Passes if
+      the 95 % CI of sched256 - fastv-matched is above 0 and McNemar p < 0.05 at 8,192 tokens.
   G27:
-    title: 'Do the main findings hold on Qwen3-VL-8B-Thinking?'
+    title: Do the main findings hold on Qwen3-VL-8B-Thinking?
     experiment: E026-second-model-8b
     unlocks:
     - claims beyond one model size
+    status: passed
+    note: 'Verdict replicates on Qwen3-VL-8B-Thinking (n = 150, 8,192 cap): full - fastv33 +16.0 [8.0,
+      24.7], p 0.0003; full - img-0 +34.7 [25.3, 44.0], p 1e-10. Reported, not deciding: sched256 - fastv-matched
+      +9.3 [2.7, 16.0], p 0.0125, on problems not used to pick the 256 steps; full - sched256 -0.7 [-6.0,
+      4.7]. All 750 items rescore identically on the laptop. One model family.'
+    evidence: runs/E026-second-model-8b/analysis
+    decided_by: agent
+    decided: '2026-12-25'
+  G28:
+    title: Does the need for the image while reasoning come from the benchmark or from the thinking model?
+    experiment: E028-frozen-at-the-prompt-benchmark-or-model
+    unlocks:
+    - a claim about thinking models against arXiv 2612.18988
     status: pending
-    note: 'Pre-registered 2026-12-23, before any run (decision 0016, delegated by the human). Passes if full beats FastV and full beats hiding the image from step 0, each resolved.'
+    note: Pre-registered 2026-12-25, before any run. The human approved the cutoffs. A cost is large if its
+      95 % CI is wholly above 10 points and small if wholly below 15, with 200 items per benchmark.

@@ -1,0 +1,67 @@
+{
+  "exp_id": "E026-second-model-8b",
+  "name": "img-0",
+  "tag": null,
+  "started": "2026-12-24T12:47:37",
+  "attempts": [
+    {
+      "n": 1,
+      "started": "2026-12-24T12:47:37",
+      "host": "<job-host>",
+      "pid": 155554,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E026-second-model-8b/config.gate.yaml",
+        "img-0",
+        "--prefix",
+        "",
+        "--override-gates",
+        "G25: gate/pass true in runs/E024-protect-the-opening-gate/analysis (the ledger is updated on the laptop)"
+      ],
+      "git_sha": "4f4a50f4c3f0210c1dc459ad8b3006966bc4a75d",
+      "git_dirty": true,
+      "status": "failed",
+      "ended": "2026-12-24T12:47:54",
+      "seconds": 16.9,
+      "error": "OutOfMemoryError: CUDA out of memory. Tried to allocate 16.33 GiB. GPU 0 has a total capacity of 79.18 GiB of which 10.68 GiB is free. Process 2369 has 17.04 GiB memory in use. Process 2523 has 21.90 GiB memory in use. Process 2529 has 15.95 GiB memory in use. Process 2526 has 13.07 GiB memory in use. Including non-PyTorch memory, this process has 518.00 MiB memory in use. Of the allocated memory 0 bytes is allocated by PyTorch, and 0 bytes is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)\nFile \"<home>/Research/ICML2027/cuekeep-code/.venv/lib/python3.12/site-packages/transformers/modeling_utils.py\", line 4517, in _load_pretrained_model\n    caching_allocator_warmup(model, expanded_device_map, load_config.hf_quantizer)\n  File \"<home>/Research/ICML2027/cuekeep-code/.venv/lib/python3.12/site-packages/transformers/modeling_utils.py\", line 5231, in caching_allocator_warmup\n    _ = torch.empty(int(byte_count // 2), dtype=torch.float16, device=device, requires_grad=False)\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\ntorch.OutOfMemoryError: CUDA out of memory. Tried to allocate 16.33 GiB. GPU 0 has a total capacity of 79.18 GiB of which 10.68 GiB is free. Process 2369 has 17.04 GiB memory in use. Process 2523 has 21.90 GiB memory in use. Process 2529 has 15.95 GiB memory in use. Process 2526 has 13.07 GiB memory in use. Including non-PyTorch memory, this process has 518.00 MiB memory in use. Of the allocated memory 0 bytes is allocated by PyTorch, and 0 bytes is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)"
+    },
+    {
+      "n": 2,
+      "started": "2026-12-24T20:58:24",
+      "host": "<job-host>",
+      "pid": 2226,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E026-second-model-8b/config.gate.yaml",
+        "img-0",
+        "--prefix",
+        "",
+        "--override-gates",
+        "G25: gate/pass true in runs/E024-protect-the-opening-gate/analysis (the ledger is updated on the laptop)"
+      ],
+      "git_sha": "4f4a50f4c3f0210c1dc459ad8b3006966bc4a75d",
+      "git_dirty": true,
+      "status": "ok",
+      "loaded": "2026-12-24T20:58:54",
+      "ended": "2026-12-25T02:30:25",
+      "seconds": 19920.9
+    }
+  ],
+  "git_sha": "4f4a50f4c3f0210c1dc459ad8b3006966bc4a75d",
+  "git_dirty": true,
+  "argv": [
+    "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+    "worker",
+    "<home>/Research/ICML2027/cuekeep-code/experiments/E026-second-model-8b/config.gate.yaml",
+    "img-0",
+    "--prefix",
+    "",
+    "--override-gates",
+    "G25: gate/pass true in runs/E024-protect-the-opening-gate/analysis (the ledger is updated on the laptop)"
+  ],
+  "status": "ok",
+  "ended": "2026-12-25T02:30:25",
+  "seconds": 19937.8
+}

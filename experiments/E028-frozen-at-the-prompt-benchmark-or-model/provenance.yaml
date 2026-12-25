@@ -1,0 +1,18 @@
+# Exported with `python scripts/export_provenance.py`. Keep it honest: ARS integrity gates check claims against it.
+experiment_id: "E028"
+title: "Is grounding frozen at the prompt? Benchmark or model (gate G28)"
+description: "Crosses model (Instruct, Thinking) with benchmark (MMStar, MathVerse) under the mask that hides the image from every generated token."
+repro_lock: null
+repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per condition in runs/E028-frozen-at-the-prompt-benchmark-or-model/<condition>/."
+planned_vs_executed:
+  - planned: "18 conditions (3 models x 2 benchmarks x full, img0, blank) on 200 items per benchmark, and the G28 verdict"
+    executed: false
+    skip_reason: "pre-registered and built 2026-12-25, not run"
+  - planned: "Qualitative examples picked by rule: the first five flips in each direction per box"
+    executed: false
+    skip_reason: "not yet run"
+negative_results: []
+known_limitations:
+  - "The second family has no Instruct model, so it can only repeat the Thinking row."
+  - "MMStar is all multiple choice and MathVerse is not."
+  - "One greedy run per condition."

@@ -11,7 +11,7 @@
   "dtype": "bfloat16",
   "attn_implementation": "sdpa",
   "torch": "2.11.0+cu130",
-  "git_commit": "2a042e051b9edfa90a421a33f42b7a11659576ee",
+  "git_commit": "53031649684217667963cae3f3b75e59e535af56",
   "git_dirty": true,
   "think_close_id": 151668,
   "source": {
@@ -42,7 +42,8 @@
       "attn_implementation": "sdpa",
       "device_map": "cuda:0",
       "decoding": "model_default",
-      "max_new_tokens": 40960
+      "max_new_tokens": 40960,
+      "revision": "1de27d8c51f12e819435303b9e84c4e25ba8401e"
     },
     "tier": "gate",
     "requires_gates": [
@@ -92,7 +93,9 @@
       "tau": 0.75,
       "window": 20,
       "split": 256,
-      "random_seeds": 5
+      "random_seeds": 5,
+      "reselect": "per_set",
+      "apply_from": "next"
     },
     "schedule": [
       128,

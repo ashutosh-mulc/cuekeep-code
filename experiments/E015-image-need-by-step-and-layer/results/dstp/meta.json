@@ -2,13 +2,13 @@
   "exp_id": "E015-image-need-by-step-and-layer",
   "name": "dstp",
   "tag": null,
-  "started": "2026-12-21T18:44:58",
+  "started": "2026-12-23T12:38:25",
   "attempts": [
     {
       "n": 1,
-      "started": "2026-12-21T18:44:58",
+      "started": "2026-12-23T12:38:25",
       "host": "<job-host>",
-      "pid": 651698,
+      "pid": 138027,
       "argv": [
         "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
         "worker",
@@ -17,14 +17,14 @@
         "--prefix",
         ""
       ],
-      "git_sha": "2a042e051b9edfa90a421a33f42b7a11659576ee",
+      "git_sha": "53031649684217667963cae3f3b75e59e535af56",
       "git_dirty": true,
       "status": "ok",
-      "ended": "2026-12-21T20:30:39",
-      "seconds": 6340.8
+      "ended": "2026-12-23T12:46:03",
+      "seconds": 458.5
     }
   ],
-  "git_sha": "2a042e051b9edfa90a421a33f42b7a11659576ee",
+  "git_sha": "53031649684217667963cae3f3b75e59e535af56",
   "git_dirty": true,
   "argv": [
     "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
@@ -35,6 +35,6 @@
     ""
   ],
   "status": "ok",
-  "ended": "2026-12-21T20:30:39",
-  "seconds": 6340.8
+  "ended": "2026-12-23T12:46:03",
+  "seconds": 458.5
 }

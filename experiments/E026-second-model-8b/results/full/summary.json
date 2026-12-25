@@ -1,0 +1,16 @@
+{
+  "condition": "full",
+  "kind": "full",
+  "keep_ratio": null,
+  "n": 150,
+  "accuracy": 0.6333333333333333,
+  "hit_cap_rate": 0.10666666666666667,
+  "think_closed_rate": 0.8933333333333333,
+  "mean_output_tokens": 2869.6266666666666,
+  "mean_visible_visual_frac": 1.0,
+  "generation_hours": 5.041494722222223,
+  "wall_clock_hours_this_attempt": 5.048520726826456,
+  "attempts": [
+    2
+  ]
+}

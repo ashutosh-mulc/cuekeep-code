@@ -1,6 +1,6 @@
 # E015: Image need by step and layer, and where DSTP's repair comes from
 
-- **Created:** 2026-12-17 · **Status:** ☐ pre-registered, amended once and approved (2026-12-17, before any run); ready for the server · **Gate:** G16
+- **Created:** 2026-12-17 · **Status:** ✗ G16 failed (A1 `late`), 2026-12-22; `dstp` rerun 2026-12-23, verdict unchanged. Pre-registered, amended once and approved 2026-12-17, before any run · **Gate:** G16
 - **Provenance:** [provenance.yaml](provenance.yaml) · **Background:** [research/stepback_2026-12-16.md](../../research/stepback_2026-12-16.md)
 - **Tiers:** gate only ([config.gate.yaml](config.gate.yaml)). Run: `./ck smoke E015`, then `./ck run E015`, where E013 ran.
   The main tier (free generation, below) is held by G16 and not built.
@@ -220,11 +220,13 @@ E014's thresholds (G15) were approved unchanged in the same review.
 
 | Run dir | Tier | Date | Overrides | Notes |
 |---|---|---|---|---|
-| `runs/E015-image-need-by-step-and-layer/` (`map`, `dstp`) | gate | 2026-12-21/22 | none | commit `2a042e0` with local changes; 83 traces; curated copy in `results/`. The `dstp` passes use the **joint-softmax** re-selection (no `reselect` setting then; see the note below) |
+| `runs/E015-image-need-by-step-and-layer/` (`map`, `dstp`) | gate | 2026-12-21/22 | none | commit `2a042e0` with local changes; 83 traces; curated copy in `results/` (`map`, `dstp_joint_softmax`). The `dstp` passes use the **joint-softmax** re-selection (no `reselect` setting then; see the note below) |
+| `runs/E015-image-need-by-step-and-layer/dstp` | gate | 2026-12-23 | `--only dstp --fresh dstp` | commit `5303164` with local changes; 83 traces; `reselect: per_set`, `apply_from: next`; 8 min; curated copy in `results/dstp` |
 
 ## Results
 
-Full tables: [results/analysis.md](results/analysis.md). Controls: the second unmasked pass is identical, the
+Full tables: [results/analysis.md](results/analysis.md). Its part B is the DSTP rerun of 2026-12-23. The tables of the
+first DSTP run are in [results/analysis_joint_softmax.md](results/analysis_joint_softmax.md). Controls: the second unmasked pass is identical, the
 round-off floor is below 0.02 at every t, argmax agreement 0.995.
 
 **A. When the image is needed** (same-steps reasoning-KL ratio: image hidden from step t ÷ hidden from step 0,
@@ -272,7 +274,8 @@ The reading "the image is read early and late look-back is not real use" does no
 measure. Late steps lose about half as much when the image is hidden from then on as when it was never there. The
 size of that loss is small in nats and falls steeply with step. Both statements are true and the paper must say
 both. DSTP results need the paper-literal re-selection (`reselect: per_set`, now the code's default) before any
-claim about DSTP's repair; the current rows are the repo's earlier joint-softmax variant. No rerun has been made.
+claim about DSTP's repair; the current rows are the repo's earlier joint-softmax variant. (Rerun on 2026-12-23 with the
+paper's re-selection: see "Result of the DSTP rerun" below. DSTP still repairs nothing.)
 
 ### Config note (2026-12-22, code review)
 `profile_passes: [null, ...]` parses as YAML `None`, not the pass named "null", so the null pass's per-step profile
@@ -284,3 +287,28 @@ The code and config now use the paper's re-selection (`reselect: per_set`). Reru
 `./ck run E015 --only dstp --fresh dstp --gpus 0` (1.8 h the first time). The old folder is kept as
 `dstp.old-<time>`; `map` is not rerun. After a stop, resume **without** `--fresh`. The gate verdict cannot
 change: G16 fails on A1, which comes from `map`. B1–B4 may change.
+
+### Result of the DSTP rerun (ran 2026-12-23, recorded 2026-12-24)
+
+DSTP now re-selects with the paper's two softmaxes and applies the set from the next step. **It still repairs nothing.**
+
+| Condition | repair, first run | repair, rerun [95 % CI] | visible share, rerun | problems closer to Full than FastV, rerun |
+|---|---|---|---|---|
+| dstp | 0.019 | **0.009 [−0.020, 0.032]** | 0.378 | 43 of 83 |
+| dstp-random (same windows, random steps) | 0.054 | 0.055 [0.018, 0.086] | 0.381 | 47 of 83 |
+| fastv-matched (FastV at DSTP's budget) | 0.117 | 0.153 [0.112, 0.202] | 0.379 | 72 of 83 |
+| sched256 (unchanged) | 0.795 | 0.795 [0.738, 0.837] | 0.437 | 81 of 83 |
+
+- **B1 to B3 still read `no_repair`, B4 is still true, and G16 stays failed** (A1 comes from `map`, which was not rerun).
+- **Paired differences:** DSTP − random timing −0.046 [−0.069, −0.023]. DSTP − FastV at the same budget −0.144 [−0.200, −0.098].
+- **Checks.** The FastV and schedule passes are identical to the first run in every stored number, on all 83 problems, so only
+  the DSTP change moved. DSTP triggered equally often on every problem in both runs. The committed analysis gives the server's values.
+- **Reading.** On these traces the 4.5 % of the image that DSTP adds is worth nothing at the moments and places DSTP picks. The same share
+  given to FastV from the start removes 15 % of its departure. This closes the "not paper-literal" caveat for the
+  re-selection and its timing.
+- **Limits.** This is next-token KL on the full model's own text, not accuracy, on one model and one benchmark. The paper does not state the
+  signal layer or how heads are combined, so those two are still our choice (Q17). It does not show that DSTP fails in free generation. E025
+  measures that.
+- Side by side: [results/exploratory_dstp.md](results/exploratory_dstp.md), from [exploratory_dstp.py](exploratory_dstp.py).
+- **Do not run `./ck analyze E015` while `dstp.g16-original-20261222` is inside the run folder.** The analysis takes that backup for the
+  `dstp` condition and reports the old numbers.

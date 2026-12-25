@@ -1,0 +1,22 @@
+{
+  "gate/n_early": 219,
+  "gate/n_late": 142,
+  "gate/window": 32,
+  "gate/auroc_early": 0.475,
+  "gate/auroc_late": 0.498,
+  "gate/auroc_diff": -0.022,
+  "gate/auroc_diff_ci": [
+    -0.066,
+    0.023
+  ],
+  "gate/flip_early": 0.494,
+  "gate/flip_late": 0.163,
+  "gate/flip_gap": 0.331,
+  "gate/verdict": "flat",
+  "gate/pass": false,
+  "gate/spearman_auroc_flip": -0.393,
+  "gate/auroc_flipped_vs_not_early": 0.52,
+  "scorer/version": 3,
+  "scorer/changed": 0,
+  "scorer/not_rescored": []
+}

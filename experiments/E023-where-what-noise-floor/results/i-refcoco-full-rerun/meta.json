@@ -1,0 +1,41 @@
+{
+  "exp_id": "E023-where-what-noise-floor",
+  "name": "i-refcoco-full-rerun",
+  "tag": null,
+  "started": "2026-12-23T13:19:24",
+  "attempts": [
+    {
+      "n": 1,
+      "started": "2026-12-23T13:19:24",
+      "host": "<job-host>",
+      "pid": 428963,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E023-where-what-noise-floor/config.gate.yaml",
+        "i-refcoco-full-rerun",
+        "--prefix",
+        ""
+      ],
+      "git_sha": "53031649684217667963cae3f3b75e59e535af56",
+      "git_dirty": true,
+      "status": "ok",
+      "loaded": "2026-12-23T13:19:46",
+      "ended": "2026-12-23T13:23:40",
+      "seconds": 255.9
+    }
+  ],
+  "git_sha": "53031649684217667963cae3f3b75e59e535af56",
+  "git_dirty": true,
+  "argv": [
+    "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+    "worker",
+    "<home>/Research/ICML2027/cuekeep-code/experiments/E023-where-what-noise-floor/config.gate.yaml",
+    "i-refcoco-full-rerun",
+    "--prefix",
+    ""
+  ],
+  "status": "ok",
+  "ended": "2026-12-23T13:23:40",
+  "seconds": 255.9
+}

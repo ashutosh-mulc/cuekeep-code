@@ -2,10 +2,11 @@
 
 > **MathVerse accuracies from E010 to E015 are too low (found 2026-12-23).** They were scored by version 1 of
 > the scorer, which marked many correct free form answers wrong. Rescored from E013's saved outputs: full
-> 56.6 to 74.7 %, FastV 37.3 to 48.2 %, image hidden from step 0 28.9 to 31.3 % (83 problems). G14's verdict
-> (`spread`) does not change. Rescore on the server (`SERVER_CHECKLIST.md`, step 1) before quoting any of them.
+> 56.6 to 75.9 %, FastV 37.3 to 48.2 %, image hidden from step 0 28.9 to 30.1 % (83 problems, scorer version 3).
+> G14's verdict (`spread`) does not change. E010 can only be rescored on the server (`SERVER_CHECKLIST.md`, step 1;
+> not reported back yet). Do not quote any of them before that.
 
-_Last updated: 2026-12-22, from the server runs decoded up to that date._
+_Last updated: 2026-12-25, from the server runs decoded up to that date._
 
 This is the one place to read what has run and what it showed. It aims to answer without re-decoding or
 re-analysing anything.
@@ -28,10 +29,15 @@ re-analysing anything.
 | [E012](../experiments/E012-evidence-mask-timing/) | G13 | When in the trace does the answer depend on the key region? | — | Held: the question moved to G14 (decisions/0011) |
 | [E013](../experiments/E013-mathverse-image-cutoff-timing/) | G14 | When does the reasoning need the image? (MathVerse, image hidden from part of the trace) | ✓ **Pass; verdict `spread`, but inside rerun noise** (noise flag raised) | Recorded 2026-12-14 |
 | [E014](../experiments/E014-dstp-detector-under-image-removal/) | G15 | Does DSTP's detection score react when the image is hidden mid-trace? | ✗ **Fail** (`no_reaction`): AUROC 0.507 | Recorded 2026-12-22 |
-| [E015](../experiments/E015-image-need-by-step-and-layer/) | G16 | When and in which layers does the thinking model need the image; where does DSTP's repair come from? | ✗ **Fail** (A1 `late`): the text does not carry what the image gave the later steps | Recorded 2026-12-22 |
+| [E015](../experiments/E015-image-need-by-step-and-layer/) | G16 | When and in which layers does the thinking model need the image; where does DSTP's repair come from? | ✗ **Fail** (A1 `late`): the text does not carry what the image gave the later steps. DSTP repairs nothing, also when rerun as in the paper | Recorded 2026-12-22; `dstp` rerun recorded 2026-12-24 |
 | [E016](../experiments/E016-where-what-floor/) | G17 | Where vs what: does each task need the image, and how long are the traces? | ✓ **Pass**: all four tasks kept (+74 to +91 points over a gray image); traces short (median 78–164 tokens) | Recorded 2026-12-22 |
 | [E017](../experiments/E017-where-what-h1-split/) | G18 | Does FastV 25 % keep *what* (TextVQA) but lose *where* (RefCOCO) in the thinking model? | ✓ **Pass (H1 holds)**: −27.0 on RefCOCO, +0.5 on TextVQA; the pre-registered kept-token prediction failed | Recorded 2026-12-22 |
 | [E018](../experiments/E018-where-what-h2-reasoning/) | G19 | Does the split survive reasoning (counting, charts)? | ✗ **Fail** (`does_not_survive`): FastV loses 41 and 44 points there | Recorded 2026-12-22 |
+| [E019](../experiments/E019-where-what-h3-selection/) | G20 | Is the *where* loss due to which tokens are kept, or to how many? | ✗ **Fail** (`budget`), not firm: no method keeps both tasks. Downsample is best on RefCOCO and worst of the three on TextVQA | Recorded 2026-12-24 |
+| [E021](../experiments/E021-early-cutoff-detector-window-sweep/) | G22 | Does DSTP's score react when the image is hidden early, where it matters? | ✗ **Fail** (`flat`): AUROC 0.475 early, 0.498 late | Recorded 2026-12-25 |
+| [E023](../experiments/E023-where-what-noise-floor/) | G24 | Are the where/what thresholds above rerun noise? | ✓ **Pass** (`above_noise`), for rerun noise only | Recorded 2026-12-24 |
+| [E024](../experiments/E024-protect-the-opening-gate/) | G25 | Does the whole image for the prompt and first 256 steps beat even pruning at the same budget? | ✓ **Pass** (`go`): 69.0 against 55.0, +14.0 [4.0, 24.0], 100 dev problems | Recorded 2026-12-24 |
+| [E026](../experiments/E026-second-model-8b/) | G27 | Do FastV's cost and the need for the image during the trace hold on the 8B model? | ✓ **Pass** (`replicates`): full 63.3, FastV 33 % 47.3, image hidden from the trace 28.7 (150 problems) | Recorded 2026-12-25 |
 | E001, E002, E004, E006 | G2, G6, G4, G7 | Paging fidelity, full-model reference, paging pilot | — | Dropped (0009); never run on real data |
 | E007 | G8, G9 | Attention vs causal reliance per decode step | — | Not built; candidate after G14 |
 
@@ -359,10 +365,21 @@ On vo, detection re-fires almost as soon as it is allowed to: at most one trigge
 - **In absolute terms the need is front-loaded (exploratory).** With the image hidden from step 0, the mean KL
   per thinking step is 0.39 nats (steps 0–64), 0.29 (64–256), 0.065 (256–1,024), 0.018 (after). The first 256
   steps hold 54 % of the KL mass in 11 % of the steps.
-- **DSTP repair** (share of FastV's KL departure removed; **joint-softmax re-selection, not the paper's two
-  softmaxes**): DSTP 0.019, random timing 0.054, FastV at DSTP's budget 0.117; whole image for the first
-  128 / 256 / 512 steps then FastV: 0.62 / 0.80 / 0.89 (at 0.39 / 0.44 / 0.54 visible share, DSTP 0.36). The
-  schedule also shows the whole image to the prompt, which FastV does not, so prefill and early steps are mixed.
+- **DSTP repair** (share of FastV's KL departure removed), from the rerun of 2026-12-23 with the paper's two softmaxes,
+  applied from the next step (commit `5303164`, local changes, 8 min):
+
+| Condition | Repair [95 % CI] | First run (joint softmax) | Visible share |
+|---|---|---|---|
+| DSTP | **0.009 [−0.020, 0.032]** | 0.019 | 0.378 |
+| Same windows at random times | 0.055 [0.018, 0.086] | 0.054 | 0.381 |
+| FastV at DSTP's budget | 0.153 [0.112, 0.202] | 0.117 | 0.379 |
+| Whole image for 128 / 256 / 512 steps, then FastV | 0.62 / 0.79 / 0.89 | the same | 0.38 / 0.44 / 0.54 |
+
+- **DSTP is below both controls:** −0.046 [−0.069, −0.023] against random timing and −0.144 [−0.200, −0.098] against FastV
+  at the same budget (exploratory). G16 stays failed, since A1 does not involve DSTP.
+- The schedule also shows the whole image to the prompt, which FastV does not, so prefill and early steps are mixed.
+- **Limits.** KL on the full model's own text, not accuracy. One model, one benchmark. The paper does not state the signal
+  layer or head averaging (Q17). Free generation is E025.
 
 ## E016: where vs what, does each task need the image (G17) ✓
 
@@ -463,6 +480,112 @@ Scorer version 2 (decision 0014). Under version 1, as run on the server, ChartQA
   under Full. 27 of the 28 (all 29) are loops by G14's check. Counting errors are undercounts (45 of 50 wrong FastV counts are too low).
 - **Files:** `experiments/E018-where-what-h2-reasoning/results/` (analysis, `audit.md`, `exploratory.md`, 12 runs).
 
+## E019: where vs what, H3 (G20) ✗, not firm
+
+- **Used to:** ask whether FastV's RefCOCO loss comes from *which* tokens it keeps (selection) or from *how many* (budget).
+  DivPrune picks a spread-out set of tokens. Downsample shrinks the image to a quarter of the tokens. Thinking model, 25 %.
+- **Rule:** selection if one method recovers at least half of FastV's RefCOCO loss and stays within 3 points of FastV on
+  TextVQA. Otherwise budget.
+- **Runs:** `runs/E019-where-what-h3-selection/<condition>/` on 2026-12-23, commits `5303164` and `8255aaf` with local
+  changes, 100 items per task.
+
+| 25 % of the tokens | RefCOCO | Recovered | TextVQA | Against FastV [CI] |
+|---|---|---|---|---|
+| Full, all tokens (E016) | 88.0 | | 77.0 | |
+| FastV (E017) | 61.0 | 0 | 77.5 | |
+| Random (E017) | 69.0 | 0.30 | 56.9 | −20.6 [−29.6, −11.7] |
+| DivPrune | 73.0 | 0.44 | 74.7 | −2.8 [−9.2, 3.5] |
+| Downsample | 80.0 | 0.70 | 68.9 | −8.6 [−16.3, −1.2] |
+
+- **Verdict: `budget`; G20 failed (recorded 2026-12-24).** DivPrune misses the first part, Downsample the second.
+- **Not firm.** DivPrune missed by 2 items. One of the two methods meets both rules in 24 % of item resamples (exploratory).
+- **The label misleads.** At one budget RefCOCO runs from 61 to 80, so the choice of tokens matters: Downsample − FastV is
+  +19.0 [9.0, 29.0], Holm p 0.005. Downsample is still 8 points [2, 14] below Full, so the budget matters too.
+- **Exploratory:**
+  - FastV and Downsample fail in opposite places. The task by method contrast is +27.6 [15.3, 40.4].
+  - DivPrune is not resolved from random on RefCOCO (+4.0 [−6.0, 15.0]). It is on TextVQA (+17.8 [8.3, 27.3]).
+  - With IoU ≥ 0.7: Full 83, Downsample 68, DivPrune 47, random 45, FastV 41.
+  - Downsample's TextVQA losses are mostly misread letters and digits.
+- **Not separated:** even coverage, a smaller input to the image encoder, and an intact position grid all differ between
+  Downsample and the masked methods. E027 tests the positions.
+- **Files:** `experiments/E019-where-what-h3-selection/results/` (analysis, `audit.md`, `exploratory.md`, 6 runs).
+
+## E021: early image cutoffs and DSTP's detector (G22) ✗
+
+- **Used to:** check whether DSTP's score reacts when the image is hidden early, where hiding it changes many answers. G15
+  tested only late cutoffs. 83 MathVerse problems, Thinking 4B.
+- **Runs:** `runs/E021-early-cutoff-detector-window-sweep/<condition>/` on 2026-12-23, commits `8255aaf` and `4f4a50f` with
+  local changes.
+- **Verdict: `flat`; G22 failed (2026-12-25).** AUROC 0.475 early and 0.498 late, difference −0.022 [−0.066, 0.023]. Early
+  cutoffs change 33.1 points more answers. No window from 8 to 128 steps helps.
+- **Exploratory, accuracy when the whole image is hidden from a point on** (scorer version 3, with E013's runs):
+
+| hidden from | 0 % | 2 % | 5 % | 10 % | 15 % | 25 % | 50 % | 75 % | never |
+|---|---|---|---|---|---|---|---|---|---|
+| median step | 0 | 44 | 111 | 223 | 334 | 558 | 1116 | 1674 | |
+| accuracy % | 30.1 | 34.9 | 43.4 | 57.8 | 66.3 | 68.7 | 69.9 | 74.7 | 75.9 |
+
+- **Exploratory, against E024:** on 70 problems with a cutoff near step 256, the schedule scores 75.7 and removal 64.3,
+  +11.4 [2.9, 21.4]. So the third of the image kept after the opening seems to matter. Not registered, dev problems.
+- **Files:** `experiments/E021-early-cutoff-detector-window-sweep/results/` (analysis, `exploratory.md`, 4 runs, the sweep).
+
+## E023: where vs what, rerun noise (G24) ✓
+
+- **Used to:** run ten finished conditions a second time and check that each threshold of G17 to G20 is larger than what a
+  plain rerun changes.
+- **Runs:** `runs/E023-where-what-noise-floor/<condition>/` on 2026-12-23, commit `5303164` with local changes.
+
+| Rerun − first run, points | RefCOCO | TextVQA | CountBench | ChartQA |
+|---|---|---|---|---|
+| Thinking, Full | 0.0 | 0.0 | −4.0 | −3.0 |
+| Thinking, FastV 25 % | +1.0 | +0.9 | | |
+| Instruct, Full | 0.0 | −0.7 | 0.0 | 0.0 |
+
+- **Verdict: `above_noise`; G24 passed (recorded 2026-12-24).** All ten thresholds are above their 95 % band. The smallest
+  margin is 3 points against 1.2 (TextVQA).
+- **What it does not cover:** drawing other items. That moves the same TextVQA differences by about ±5 to 7 points.
+- **Exploratory:**
+  - The noise is in long traces: 0 of 431 Thinking items under 200 tokens changed score, 9 of 65 at 500 or more did.
+  - H1 repeats with both sides rerun: −26.0 [−36.0, −17.0] on RefCOCO, +1.4 [−2.8, 5.6] on TextVQA.
+- **Do not apply these bands to MathVerse** (Q33). Its traces run past 2,000 tokens.
+- **Files:** `experiments/E023-where-what-noise-floor/results/` (analysis, `audit.md`, `exploratory.md`, 10 runs).
+
+## E024: protect the opening of the trace (G25) ✓
+
+- **Used to:** check in free generation whether the whole image for the prompt and the first 256 steps, and FastV after it,
+  beats FastV at the same average visible budget. 100 MathVerse dev problems, Thinking 4B, 8,192-token cap.
+- **Runs:** `runs/E024-protect-the-opening-gate/<condition>/` on 2026-12-23, commits `5303164` and `8255aaf` with local changes.
+
+| | schedule | FastV, same budget |
+|---|---|---|
+| accuracy % | 69.0 | 55.0 |
+| traces finished | 87 | 82 |
+| visible image share | 0.419 | 0.418 |
+
+- **Verdict: `go`; G25 passed (2026-12-24).** +14.0 points [4.0, 24.0], 20 gained and 6 lost, McNemar p 0.0094.
+- **Exploratory:** finishing more traces is not the whole gain. On the 75 problems both finish it is 58 against 50.
+- **Not shown yet:** whether the prompt or the first steps do it, and whether it holds on fresh problems (E025).
+- **Files:** `experiments/E024-protect-the-opening-gate/results/` (analysis, `exploratory.md`, 2 runs).
+
+## E026: the main findings on the 8B model (G27) ✓
+
+- **Used to:** check that FastV's cost and the need for the image during the trace hold on Qwen3-VL-8B-Thinking. 150
+  MathVerse test problems (the first 150 of E025's), 8,192-token cap.
+- **Runs:** `runs/E026-second-model-8b/<condition>/` on 2026-12-24 and 25, commit `4f4a50f` with local changes.
+
+| | full | schedule | FastV, schedule's budget | FastV 33 % | image hidden from the trace |
+|---|---|---|---|---|---|
+| accuracy % | 63.3 | 64.0 | 54.7 | 47.3 | 28.7 |
+| traces finished % | 89.3 | 88.7 | 86.0 | 86.0 | 83.3 |
+| visible image share | 1.000 | 0.459 | 0.458 | 0.333 | 0.000 |
+
+- **Verdict: `replicates`; G27 passed (2026-12-25).** Full − FastV 33 % is +16.0 [8.0, 24.7]. Full − hidden is +34.7
+  [25.3, 44.0].
+- **Reported, not deciding:** schedule − FastV at its budget is +9.3 [2.7, 16.0], on problems that did not pick the 256
+  steps. Full − schedule is −0.7 [−6.0, 4.7].
+- **Not shown yet:** a second model family, and whether the unpruned prompt or the first steps give the gain (E025).
+- **Files:** `experiments/E026-second-model-8b/results/` (analysis, `exploratory.md`, 5 runs).
+
 ---
 
 ## What the results say about the current questions
@@ -485,13 +608,13 @@ Scorer version 2 (decision 0014). Under version 1, as run on the server, ChartQA
    budget (E003), and the runs are not consistent. That limits how much any re-admission scheme can recover.
 3. **Is DSTP's detector robust?** No, on the removal test (G15): the score does not react when the whole image
    is hidden mid-trace (AUROC 0.507), and its trigger fires as often without the image as with it.
+   - Early cutoffs give the same answer (G22): AUROC 0.475, although hiding the image there changes half of the answers.
    - From E010: it fires in nearly every trace, often near its maximum rate; its rate tracks where pruning
      hurts (AUROC 0.65–0.77); it does not predict its own failures.
    - Budget-matched FastV (G12): on chart pairs, DSTP's edge is explained by its extra budget. On
      MathVerse this is still untested.
-   - Teacher-forced (E015, joint-softmax re-selection): DSTP removes about 2 % of FastV's KL departure, less
-     than random timing or FastV at DSTP's budget. This needs a re-run with the paper's re-selection before it
-     is a claim about DSTP.
+   - Teacher-forced (E015, rerun with the paper's re-selection): DSTP removes 0.9 % [−2.0, 3.2] of FastV's KL
+     departure. Random timing removes 5.5 % and FastV at DSTP's budget 15.3 %. Free generation is E025.
 4. **Does pruning hide failures that accuracy misses?** Not on synthetic chart pairs (G12 `no_gap`): the
    task is too easy, with ~120-token traces, so it could not show a gap there.
 5. **What does pruning lose, where things are or what they are? (G17, G18)** At a quarter of the tokens,
@@ -499,9 +622,21 @@ Scorer version 2 (decision 0014). Under version 1, as run on the server, ChartQA
    20.6 points better than random selection on reading and no better on grounding. The loss is not the
    predicted dropped border: FastV keeps less of the referred object than random selection does, and it loses
    the items where it kept least of it (exploratory). **The split does not survive reasoning (G19):** counting
-   and chart reading lose as much as grounding (−41 and −44), so only TextVQA is kept. G20 and G21 stay blocked.
+   and chart reading lose as much as grounding (−41 and −44), so only TextVQA is kept.
+
+   **Which tokens, or how many? (G20)** Both. Shrinking the image is 19 points better than FastV on RefCOCO at the same
+   budget and 8.6 points worse on TextVQA, and it is still 8 points below the full image. No method tested keeps both.
+   These differences are larger than rerun noise (G24), but the 3-point TextVQA rule is within item-sampling error.
+6. **Does it matter when in the trace the budget is spent? (G25)** On 100 dev problems, yes: the whole image for the prompt
+   and first 256 steps, then FastV, scores 69.0 against 55.0 for FastV spread evenly at the same budget. E026 repeats it on the 8B model
+   and 150 fresh problems (64.0 against 54.7). E025 is the registered test, and it separates the prompt from the opening.
 
 ## Open decisions (human)
+
+- **G20 failed as `budget` (2026-12-24): the direction is the human's call.** The registered direction is a coarse view of the
+  whole image plus fine detail on demand. E019 supports trying it: the two halves fail on different items. Three
+  cautions: the verdict missed by 2 items, plain downsampling is a known strong baseline (arXiv 2510.07143, not read yet), and
+  a new experiment needs two model families (decision 0018).
 
 - **G15, G16 and G19 failed (2026-12-22).** Each is pre-registered as the human's call:
   - **Decided 2026-12-22** (delegated, [decisions/0015](decisions/0015-queue-decided-2026-12-22.md)): G20 on W1/R1 only,

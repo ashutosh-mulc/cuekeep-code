@@ -1,0 +1,75 @@
+{
+  "condition": {
+    "name": "sweep",
+    "kind": "step_sweep"
+  },
+  "experiment": "E021-early-cutoff-detector-window-sweep",
+  "settings": {
+    "windows": [
+      8,
+      16,
+      32,
+      64,
+      128
+    ],
+    "w_cap": 128,
+    "signals": [
+      "rvis_cos/1",
+      "rvis_cos/18",
+      "rvis_cos/35",
+      "key_mass/1",
+      "key_mass/18",
+      "key_mass/35",
+      "entropy"
+    ],
+    "unmasked": "runs/E013-mathverse-image-cutoff-timing/full",
+    "think_close_known": true
+  },
+  "git_commit": "4f4a50f4c3f0210c1dc459ad8b3006966bc4a75d",
+  "git_dirty": true,
+  "files": {
+    "runs/E013-mathverse-image-cutoff-timing/full": {
+      "steps.jsonl.gz": "222b97844f00e917eee282c56f59e68d1d7dbf4b37aabbc57ff2a593f53ed535",
+      "tokens.jsonl.gz": "999a67dd360aabeba72da54033b9ee0f299ba85723947105b57586309a15eebe",
+      "results.jsonl": "e66e9d30cc7486e14ddbaf926bad4550979fe017e616b5b8478178a7133fb8d3"
+    },
+    "runs/E013-mathverse-image-cutoff-timing/img-f0": {
+      "results.jsonl": "49b7f4b106aeb793d261c2556991870929aa4446c4af5b6df4565089c29e98f1"
+    },
+    "runs/E021-early-cutoff-detector-window-sweep/img-f02": {
+      "steps.jsonl.gz": "73a14e2b73632d51667b9e8470ecea9d0b26d4fde9c71fdc436724d85fb6f927",
+      "tokens.jsonl.gz": "e96b2936f05a9cf00cf4ead670335a0fa1775b8b468fb7c4051524000cb6049f",
+      "results.jsonl": "e604784217aeaab5757553e56accf07627c1e0e95dd8843bf9d24c84fdb61061"
+    },
+    "runs/E021-early-cutoff-detector-window-sweep/img-f05": {
+      "steps.jsonl.gz": "fef3aefd0c47cf5fbb6a5529b62ef325be00fece18ce826f1a795a84b065b668",
+      "tokens.jsonl.gz": "dbf7d1a73071210853860a7f4612eab51db0effbb0483c0b90e53d96a53d0c0d",
+      "results.jsonl": "a553036e94bd8eef15f02269e3d744ab10895e4aa6309617ba88cc1c5e250eac"
+    },
+    "runs/E021-early-cutoff-detector-window-sweep/img-f10": {
+      "steps.jsonl.gz": "f8f3aac92fdc533972b19dea308aab9d4d80c52da2495d958af08709463fd634",
+      "tokens.jsonl.gz": "885c23f0cc000866c8f19606f089cbe50ae500ebb86c6dd6540433d05f651921",
+      "results.jsonl": "4a26b5840cd4671aef44c601de30ae9bd33593a0f2513aefcad341f8565e5ca9"
+    },
+    "runs/E021-early-cutoff-detector-window-sweep/img-f15": {
+      "steps.jsonl.gz": "837844f14d1245ed4fd38cc7267cee8fce2052a84b4e6658fcb221403adf598c",
+      "tokens.jsonl.gz": "50185e3526cdf0abd2a267a227b8c8da69d0b91c9763a7d0e6f30a9a93c0f4aa",
+      "results.jsonl": "6f0e5549d1b5984f37d09ac6bcd831aed863a7e6d833f32f94b21f9edc768ffc"
+    },
+    "runs/E013-mathverse-image-cutoff-timing/img-f25": {
+      "steps.jsonl.gz": "951f0d3cd690f01d61560e7f573d1e4b0e1fe4bf380f295140bb81e619c49594",
+      "tokens.jsonl.gz": "720bf8fb197e8477bf3cd2d41d4c127f0e5f4f76feebe81f5c067a71247d9dbe",
+      "results.jsonl": "ef168a681e1199a6f662b92861a4142e99cfc62db96df2521c63de8c8e2618fd"
+    },
+    "runs/E013-mathverse-image-cutoff-timing/img-f50": {
+      "steps.jsonl.gz": "0378ff96c487df0c7526ee87c31561b348a9514d2ba06df451807dea9224044a",
+      "tokens.jsonl.gz": "cc878c02b2ac5470b3feb65fa671e893e549d0c09f415e3c26d6264ea6ab144f",
+      "results.jsonl": "a7ea19e28c010433e1de9e715438404e237706553fe0432139489cadbb864dcd"
+    },
+    "runs/E013-mathverse-image-cutoff-timing/img-f75": {
+      "steps.jsonl.gz": "859711ed56cca38a0c310d61f195851f65d51ae438ad42b86427d596399bbf54",
+      "tokens.jsonl.gz": "d9e0bcad7e376652032aabee406acc004c53e5b7e94ad44718208b785a99c82e",
+      "results.jsonl": "590ac2ae5eb13e031783ed7263677d0637c46ec691452a8ccb27bfcce6c329c2"
+    }
+  }
+}

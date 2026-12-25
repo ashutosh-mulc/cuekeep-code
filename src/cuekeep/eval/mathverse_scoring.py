@@ -395,6 +395,12 @@ def _free_form(region: str, gold: str) -> Tuple[Any, bool]:
     return value, abs(value - gold_value) <= _TOLERANCE * max(1.0, abs(gold_value))
 
 
+def whole_answer(text: str, answer_whole: bool) -> str:
+    """The output of a model without a thinking phase (answer_whole), in the form the scorer reads. The scorer takes the
+    text after </think> and gives an output without that tag no answer, so the tag is put in front."""
+    return "</think>" + text if answer_whole and "</think>" not in text else text
+
+
 def score_mathverse(text: str, answer: str, question_type: str) -> Dict[str, Any]:
     """Score one full model output against the gold answer.
 
@@ -467,7 +473,7 @@ def rescore_rows(run_dir: Path, rows: List[Dict[str, Any]]) -> List[Dict[str, An
             continue
         saved = outputs[r["id"]]
         fmt = r.get("answer_format")
-        text = plain_text(saved["text"], fmt)
+        text = whole_answer(plain_text(saved["text"], fmt), bool(r.get("answer_whole")))
         score = score_mathverse(text, r["gold"], r.get("question_type"))
         forced = None
         if r.get("forced") and "forced_text" in saved:

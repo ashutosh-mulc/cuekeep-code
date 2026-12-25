@@ -1,0 +1,118 @@
+# E028 / gate G28: is grounding frozen at the prompt? Benchmark or model.
+# Pre-registered in README.md. The human approved the cutoffs (10 and 15 points) on 2026-12-25, before any run.
+#
+#   ./ck dryrun E028              on the laptop first
+#   ./ck smoke E028 --gpus 0      (downloads MMStar, and GLM-4.1V-9B-Thinking if it is not cached)
+#   ./ck run E028 --gpus 0        Qwen first, GLM last
+#   ./ck report E028
+extends:
+  - configs/base.yaml
+  - configs/model/qwen3_vl_4b_thinking.yaml
+
+tier: gate
+requires_gates: [G27]
+seed: 0
+
+model:                               # "thinking" (qt)
+  revision: 1de27d8c51f12e819435303b9e84c4e25ba8401e
+  decoding: greedy
+  max_new_tokens: 8192
+models:
+  instruct:                          # qi. The same cap as Thinking, and the same instruction to reason
+    id: Qwen/Qwen3-VL-4B-Instruct
+    revision: ebb281ec70b05090aa6165b016eac8ec08e71b17
+    max_new_tokens: 8192
+    answer_whole: true
+  glm_thinking:                      # gt, reported only
+    family: glm4v
+    id: zai-org/GLM-4.1V-9B-Thinking
+    revision: 3c1471e51dc811b589d4d12b1c1c7c1c941267c2
+    answer_format: glm
+
+datasets:
+  mathverse:
+    name: mathverse
+    hf_id: AI4Math/MathVerse
+    hf_config: testmini
+    split: testmini
+    revision: 3bc86196678bad115a923d2851c6821dbe235939
+    version: vision_dominant
+    prompt_field: query_cot
+    role: test
+    dev_size: 150
+    offset: 300                      # E025 uses the first 300 test problems, E026 the first 150
+    limit: 200
+    ids_file: null
+  mmstar:
+    name: mmstar
+    hf_id: Lin-Chen/MMStar
+    split: val
+    revision: bc98d668301da7b14f648724866e57302778ab27
+    n: 200
+    seed: 0
+
+condition: qt-mathverse-full
+conditions:
+  qi-mmstar-full:     {kind: full, dataset: mmstar, model: instruct}
+  qi-mmstar-img0:     {kind: region_mask, region: image, from_step: 0, dataset: mmstar, model: instruct}
+  qi-mmstar-blank:    {kind: blank_image, dataset: mmstar, model: instruct}
+  qi-mathverse-full:  {kind: full, dataset: mathverse, model: instruct}
+  qi-mathverse-img0:  {kind: region_mask, region: image, from_step: 0, dataset: mathverse, model: instruct}
+  qi-mathverse-blank: {kind: blank_image, dataset: mathverse, model: instruct}
+  qt-mmstar-full:     {kind: full, dataset: mmstar}
+  qt-mmstar-img0:     {kind: region_mask, region: image, from_step: 0, dataset: mmstar}
+  qt-mmstar-blank:    {kind: blank_image, dataset: mmstar}
+  qt-mathverse-full:  {kind: full, dataset: mathverse}
+  qt-mathverse-img0:  {kind: region_mask, region: image, from_step: 0, dataset: mathverse}
+  qt-mathverse-blank: {kind: blank_image, dataset: mathverse}
+  gt-mmstar-full:     {kind: full, dataset: mmstar, model: glm_thinking}
+  gt-mmstar-img0:     {kind: region_mask, region: image, from_step: 0, dataset: mmstar, model: glm_thinking}
+  gt-mmstar-blank:    {kind: blank_image, dataset: mmstar, model: glm_thinking}
+  gt-mathverse-full:  {kind: full, dataset: mathverse, model: glm_thinking}
+  gt-mathverse-img0:  {kind: region_mask, region: image, from_step: 0, dataset: mathverse, model: glm_thinking}
+  gt-mathverse-blank: {kind: blank_image, dataset: mathverse, model: glm_thinking}
+run_conditions: [qi-mmstar-full, qi-mmstar-img0, qi-mmstar-blank, qi-mathverse-full, qi-mathverse-img0, qi-mathverse-blank,
+  qt-mmstar-full, qt-mmstar-img0, qt-mmstar-blank, qt-mathverse-full, qt-mathverse-img0, qt-mathverse-blank,
+  gt-mmstar-full, gt-mmstar-img0, gt-mmstar-blank, gt-mathverse-full, gt-mathverse-img0, gt-mathverse-blank]
+jobs: 3                              # about 14 GB per Qwen process and 22 GB per GLM process (estimate)
+
+report:
+  include_gz: [outputs.jsonl.gz]
+
+smoke:                               # every model on both benchmarks, and the mask once per model, 3 items each
+  only: [qi-mmstar-full, qi-mathverse-img0, qt-mmstar-img0, qt-mathverse-full, gt-mmstar-full, gt-mathverse-img0]
+  set: ["item_limit=3"]
+  jobs: 1
+  show: [id, output_tokens, parsed, extracted_answer, gold, correct, hit_cap, visible_visual_frac, prediction]
+  where: {hit_cap: false}
+  expect: {parsed: true}
+
+dryrun:
+  prepare:
+    - "{python} -m cuekeep.testing.fake_mathverse {tmp}/mathverse"
+    - "{python} -m cuekeep.testing.fake_mmstar {tmp}/mmstar"
+    - "{python} -m cuekeep.testing.tiny_glm4v {tmp}/tiny_glm"
+  set:
+    - "model.revision=null"
+    - "datasets.mathverse.from_disk={tmp}/mathverse"
+    - "datasets.mathverse.dev_size=1"
+    - "datasets.mathverse.offset=1"
+    - "datasets.mathverse.limit=2"
+    - "datasets.mmstar.from_disk={tmp}/mmstar"
+    - "datasets.mmstar.n=2"
+    - "models.instruct.id={tmp}/tiny"
+    - "models.instruct.revision=null"
+    - "models.instruct.max_new_tokens=16"
+    - "models.glm_thinking.id={tmp}/tiny_glm"
+    - "models.glm_thinking.revision=null"
+    - "gate.n_items=2"
+  jobs: 4
+
+gate:
+  id: G28
+  n_items: 200
+  cap: 8192
+  deciding: [qi, qt]
+  models: {qi: Qwen Instruct, qt: Qwen Thinking, gt: GLM Thinking}
+  large_above: 10                    # points: the whole 95 % CI of full - img0 above this
+  small_below: 15                    # points: the whole 95 % CI below this

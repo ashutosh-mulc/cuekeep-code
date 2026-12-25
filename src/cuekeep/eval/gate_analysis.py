@@ -1112,3 +1112,7 @@ ANALYZERS.update(_SCHEDULE)
 from .positions_analysis import ANALYZERS as _POSITIONS  # noqa: E402  (E027, a finding study)
 
 ANALYZERS.update(_POSITIONS)
+
+from .frozen_analysis import ANALYZERS as _FROZEN  # noqa: E402  (G28: E028)
+
+ANALYZERS.update(_FROZEN)

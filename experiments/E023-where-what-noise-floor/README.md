@@ -39,6 +39,41 @@ run and measured on another (review finding F7).
 ## Runs
 | date | condition | run directory | commit | result |
 |---|---|---|---|---|
+| 2026-12-23 | all ten, 100 items each | `runs/E023-where-what-noise-floor/<condition>` | `5303164` with local changes | curated in `results/` |
+
+The first four starts failed because the server's Hugging Face libraries were in offline mode. No item had run by then.
+`t-refcoco-fastv-rerun` crashed once at item 50 (the memory problem in E019's README) and resumed. Same GPU model, torch,
+weights, items and prompts as E016 and E017, on another host.
+
+## Results
+
+Tables: [results/analysis.md](results/analysis.md). Audit: [results/audit.md](results/audit.md), 1,000 of 1,000 items
+rescore to the stored score. The committed analysis, rerun here, gives the server's values exactly.
+
+| Rerun against first run | score change, points | items whose score changed | 95 % band of a paired difference |
+|---|---|---|---|
+| Thinking Full: RefCOCO / TextVQA / CountBench / ChartQA | 0.0 / 0.0 / −4.0 / −3.0 | 2 / 0 / 4 / 3 | 2.8 / 0.0 / 3.9 / 3.4 |
+| Thinking FastV: RefCOCO / TextVQA | +1.0 / +0.9 | 1 / 1 | 2.0 / 1.8 |
+| Instruct Full: RefCOCO / TextVQA / CountBench / ChartQA | 0.0 / −0.7 / 0.0 / 0.0 | 0 / 1 / 0 / 0 | 0.0 / 1.4 / 0.0 / 0.0 |
+
+All ten thresholds are above their band. The smallest margin is the 3-point TextVQA tolerance, against a band of 1.2.
+
+**Exploratory** ([exploratory.py](exploratory.py), [results/exploratory.md](results/exploratory.md); decided after the data):
+- **The noise is in the long traces.** Of the 431 Thinking items whose first trace was under 200 tokens, none changed score.
+  Of the 65 at 500 tokens or more, 9 did (13.8 %) and only 6 % gave the same text.
+- **Five of the 12 changed items** reached the 8,192-token cap in one run and not in the other.
+- **H1 repeats on fresh runs of both sides:** FastV − Full is −26.0 [−36.0, −17.0] on RefCOCO and +1.4 [−2.8, 5.6] on TextVQA
+  (first runs −27.0 and +0.5). G19's quantity is +4.0 with the new Full runs (first +3.0), so its verdict is the same.
 
 ## Gate decision
-Not decided.
+**G24 PASSED** (2026-12-24): `above_noise`. G17, G18 and G19 keep their decisions, without the noise caveat of review
+finding F3.
+
+## Conclusion
+- On these short tasks a difference of about 4 points or more is not rerun noise.
+- **This does not make a 3-point rule safe.** The gate measures reruns of the same items. Drawing other items moves the
+  same TextVQA differences by about ±5 to 7 points (their 95 % CIs), which is the larger uncertainty.
+- **It does not carry over to MathVerse,** where traces run past 2,000 tokens. There, 3 of 83 correctness verdicts changed between
+  G11's Full and E013's rerun (stored scorer version 1, two torch builds). At 100 items that is a band of about ±3.7 points, wider than G25's
+  3-point rule. Recompute it after the rescoring step on the server.
+- A band of 0.0 means that no change was seen in 100 items, not that none is possible.

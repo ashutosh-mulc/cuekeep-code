@@ -1,6 +1,10 @@
 # Pending decisions (the human's queue)
 
-**Empty.** The human delegated every item to the agent on 2026-12-22. The outcomes and reasons are in
+**One open item (2026-12-24), P10:** G20 failed as `budget`. Which direction follows? Recommendation: a coarse view of the
+whole image plus fine detail on demand, first as a small gate on two model families, against Downsample and FastV at the
+same budget. Read arXiv 2510.07143 before designing it. Evidence: [results.md](results.md), E019.
+
+**The rest is decided.** The human delegated every item below to the agent on 2026-12-22. The outcomes and reasons are in
 [decisions/0015](decisions/0015-queue-decided-2026-12-22.md), and any of them can be reversed. The table is kept as it
 stood. P9 decides E019 and E020.
 

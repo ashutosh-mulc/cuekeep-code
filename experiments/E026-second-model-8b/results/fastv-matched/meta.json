@@ -1,0 +1,45 @@
+{
+  "exp_id": "E026-second-model-8b",
+  "name": "fastv-matched",
+  "tag": null,
+  "started": "2026-12-24T21:55:44",
+  "attempts": [
+    {
+      "n": 1,
+      "started": "2026-12-24T21:55:44",
+      "host": "<job-host>",
+      "pid": 2385,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E026-second-model-8b/config.gate.yaml",
+        "fastv-matched",
+        "--prefix",
+        "",
+        "--override-gates",
+        "G25: gate/pass true in runs/E024-protect-the-opening-gate/analysis (the ledger is updated on the laptop)"
+      ],
+      "git_sha": "4f4a50f4c3f0210c1dc459ad8b3006966bc4a75d",
+      "git_dirty": true,
+      "status": "ok",
+      "loaded": "2026-12-24T21:56:09",
+      "ended": "2026-12-25T02:40:09",
+      "seconds": 17064.5
+    }
+  ],
+  "git_sha": "4f4a50f4c3f0210c1dc459ad8b3006966bc4a75d",
+  "git_dirty": true,
+  "argv": [
+    "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+    "worker",
+    "<home>/Research/ICML2027/cuekeep-code/experiments/E026-second-model-8b/config.gate.yaml",
+    "fastv-matched",
+    "--prefix",
+    "",
+    "--override-gates",
+    "G25: gate/pass true in runs/E024-protect-the-opening-gate/analysis (the ledger is updated on the laptop)"
+  ],
+  "status": "ok",
+  "ended": "2026-12-25T02:40:09",
+  "seconds": 17064.5
+}

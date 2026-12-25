@@ -1,0 +1,8 @@
+{
+  "t-refcoco-divprune": "runs/E019-where-what-h3-selection/t-refcoco-divprune",
+  "t-refcoco-divprune-k0": "runs/E019-where-what-h3-selection/t-refcoco-divprune-k0",
+  "t-refcoco-downsample": "runs/E019-where-what-h3-selection/t-refcoco-downsample",
+  "t-textvqa-divprune": "runs/E019-where-what-h3-selection/t-textvqa-divprune",
+  "t-textvqa-divprune-k0": "runs/E019-where-what-h3-selection/t-textvqa-divprune-k0",
+  "t-textvqa-downsample": "runs/E019-where-what-h3-selection/t-textvqa-downsample"
+}

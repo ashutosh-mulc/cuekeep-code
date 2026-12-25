@@ -1,0 +1,16 @@
+{
+  "condition": "fastv33",
+  "kind": "fastv",
+  "keep_ratio": 0.333,
+  "n": 150,
+  "accuracy": 0.47333333333333333,
+  "hit_cap_rate": 0.14,
+  "think_closed_rate": 0.86,
+  "mean_output_tokens": 3042.3866666666668,
+  "mean_visible_visual_frac": 0.33264366666666667,
+  "generation_hours": 6.733348888888889,
+  "wall_clock_hours_this_attempt": 6.740626157389746,
+  "attempts": [
+    2
+  ]
+}

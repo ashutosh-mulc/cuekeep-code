@@ -1,0 +1,7 @@
+{
+  "vd/fastv-matched": "runs/E026-second-model-8b/fastv-matched",
+  "vd/fastv33": "runs/E026-second-model-8b/fastv33",
+  "vd/full": "runs/E026-second-model-8b/full",
+  "vd/img-0": "runs/E026-second-model-8b/img-0",
+  "vd/sched256": "runs/E026-second-model-8b/sched256"
+}

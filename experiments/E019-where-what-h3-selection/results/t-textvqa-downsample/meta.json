@@ -1,0 +1,62 @@
+{
+  "exp_id": "E019-where-what-h3-selection",
+  "name": "t-textvqa-downsample",
+  "tag": null,
+  "started": "2026-12-23T13:56:42",
+  "attempts": [
+    {
+      "n": 1,
+      "started": "2026-12-23T13:56:42",
+      "host": "<job-host>",
+      "pid": 508047,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E019-where-what-h3-selection/config.gate.yaml",
+        "t-textvqa-downsample",
+        "--prefix",
+        ""
+      ],
+      "git_sha": "53031649684217667963cae3f3b75e59e535af56",
+      "git_dirty": true,
+      "status": "stopped",
+      "loaded": "2026-12-23T13:57:00",
+      "ended": "2026-12-23T14:09:07",
+      "seconds": 744.7,
+      "error": "interrupted (SystemExit)"
+    },
+    {
+      "n": 2,
+      "started": "2026-12-23T15:09:49",
+      "host": "<job-host>",
+      "pid": 665062,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E019-where-what-h3-selection/config.gate.yaml",
+        "t-textvqa-downsample",
+        "--prefix",
+        ""
+      ],
+      "git_sha": "8255aafd99fe68317d7c774d3140b60353350ea0",
+      "git_dirty": true,
+      "status": "ok",
+      "loaded": "2026-12-23T15:10:13",
+      "ended": "2026-12-23T15:43:48",
+      "seconds": 2039.0
+    }
+  ],
+  "git_sha": "8255aafd99fe68317d7c774d3140b60353350ea0",
+  "git_dirty": true,
+  "argv": [
+    "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+    "worker",
+    "<home>/Research/ICML2027/cuekeep-code/experiments/E019-where-what-h3-selection/config.gate.yaml",
+    "t-textvqa-downsample",
+    "--prefix",
+    ""
+  ],
+  "status": "ok",
+  "ended": "2026-12-23T15:43:48",
+  "seconds": 2783.7
+}

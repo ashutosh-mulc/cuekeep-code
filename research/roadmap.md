@@ -1,6 +1,6 @@
 # Roadmap
 
-_Last updated: 2026-12-17 · Target: ICML 2027 submission (late Jan 2027; confirm the exact date when the call is out)_
+_Last updated: 2026-12-24 (sections W and C2 only) · No deadline and no target venue since 2026-12-23 ([decisions/0018](decisions/0018-drop-acl-go-deeper-two-families.md))_
 
 **Direction (2026-12-03, [decisions/0009](decisions/0009-drop-paging-focus-attention-and-dstp.md)):**
 paging and inference optimisation are dropped. The paper asks two questions:
@@ -65,11 +65,13 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
   - From 0.25 on, a mask changes no more answers than an unmasked rerun (13 %).
   - How to read it is the human's call: see results.md, Open decisions (options a–c), and Q25.
 
-### W. "Where vs what" (E016–E020, gates G17–G21) ◐ (pre-registered 2026-12-17; the human's plan and thresholds)
+### W. "Where vs what" (E016–E020, gates G17–G21) ☑ (pre-registered 2026-12-17; all recorded by 2026-12-24)
 - G17 (E016): the floor and the trace lengths. Full and No image, on four datasets × two models × 100 items.
 - G18 (E017, H1): FastV vs Full on RefCOCO and TextVQA, with Random as a control.
 - G19 (E018, H2): CountBenchQA and ChartQA, with the Instruct control.
 - G20 (E019, H3): DivPrune and Downsample, on RefCOCO and TextVQA only since G19 failed (decision 0015).
+  **Failed 2026-12-24, `budget`:** no method keeps both tasks. The direction is the human's (results.md, Open decisions).
+- G24 (E023): rerun noise. **Passed 2026-12-24.**
 - G21 (E020, H4): DSTP vs FastV at DSTP's measured budget. Not run (decision 0015).
 - The outcome table in the design file says what each result means for the method; any method waits for these
   gates.
@@ -94,7 +96,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done · ~ ran, not deci
   - C1 is left out: at n = 83 with 13 % rerun noise, a 5-point accuracy difference cannot be resolved.
   - Server: `./ck run E014` where E013's condition folders and their `.gz` files are, then `./ck report E014`.
 
-### C2. Image need by step and layer; where DSTP's repair comes from (E015, gate G16) ◐ (pre-registered 2026-12-17; on hold)
+### C2. Image need by step and layer; where DSTP's repair comes from (E015, gate G16) ☑ (G16 failed 2026-12-22; DSTP rerun recorded 2026-12-24)
 - Chosen after the step back ([stepback_2026-12-16.md](stepback_2026-12-16.md), options a + b), by the human.
 - Teacher-forced passes over E013's 83 unmasked traces, on the GPU (about 1 h). There is no generation, so the rerun
   noise (Q25/Q26) does not enter.

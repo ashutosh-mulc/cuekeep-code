@@ -1,0 +1,41 @@
+{
+  "exp_id": "E021-early-cutoff-detector-window-sweep",
+  "name": "img-f02",
+  "tag": null,
+  "started": "2026-12-23T14:38:28",
+  "attempts": [
+    {
+      "n": 1,
+      "started": "2026-12-23T14:38:28",
+      "host": "<job-host>",
+      "pid": 1915,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E021-early-cutoff-detector-window-sweep/config.gate.yaml",
+        "img-f02",
+        "--prefix",
+        ""
+      ],
+      "git_sha": "8255aafd99fe68317d7c774d3140b60353350ea0",
+      "git_dirty": true,
+      "status": "ok",
+      "loaded": "2026-12-23T14:39:00",
+      "ended": "2026-12-23T19:51:13",
+      "seconds": 18764.9
+    }
+  ],
+  "git_sha": "8255aafd99fe68317d7c774d3140b60353350ea0",
+  "git_dirty": true,
+  "argv": [
+    "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+    "worker",
+    "<home>/Research/ICML2027/cuekeep-code/experiments/E021-early-cutoff-detector-window-sweep/config.gate.yaml",
+    "img-f02",
+    "--prefix",
+    ""
+  ],
+  "status": "ok",
+  "ended": "2026-12-23T19:51:13",
+  "seconds": 18764.9
+}

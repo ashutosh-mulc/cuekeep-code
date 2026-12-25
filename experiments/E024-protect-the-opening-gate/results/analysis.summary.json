@@ -1,0 +1,52 @@
+{
+  "gate/complete": true,
+  "sched256/accuracy": 0.69,
+  "sched256/visible": 0.41931130000000005,
+  "sched256/hit_cap_rate": 0.13,
+  "fastv-matched/accuracy": 0.55,
+  "fastv-matched/visible": 0.41847409999999996,
+  "fastv-matched/hit_cap_rate": 0.18,
+  "sched256/accuracy_at_1024": 0.11,
+  "sched256/finished_at_1024": 0.13,
+  "sched256/accuracy_at_2048": 0.26,
+  "sched256/finished_at_2048": 0.32,
+  "sched256/accuracy_at_4096": 0.5,
+  "sched256/finished_at_4096": 0.62,
+  "sched256/accuracy_at_8192": 0.69,
+  "sched256/finished_at_8192": 0.87,
+  "fastv-matched/accuracy_at_1024": 0.11,
+  "fastv-matched/finished_at_1024": 0.14,
+  "fastv-matched/accuracy_at_2048": 0.23,
+  "fastv-matched/finished_at_2048": 0.32,
+  "fastv-matched/accuracy_at_4096": 0.41,
+  "fastv-matched/finished_at_4096": 0.59,
+  "fastv-matched/accuracy_at_8192": 0.55,
+  "fastv-matched/finished_at_8192": 0.82,
+  "sched-matched/points": 14.0,
+  "sched-matched/ci": [
+    4.0,
+    24.0
+  ],
+  "sched-matched/p": 0.009355306625366211,
+  "sched-matched/gained_lost": [
+    20,
+    6
+  ],
+  "sched-matched/finished/points": 5.0,
+  "sched-matched/finished/ci": [
+    -3.0,
+    14.000000000000002
+  ],
+  "sched-matched/finished/p": 0.359283447265625,
+  "sched-matched/finished/gained_lost": [
+    12,
+    7
+  ],
+  "gate/budget_gap": 0.0008372000000000934,
+  "gate/flag_budget": false,
+  "gate/verdict": "go",
+  "gate/pass": true,
+  "scorer/version": 3,
+  "scorer/changed": 1,
+  "scorer/not_rescored": []
+}

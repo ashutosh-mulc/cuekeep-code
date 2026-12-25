@@ -1,0 +1,16 @@
+{
+  "condition": "sched256",
+  "kind": "fastv",
+  "keep_ratio": 0.333,
+  "n": 150,
+  "accuracy": 0.64,
+  "hit_cap_rate": 0.11333333333333333,
+  "think_closed_rate": 0.8866666666666667,
+  "mean_output_tokens": 2767.2066666666665,
+  "mean_visible_visual_frac": 0.45855319999999994,
+  "generation_hours": 6.0053036111111116,
+  "wall_clock_hours_this_attempt": 6.012182695799404,
+  "attempts": [
+    2
+  ]
+}

@@ -56,6 +56,38 @@ The pass rules and thresholds are unchanged.
 ## Runs
 | date | condition | run directory | commit | result |
 |---|---|---|---|---|
+| 2026-12-23 | four cutoffs, 83 problems each | `runs/E021-early-cutoff-detector-window-sweep/<condition>` | `8255aaf` with local changes | curated in `results/` |
+| 2026-12-23 | `sweep` (CPU), 581 units | the same, `sweep` | `4f4a50f` with local changes | `results/sweep/` |
+
+## Results
+
+Tables: [results/analysis.md](results/analysis.md). Audit and follow-ups: [results/exploratory.md](results/exploratory.md).
+
+| | early (2, 5, 10 %) | late (50, 75 %) | early − late |
+|---|---|---|---|
+| AUROC of DSTP's score, window 32 | 0.475 | 0.498 | −0.022 [−0.066, 0.023] |
+| answers changed | 49.4 % | 16.3 % | +33.1 points |
+
+- **No window helps:** AUROC is 0.45 to 0.57 in every cell. The other signals reach 0.43 to 0.64.
+- **Audit:** all 332 generated items rescore to their stored verdict. The AUROCs recompute without the analysis code.
+
+**Exploratory** ([exploratory.py](exploratory.py), decided after the data). The whole image hidden from a point on, 83 problems:
+
+| hidden from | 0 % | 2 % | 5 % | 10 % | 15 % | 25 % | 50 % | 75 % | never |
+|---|---|---|---|---|---|---|---|---|---|
+| median step | 0 | 44 | 111 | 223 | 334 | 558 | 1116 | 1674 | |
+| accuracy % | 30.1 | 34.9 | 43.4 | 57.8 | 66.3 | 68.7 | 69.9 | 74.7 | 75.9 |
+
+- **The image is still needed after 200 steps.** Hiding it from 10 % costs 18.1 points [8.4, 27.7], from 15 % 9.6 [2.4, 16.9].
+- **FastV's third after the opening seems to matter.** On the 70 problems with a cutoff at step 200 to 400 (median 250), E024's
+  schedule scores 75.7 and removal 64.3: +11.4 [2.9, 21.4], p 0.039.
+- **Caution:** these problems suggested the schedule (E015), the runs are from different days, and all of them are ones the
+  full model finished. A registered arm that removes the image at step 256 is still needed.
 
 ## Gate decision
-Not decided.
+**G22 FAILED** (2026-12-25): `flat`, with a flip gap of 33 points.
+
+## Conclusion
+- DSTP's score does not sense a missing image, even early, where it changes half of the answers. With G15 this closes the
+  trigger question for this model, as registered.
+- One 4B model and one dataset.

@@ -1,0 +1,398 @@
+{
+  "gate/noise": {
+    "i-chartqa-full": {
+      "n": 100,
+      "diff_pts": 0.0,
+      "sd_pts": 0.0,
+      "band95_pts": 0.0,
+      "score_changed": 0,
+      "answer_changed": 0
+    },
+    "i-countbench-full": {
+      "n": 100,
+      "diff_pts": 0.0,
+      "sd_pts": 0.0,
+      "band95_pts": 0.0,
+      "score_changed": 0,
+      "answer_changed": 0
+    },
+    "i-refcoco-full": {
+      "n": 100,
+      "diff_pts": 0.0,
+      "sd_pts": 0.0,
+      "band95_pts": 0.0,
+      "score_changed": 0,
+      "answer_changed": 0.25
+    },
+    "i-textvqa-full": {
+      "n": 100,
+      "diff_pts": -0.7,
+      "sd_pts": 0.7,
+      "band95_pts": 1.372,
+      "score_changed": 0.01,
+      "answer_changed": 0.01
+    },
+    "t-chartqa-full": {
+      "n": 100,
+      "diff_pts": -3.0,
+      "sd_pts": 1.714,
+      "band95_pts": 3.36,
+      "score_changed": 0.03,
+      "answer_changed": 0.06
+    },
+    "t-countbench-full": {
+      "n": 100,
+      "diff_pts": -4.0,
+      "sd_pts": 1.969,
+      "band95_pts": 3.86,
+      "score_changed": 0.04,
+      "answer_changed": 0.05
+    },
+    "t-refcoco-fastv": {
+      "n": 100,
+      "diff_pts": 1.0,
+      "sd_pts": 1.0,
+      "band95_pts": 1.96,
+      "score_changed": 0.01,
+      "answer_changed": 0.08
+    },
+    "t-refcoco-full": {
+      "n": 100,
+      "diff_pts": 0.0,
+      "sd_pts": 1.421,
+      "band95_pts": 2.786,
+      "score_changed": 0.02,
+      "answer_changed": 0.14
+    },
+    "t-textvqa-fastv": {
+      "n": 100,
+      "diff_pts": 0.9,
+      "sd_pts": 0.9,
+      "band95_pts": 1.764,
+      "score_changed": 0.01,
+      "answer_changed": 0.01
+    },
+    "t-textvqa-full": {
+      "n": 100,
+      "diff_pts": 0.0,
+      "sd_pts": 0.0,
+      "band95_pts": 0.0,
+      "score_changed": 0,
+      "answer_changed": 0
+    }
+  },
+  "gate/checks": {
+    "G17 floor refcoco (Thinking)": {
+      "pts": 20.0,
+      "band_pts": 2.8,
+      "above_noise": true,
+      "noise_from": [
+        "t-refcoco-full",
+        "t-refcoco-full (Full's noise stands in)"
+      ]
+    },
+    "G17 floor textvqa (Thinking)": {
+      "pts": 20.0,
+      "band_pts": 0.0,
+      "above_noise": true,
+      "noise_from": [
+        "t-textvqa-full",
+        "t-textvqa-full (Full's noise stands in)"
+      ]
+    },
+    "G17 floor countbench (Thinking)": {
+      "pts": 20.0,
+      "band_pts": 3.9,
+      "above_noise": true,
+      "noise_from": [
+        "t-countbench-full",
+        "t-countbench-full (Full's noise stands in)"
+      ]
+    },
+    "G17 floor chartqa (Thinking)": {
+      "pts": 20.0,
+      "band_pts": 3.4,
+      "above_noise": true,
+      "noise_from": [
+        "t-chartqa-full",
+        "t-chartqa-full (Full's noise stands in)"
+      ]
+    },
+    "G18 W1 loss": {
+      "pts": 15.0,
+      "band_pts": 2.4,
+      "above_noise": true,
+      "noise_from": [
+        "t-refcoco-fastv",
+        "t-refcoco-full"
+      ]
+    },
+    "G18 R1 tolerance": {
+      "pts": 3.0,
+      "band_pts": 1.2,
+      "above_noise": true,
+      "noise_from": [
+        "t-textvqa-fastv",
+        "t-textvqa-full"
+      ]
+    },
+    "G18 negative rule": {
+      "pts": 10.0,
+      "band_pts": 2.4,
+      "above_noise": true,
+      "noise_from": [
+        "t-refcoco-fastv",
+        "t-refcoco-full"
+      ]
+    },
+    "G19 split survives": {
+      "pts": 10.0,
+      "band_pts": 5.1,
+      "above_noise": true,
+      "noise_from": [
+        "t-countbench-full (Full's noise stands in)",
+        "t-countbench-full",
+        "t-chartqa-full (Full's noise stands in)",
+        "t-chartqa-full"
+      ]
+    },
+    "G19 rescue": {
+      "pts": 10.0,
+      "band_pts": 3.9,
+      "above_noise": true,
+      "noise_from": [
+        "t-countbench-full (Full's noise stands in)",
+        "t-countbench-full",
+        "i-countbench-full (Full's noise stands in)",
+        "i-countbench-full"
+      ]
+    },
+    "G20 R tolerance textvqa": {
+      "pts": 3.0,
+      "band_pts": 1.2,
+      "above_noise": true,
+      "noise_from": [
+        "t-textvqa-full (Full's noise stands in)",
+        "t-textvqa-fastv"
+      ]
+    }
+  },
+  "gate/inside_noise": [],
+  "gate/verdict": "above_noise",
+  "gate/pass": true,
+  "scorer_v1/noise": {
+    "i-chartqa-full": {
+      "n": 100,
+      "diff_pts": 1.0,
+      "sd_pts": 1.0,
+      "band95_pts": 1.96,
+      "score_changed": 0.01,
+      "answer_changed": 0
+    },
+    "i-countbench-full": {
+      "n": 100,
+      "diff_pts": 0.0,
+      "sd_pts": 0.0,
+      "band95_pts": 0.0,
+      "score_changed": 0,
+      "answer_changed": 0
+    },
+    "i-refcoco-full": {
+      "n": 100,
+      "diff_pts": 0.0,
+      "sd_pts": 0.0,
+      "band95_pts": 0.0,
+      "score_changed": 0,
+      "answer_changed": 0.25
+    },
+    "i-textvqa-full": {
+      "n": 100,
+      "diff_pts": -0.7,
+      "sd_pts": 0.7,
+      "band95_pts": 1.372,
+      "score_changed": 0.01,
+      "answer_changed": 0.01
+    },
+    "t-chartqa-full": {
+      "n": 100,
+      "diff_pts": 4.0,
+      "sd_pts": 3.153,
+      "band95_pts": 6.179,
+      "score_changed": 0.1,
+      "answer_changed": 0.06
+    },
+    "t-countbench-full": {
+      "n": 100,
+      "diff_pts": -4.0,
+      "sd_pts": 1.969,
+      "band95_pts": 3.86,
+      "score_changed": 0.04,
+      "answer_changed": 0.05
+    },
+    "t-refcoco-fastv": {
+      "n": 100,
+      "diff_pts": 1.0,
+      "sd_pts": 1.0,
+      "band95_pts": 1.96,
+      "score_changed": 0.01,
+      "answer_changed": 0.08
+    },
+    "t-refcoco-full": {
+      "n": 100,
+      "diff_pts": 0.0,
+      "sd_pts": 1.421,
+      "band95_pts": 2.786,
+      "score_changed": 0.02,
+      "answer_changed": 0.14
+    },
+    "t-textvqa-fastv": {
+      "n": 100,
+      "diff_pts": 0.9,
+      "sd_pts": 0.9,
+      "band95_pts": 1.764,
+      "score_changed": 0.01,
+      "answer_changed": 0.01
+    },
+    "t-textvqa-full": {
+      "n": 100,
+      "diff_pts": 0.0,
+      "sd_pts": 0.0,
+      "band95_pts": 0.0,
+      "score_changed": 0,
+      "answer_changed": 0
+    }
+  },
+  "scorer_v1/checks": {
+    "G17 floor refcoco (Thinking)": {
+      "pts": 20.0,
+      "band_pts": 2.8,
+      "above_noise": true,
+      "noise_from": [
+        "t-refcoco-full",
+        "t-refcoco-full (Full's noise stands in)"
+      ]
+    },
+    "G17 floor textvqa (Thinking)": {
+      "pts": 20.0,
+      "band_pts": 0.0,
+      "above_noise": true,
+      "noise_from": [
+        "t-textvqa-full",
+        "t-textvqa-full (Full's noise stands in)"
+      ]
+    },
+    "G17 floor countbench (Thinking)": {
+      "pts": 20.0,
+      "band_pts": 3.9,
+      "above_noise": true,
+      "noise_from": [
+        "t-countbench-full",
+        "t-countbench-full (Full's noise stands in)"
+      ]
+    },
+    "G17 floor chartqa (Thinking)": {
+      "pts": 20.0,
+      "band_pts": 6.2,
+      "above_noise": true,
+      "noise_from": [
+        "t-chartqa-full",
+        "t-chartqa-full (Full's noise stands in)"
+      ]
+    },
+    "G18 W1 loss": {
+      "pts": 15.0,
+      "band_pts": 2.4,
+      "above_noise": true,
+      "noise_from": [
+        "t-refcoco-fastv",
+        "t-refcoco-full"
+      ]
+    },
+    "G18 R1 tolerance": {
+      "pts": 3.0,
+      "band_pts": 1.2,
+      "above_noise": true,
+      "noise_from": [
+        "t-textvqa-fastv",
+        "t-textvqa-full"
+      ]
+    },
+    "G18 negative rule": {
+      "pts": 10.0,
+      "band_pts": 2.4,
+      "above_noise": true,
+      "noise_from": [
+        "t-refcoco-fastv",
+        "t-refcoco-full"
+      ]
+    },
+    "G19 split survives": {
+      "pts": 10.0,
+      "band_pts": 7.3,
+      "above_noise": true,
+      "noise_from": [
+        "t-countbench-full (Full's noise stands in)",
+        "t-countbench-full",
+        "t-chartqa-full (Full's noise stands in)",
+        "t-chartqa-full"
+      ]
+    },
+    "G19 rescue": {
+      "pts": 10.0,
+      "band_pts": 3.9,
+      "above_noise": true,
+      "noise_from": [
+        "t-countbench-full (Full's noise stands in)",
+        "t-countbench-full",
+        "i-countbench-full (Full's noise stands in)",
+        "i-countbench-full"
+      ]
+    },
+    "G20 R tolerance textvqa": {
+      "pts": 3.0,
+      "band_pts": 1.2,
+      "above_noise": true,
+      "noise_from": [
+        "t-textvqa-full (Full's noise stands in)",
+        "t-textvqa-fastv"
+      ]
+    }
+  },
+  "scorer_v1/inside_noise": [],
+  "scorer_v1/verdict": "above_noise",
+  "scorer_v1/pass": true,
+  "scorer/verdict_depends_on_version": false,
+  "scorer/version": 2,
+  "scorer/rescored": {
+    "i-chartqa-full": {
+      "rows": 100,
+      "rescored": 100,
+      "changed": 1,
+      "no_outputs": 0
+    },
+    "i-textvqa-full": {
+      "rows": 100,
+      "rescored": 100,
+      "changed": 0,
+      "no_outputs": 0
+    },
+    "t-chartqa-full": {
+      "rows": 100,
+      "rescored": 100,
+      "changed": 7,
+      "no_outputs": 0
+    },
+    "t-textvqa-fastv": {
+      "rows": 100,
+      "rescored": 100,
+      "changed": 0,
+      "no_outputs": 0
+    },
+    "t-textvqa-full": {
+      "rows": 100,
+      "rescored": 100,
+      "changed": 0,
+      "no_outputs": 0
+    }
+  }
+}

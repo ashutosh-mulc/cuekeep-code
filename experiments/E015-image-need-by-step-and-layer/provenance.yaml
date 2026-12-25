@@ -21,10 +21,18 @@ planned_vs_executed:
 - planned: 'Exploratory, decided after the results: the KL mass of hiding the image from step 0, by thinking segment'
   executed: true
   result_file: experiments/E015-image-need-by-step-and-layer/results/exploratory.md
+- planned: 'Rerun of the DSTP passes with the paper''s two softmaxes, applied from the next step (planned 2026-12-22, ran 2026-12-23)'
+  executed: true
+  result_file: experiments/E015-image-need-by-step-and-layer/results/analysis.md
+- planned: 'Exploratory, decided after the results (2026-12-24): the DSTP rerun beside the first run, by problem and by part of the trace'
+  executed: true
+  result_file: experiments/E015-image-need-by-step-and-layer/results/exploratory_dstp.md
 negative_results:
 - description: 'G16 failed (A1 late): the same-steps thinking-KL ratio is 0.68 at t=256 and 0.52 at t=1024 and never at or below 0.10, so the text does not carry what the image gave the later steps.'
   result_file: experiments/E015-image-need-by-step-and-layer/results/analysis.md
 - description: DSTP (joint-softmax re-selection) removes 0.019 [0.002, 0.037] of FastV's KL departure, less than the same number of windows at random times (0.054) and FastV at DSTP's own budget (0.117); B1-B3 read no_repair.
+  result_file: experiments/E015-image-need-by-step-and-layer/results/analysis_joint_softmax.md
+- description: DSTP with the paper's two softmaxes, applied from the next step (rerun 2026-12-23), removes 0.009 [-0.020, 0.032] of FastV's KL departure, less than random timing (0.055) and FastV at DSTP's own budget (0.153). B1-B3 still read no_repair.
   result_file: experiments/E015-image-need-by-step-and-layer/results/analysis.md
 known_limitations:
 - Teacher forcing on the unmasked trace measures how far predictions move given the same text, not how a free-running trace would diverge; accuracy under free generation is the held main tier.
@@ -32,5 +40,5 @@ known_limitations:
 - One model (Qwen3-VL-4B-Thinking), one benchmark arm (MathVerse Vision Dominant, 83 dev problems; 79 with answers).
 - DSTP's signal layer and head aggregation are our choices (decisions/0008, Q17); the replay equals our decode-time DSTP, not necessarily the paper's.
 - Layer sets are fixed thirds/halves/sixths; finer layer effects are not resolved.
-- 'The recorded DSTP passes re-select with one joint softmax (before the 2026-12-22 change to the paper''s two per-set softmaxes, reselect: per_set). They are not paper-literal DSTP and have not been re-run.'
+- 'The first DSTP passes (results/dstp_joint_softmax) re-select with one joint softmax and are not paper-literal DSTP. The rerun of 2026-12-23 (results/dstp) uses the paper''s two softmaxes and its window timing.'
 - The server's checkout had local changes (git dirty at 2a042e0).

@@ -1,6 +1,6 @@
 # E024: Protect the opening of the trace: first free-generation check
 
-- **Created:** 2026-12-23 · **Status:** ☐ pre-registered · **Gate:** G25 · **Unlocks:** E025 (G26), E026 (G27)
+- **Created:** 2026-12-23 · **Status:** ✓ G25 passed (`go`), 2026-12-24 · **Gate:** G25 · **Unlocks:** E025 (G26), E026 (G27)
 - **Design:** the agent's, delegated by the human ([decisions/0016](../../research/decisions/0016-protect-the-opening.md)).
   The thresholds are first proposals and no E024 result existed when they were written.
 
@@ -42,8 +42,40 @@ The pass rules and thresholds are unchanged.
 
 | Date | Conditions | Run | Notes |
 |---|---|---|---|
+| 2026-12-23 | `sched256`, then `fastv-matched`, 100 problems each | `runs/E024-protect-the-opening-gate/<condition>` | commits `5303164` and `8255aaf` with local changes; only the scorer and docs differ between them. Curated in `results/` |
 
 ## Results
 
+Tables: [results/analysis.md](results/analysis.md). Audit and follow-ups: [results/exploratory.md](results/exploratory.md).
+
+| | `sched256` | `fastv-matched` |
+|---|---|---|
+| accuracy % [95 % CI] | 69.0 [59.4, 77.2] | 55.0 [45.2, 64.4] |
+| traces finished within 8,192 | 87 | 82 |
+| mean / median tokens | 3649 / 2835 | 3974 / 2926 |
+| visible image share | 0.419 | 0.418 |
+
+- **Difference:** +14.0 points [4.0, 24.0], 20 gained and 6 lost, McNemar p 0.0094. Budgets differ by 0.0008.
+- **By cap** (schedule − FastV): 0 at 1,024 tokens, +3 at 2,048, +9 at 4,096, +14 at 8,192.
+- **Audit:** all 200 items rescore from their raw outputs. One `sched256` verdict changes from the run-time scorer to
+  version 3. The schedule's rows all show 256 whole steps and then FastV's third.
+
+**Exploratory** ([exploratory.py](exploratory.py), decided after the data):
+- **Not only more finished traces.** On the 75 problems both finish, the schedule solves 58 and FastV 50. Of the net 14
+  problems, 6 involve an unfinished trace and 8 are different answers from two finished traces. The analysis row marked
+  `finished` (+5.0) is the difference in how many traces finish, not accuracy among finished ones.
+- **The budget match does not favour the schedule.** Counted per generated token it saw less of the image (0.380 against
+  0.418), because long traces dilute the 256 steps.
+- **The opening matches the full-image model.** On 83 problems shared with E013's full run, the median shared opening is
+  740 characters for the schedule and 99 for FastV.
+
 ## Gate decision
-Not decided.
+**G25 PASSED** (2026-12-24): `go`. It releases E025 and E026.
+
+## Conclusion
+- At one visible budget, when in the trace the image is shown matters in free generation, on these problems.
+- **Not shown yet:**
+  - Prompt or opening: the schedule also leaves the prompt unpruned. E025's `prompt-matched` separates the two.
+  - Fresh problems: the 256 steps were read from E015's replays of this same dev set. E025 uses 300 new ones.
+  - How much of FastV's loss is recovered: there is no full-image arm here. E025 has one.
+  - Other models and datasets: one 4B model on MathVerse Vision Dominant. E026 adds the 8B, which is the same family.

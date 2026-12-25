@@ -44,19 +44,19 @@ Repair = 1 − Σ KL(condition) / Σ KL(FastV 33 %), over every decode step (1: 
 | condition | repair, all steps [95% CI] | repair, answer | visible image share | KL by thinking segment: 0-64 / 64-256 / 256-1024 / 1024-end |
 |---|---|---|---|---|
 | fastv33 | 0.000 [0.00, 0.00] | 0.000 | 0.333 | 0.1106 / 0.1072 / 0.0223 / 0.0080 |
-| dstp | 0.019 [0.00, 0.04] | 0.038 | 0.361 | 0.1105 / 0.1048 / 0.0215 / 0.0077 |
-| dstp-early | 0.008 [0.00, 0.02] | 0.013 | 0.334 | 0.1105 / 0.1048 / 0.0221 / 0.0079 |
-| dstp-late | 0.011 [-0.00, 0.02] | 0.029 | 0.360 | 0.1106 / 0.1072 / 0.0217 / 0.0077 |
-| dstp-random | 0.054 [0.03, 0.08] | 0.033 | 0.359 | 0.1060 / 0.0976 / 0.0209 / 0.0074 |
-| fastv-matched | 0.117 [0.08, 0.16] | 0.071 | 0.361 | 0.0904 / 0.0916 / 0.0196 / 0.0066 |
+| dstp | 0.009 [-0.02, 0.03] | 0.083 | 0.378 | 0.1108 / 0.1056 / 0.0220 / 0.0079 |
+| dstp-early | 0.006 [-0.00, 0.02] | 0.004 | 0.336 | 0.1108 / 0.1056 / 0.0220 / 0.0079 |
+| dstp-late | 0.004 [-0.02, 0.02] | 0.086 | 0.376 | 0.1106 / 0.1072 / 0.0222 / 0.0079 |
+| dstp-random | 0.055 [0.02, 0.09] | 0.016 | 0.381 | 0.1049 / 0.0951 / 0.0208 / 0.0075 |
+| fastv-matched | 0.153 [0.11, 0.20] | 0.116 | 0.379 | 0.0865 / 0.0875 / 0.0188 / 0.0063 |
 | sched128 | 0.619 [0.56, 0.68] | 0.433 | 0.385 | 0.0000 / 0.0306 / 0.0131 / 0.0044 |
 | sched256 | 0.795 [0.74, 0.84] | 0.590 | 0.437 | 0.0000 / 0.0000 / 0.0107 / 0.0040 |
 | sched512 | 0.893 [0.86, 0.92] | 0.637 | 0.537 | 0.0000 / 0.0000 / 0.0036 / 0.0036 |
 
-- **B1, trigger timing:** DSTP − random timing = -0.035 [-0.055, -0.018] → `no_repair` (margin 0.05).
-- **B2, budget:** DSTP − FastV at DSTP's budget = -0.098 [-0.139, -0.063] → `no_repair`.
+- **B1, trigger timing:** DSTP − random timing = -0.046 [-0.069, -0.023] → `no_repair` (margin 0.05).
+- **B2, budget:** DSTP − FastV at DSTP's budget = -0.144 [-0.200, -0.098] → `no_repair`.
 - **B3, early vs late:** DSTP's windows before step 256 keep — of its repair, those after — → `no_repair` (at ≥ 0.8).
-- **B4, schedule:** sched256 − DSTP = 0.776 [0.712, 0.823]; matches DSTP (above −0.05): True. Compare the visible image shares: the schedule's budget is not DSTP's.
+- **B4, schedule:** sched256 − DSTP = 0.786 [0.723, 0.834]; matches DSTP (above −0.05): True. Compare the visible image shares: the schedule's budget is not DSTP's.
 
 **gate/pass: False** (needs: ≥ 60 traces, A1 early or gradual, and B4 schedule matching DSTP). Pass unlocks the free-generation test of the schedule against DSTP and FastV (main tier); otherwise the human decides.
 

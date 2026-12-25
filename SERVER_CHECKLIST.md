@@ -2,13 +2,29 @@
 
 Rewritten 2026-12-03; commands changed to `./ck` on 2026-12-08; G14's round done on 2026-12-08 and recorded
 on 2026-12-14; G15 (E014) added 2026-12-15; G16 (E015) added 2026-12-17; the "where vs what" gates G17–G21
-(E016–E020) added 2026-12-17.
+(E016–E020) added 2026-12-17. Updated 2026-12-24: E015, E019 and E023 are recorded, and the memory figures are corrected.
 
-**Next round, in this order** ([decisions/0016](research/decisions/0016-protect-the-opening.md)). E014 to E018 have
-run. E020 and E022 are not run, and the E010 and E011 DSTP reruns are replaced by E025.
+**This round** ([decisions/0016](research/decisions/0016-protect-the-opening.md)). E014 to E019, E023 and E024 have run. E020
+and E022 are not run, and the E010 and E011 DSTP reruns are replaced by E025.
+
+**Before you start anything (new on 2026-12-24):**
+
+1. **Memory.** A 4B condition holds about **14 GB** of the card (`nvidia-smi`), not 10. Run at most five on one 80 GB card, and
+   count what is already there. With seven and then six on the card, five conditions crashed on 2026-12-23. To start fewer:
+   `./ck run E025 --gpus 0 --jobs 2`.
+2. **Downloads.** E025, E026 and E027 download data or models. E023's first starts failed because the shell was in offline mode.
+   Run this first in the same shell:
+   ```bash
+   unset HF_HUB_OFFLINE HF_DATASETS_OFFLINE TRANSFORMERS_OFFLINE
+   ```
+3. **If a condition stops with `Expected mha_graph.execute(...).is_good() to be true`,** the card was most likely out of memory.
+   Wait until fewer jobs share it, then give the same `./ck run` command again. Finished items are kept.
+4. **Send results with `./ck report <E###>`,** not `encode_dir.sh`. Only the report includes this machine's local changes.
+5. **`git pull` first.** G25 is recorded as passed there. Without the pull, E025 and E026 start only in a checkout that holds
+   E024's finished analysis (`runs/E024-protect-the-opening-gate/analysis`).
 
 **Now, on idle GPU time:** E027 ([README](experiments/E027-position-ids-after-fastv-original-vs-renumbered/README.md)),
-a finding study without gates. It does not wait for any step below and can run beside E024.
+a finding study without gates. It does not wait for any step below. Use a card that E025 and E026 do not use.
 
 | | Step | Time |
 |---|---|---|
@@ -17,20 +33,28 @@ a finding study without gates. It does not wait for any step below and can run b
 | ☐ | `./ck run E027 --gpus 1`, then `./ck report E027`. RefCOCO and TextVQA first, MathVerse last | a few hours, then about a day |
 
 E027's smoke: if only `gb-` rows fail to parse (GLM Base may not follow the prompt), start the run anyway and send the
-report. If anything else fails, do not start. About 22 GB per GLM condition and 10 GB per 4B condition. If you stop
+report. If anything else fails, do not start. About 22 GB per GLM condition (estimate) and 14 GB per 4B condition. If you stop
 the run early, do `./ck analyze E027` before the report.
 
 | | Step | Time |
 |---|---|---|
 | ☐ | 0: `git pull`, `uv sync`, `./ck check`. If git refuses the pull, see the commands below | |
 | ☐ | 1: rescore the finished MathVerse runs, on the machines that hold them (no GPU). Commands below | minutes |
-| ☐ | 2: `./ck run E023 --gpus 0`: rerun noise. Same weights as E016 (a download error means the cache lacks them) | 3 h |
-| ☐ | 3: `./ck smoke E024 --gpus 0`, then `./ck run E024 --gpus 0`: whole image for 256 steps, then FastV | 9 h |
-| ☐ | 4: `./ck smoke E019 --gpus 0`, then `./ck run E019 --gpus 0`: DivPrune and Downsample | 1 to 2 h |
-| ☐ | 5: where E013 ran: `./ck run E015 --only dstp --fresh dstp --gpus 0`. To resume after a stop, leave out `--fresh dstp` | 2 h |
-| ☐ | 6: `./ck smoke E025 --gpus 0`, then `./ck run E025 --gpus 0`: the main run. Starts only if E024 passed. If it failed, use the command in E025's README | 40 h |
-| ☐ | 7: `./ck smoke E026 --gpus 0`, then `./ck run E026 --gpus 0`: the 8B model (downloads about 18 GB) | 20 h |
-| ☐ | 8: where E013 ran: `./ck run E021 --gpus 0`: early image cutoffs. First to drop if time is short | 5 h |
+| ☑ | 2: E023, rerun noise. **G24 passed** (recorded 2026-12-24). Do not rerun | done |
+| ☑ | 3: E024, whole image for 256 steps, then FastV. **G25 passed** (recorded 2026-12-24). Do not rerun | done |
+| ☑ | 4: E019, DivPrune and Downsample. **G20 failed**, `budget` (recorded 2026-12-24). Do not rerun | done |
+| ☑ | 5: E015, DSTP rerun. **G16 stays failed** (recorded 2026-12-24). Do not rerun. One folder to rename, below | done |
+| ☐ | 6: `./ck smoke E025 --gpus 0`, then `./ck run E025 --gpus 0`: the main run. Released: E024 passed. Four conditions at a time, so give it the card alone | 40 h |
+| ☑ | 7: E026, the 8B model. **G27 passed** (recorded 2026-12-25). Do not rerun | done |
+| ☑ | 8: E021, early image cutoffs. **G22 failed**, `flat` (recorded 2026-12-25). Do not rerun | done |
+
+**After E025, or on a card it does not use:** E028 ([README](experiments/E028-frozen-at-the-prompt-benchmark-or-model/README.md)).
+Not before the laptop has pushed it and `./ck dryrun E028` has passed there.
+
+| | Step | Time |
+|---|---|---|
+| ☐ | `git pull`, then `./ck smoke E028 --gpus 0`, and send the report. It shows how long the traces are | not measured |
+| ☐ | Wait for the human's go-ahead on the cost, then `./ck run E028 --gpus 0` and `./ck report E028` | Qwen Thinking on MathVerse about 8 h, the rest not measured |
 
 Step 0, only if git refuses the pull. These keep the edits made on this machine:
 
@@ -52,12 +76,22 @@ Step 1's commands:
 ./ck report E010 E013
 ```
 
-- Each `analysis.md` must end with `MathVerse scorer version 3` and must not say **Not rescored**. If it does, the
+Step 5's rename, where E015 ran. Until this is done, do not run `./ck analyze E015`: it would read the old DSTP backup as the
+new run and report the old numbers.
+
+```bash
+cd runs/E015-image-need-by-step-and-layer
+mv dstp.g16-original-20261222 dstp.old-g16-original-20261222
+mv analysis.g16-original-20261222 analysis.old-g16-original-20261222
+cd ../..
+```
+
+- Step 1: each `analysis.md` must end with `MathVerse scorer version 3` and must not say **Not rescored**. If it does, the
   run folder there lacks `outputs.jsonl.gz`: report it.
 - After each later step: `./ck report <E###>`, and paste the file back.
 - A smoke that ends with `SMOKE FAILED`: do not start that run. Send the report.
-- Steps 2 to 5 can share the GPU if memory allows: about 10 GB per 4B condition and about 20 GB per 8B condition.
-  The times do not include the step logs added for E024 to E026, which slow each step somewhat.
+- Memory: about 14 GB per 4B condition (measured on 2026-12-23), and probably 20 to 25 GB per 8B condition (estimate).
+- The times do not include the step logs added for E024 to E026, which slow each step somewhat.
 - Every new DSTP row must carry `"dstp_reselect": "per_set"` and `"dstp_apply_from": "next"`.
 
 Read this file before doing anything on the server.
@@ -68,7 +102,7 @@ Read this file before doing anything on the server.
 ## Progress
 
 The laptop ticks these from the decoded reports; the server cannot push, so it does not tick them.
-Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
+Legend: ☑ done · ◐ running · ☐ to do · ~ ran, not decided · ✗ dropped.
 
 ### Done in earlier rounds (do not rerun)
 
@@ -87,6 +121,9 @@ Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
 | ☑ | G12 | E011, two repeats of the same config | 2026-12-07 | `runs/E011-counterfactual-chart-pairs/20261207-105647-*`, `20261207-121534-*`, `20261207-181029-fastv-matched` | same verdict; not needed |
 | ☑ | G15, G16 | E014, E015 | 2026-12-21/22 | `runs/E014-*`, `runs/E015-*` | both failed |
 | ☑ | G17 to G19 | E016, E017, E018 (where vs what) | 2026-12-21/22 | `runs/E016-*` to `runs/E018-*` | G17, G18 passed. G19 failed |
+| ☑ | G24 | E023, rerun noise (10 conditions) | 2026-12-23 | `runs/E023-where-what-noise-floor/` | **passed**, `above_noise` (recorded 2026-12-24) |
+| ☑ | G20 | E019, DivPrune and Downsample (6 conditions) | 2026-12-23 | `runs/E019-where-what-h3-selection/` | **failed**, `budget` (recorded 2026-12-24) |
+| ☑ | G16 | E015, `dstp` rerun with the paper's re-selection | 2026-12-23, 8 min | `runs/E015-image-need-by-step-and-layer/dstp` | gate stays **failed**; DSTP repairs 0.9 % (recorded 2026-12-24) |
 | ✗ | G13 | E012, evidence-mask timing on chart pairs | — | — | held after G12's `no_gap`; the question moved to G14 ([decisions/0011](research/decisions/0011-after-g12-timing-on-mathverse.md)). Do not run |
 
 ### Not run
@@ -116,8 +153,8 @@ Legend: ☑ done · ☐ to do · ~ ran, not decided · ✗ dropped.
   - E013 reads G11's token ids, and its analysis checks G11's capped traces for loops.
   - `./ck report E013` brings back the full texts (`outputs.jsonl.gz`). Token ids and step logs stay here:
     the next analyses (DSTP's detector, per-step reliance) run on them here.
-- **The GPU is shared** with other jobs; that is normal. E013 runs 4 conditions at a time on one GPU, and
-  each holds a copy of the 4B model, about 10 GB with its KV.
+- **The GPU is shared** with other jobs; that is normal. Each condition holds its own copy of the model: about 14 GB for a 4B
+  model with its KV. At most five of them fit on an 80 GB card.
 - **Background reading:**
   - the pre-registration in `experiments/E013-*/README.md`;
   - [research/decisions/0011](research/decisions/0011-after-g12-timing-on-mathverse.md), which explains why

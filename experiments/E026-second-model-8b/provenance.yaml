@@ -5,8 +5,15 @@ repro_lock: null
 repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per condition in runs/E026-second-model-8b/<condition>/."
 planned_vs_executed:
   - planned: "5 conditions on 150 MathVerse test problems, `./ck analyze`"
-    executed: false
-    skip_reason: "Not run yet: pre-registered and dry-run tested on 2026-12-23."
+    executed: true
+    result_file: "experiments/E026-second-model-8b/results/analysis.md"
+  - planned: "Audit and exploratory follow-ups decided after the results (2026-12-25, not pre-registered): rescore from raw outputs, image share per row, gain split by finished traces, shared opening with the full run"
+    executed: true
+    result_file: "experiments/E026-second-model-8b/results/exploratory.md"
 negative_results: []
 known_limitations:
   - "Same model family; 150 problems."
+  - "The schedule comparisons are reported, not deciding, and the schedule also leaves the prompt unpruned."
+  - "The 150 problems are part of E025's 300."
+  - "Model revision not recorded in run_config.json (null). The resolved config pins 92f3c4b4 and the loader receives it."
+  - "The server had local changes (git dirty at 4f4a50f) that the report does not list: it was built from a second checkout."

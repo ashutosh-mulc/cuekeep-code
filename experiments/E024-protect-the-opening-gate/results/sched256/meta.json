@@ -1,0 +1,41 @@
+{
+  "exp_id": "E024-protect-the-opening-gate",
+  "name": "sched256",
+  "tag": null,
+  "started": "2026-12-23T13:07:25",
+  "attempts": [
+    {
+      "n": 1,
+      "started": "2026-12-23T13:07:25",
+      "host": "<job-host>",
+      "pid": 414674,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E024-protect-the-opening-gate/config.gate.yaml",
+        "sched256",
+        "--prefix",
+        ""
+      ],
+      "git_sha": "53031649684217667963cae3f3b75e59e535af56",
+      "git_dirty": true,
+      "status": "ok",
+      "loaded": "2026-12-23T13:07:44",
+      "ended": "2026-12-23T17:25:12",
+      "seconds": 15467.3
+    }
+  ],
+  "git_sha": "53031649684217667963cae3f3b75e59e535af56",
+  "git_dirty": true,
+  "argv": [
+    "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+    "worker",
+    "<home>/Research/ICML2027/cuekeep-code/experiments/E024-protect-the-opening-gate/config.gate.yaml",
+    "sched256",
+    "--prefix",
+    ""
+  ],
+  "status": "ok",
+  "ended": "2026-12-23T17:25:12",
+  "seconds": 15467.3
+}

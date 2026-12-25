@@ -1,0 +1,41 @@
+{
+  "exp_id": "E024-protect-the-opening-gate",
+  "name": "fastv-matched",
+  "tag": null,
+  "started": "2026-12-23T17:25:18",
+  "attempts": [
+    {
+      "n": 1,
+      "started": "2026-12-23T17:25:18",
+      "host": "<job-host>",
+      "pid": 923423,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E024-protect-the-opening-gate/config.gate.yaml",
+        "fastv-matched",
+        "--prefix",
+        ""
+      ],
+      "git_sha": "8255aafd99fe68317d7c774d3140b60353350ea0",
+      "git_dirty": true,
+      "status": "ok",
+      "loaded": "2026-12-23T17:25:38",
+      "ended": "2026-12-23T21:27:36",
+      "seconds": 14538.1
+    }
+  ],
+  "git_sha": "8255aafd99fe68317d7c774d3140b60353350ea0",
+  "git_dirty": true,
+  "argv": [
+    "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+    "worker",
+    "<home>/Research/ICML2027/cuekeep-code/experiments/E024-protect-the-opening-gate/config.gate.yaml",
+    "fastv-matched",
+    "--prefix",
+    ""
+  ],
+  "status": "ok",
+  "ended": "2026-12-23T21:27:36",
+  "seconds": 14538.1
+}

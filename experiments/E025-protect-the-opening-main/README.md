@@ -1,6 +1,6 @@
 # E025: Protect the opening of the trace: main run on 300 fresh problems
 
-- **Created:** 2026-12-23 · **Status:** ☐ pre-registered, held by G25 · **Gate:** G26
+- **Created:** 2026-12-23 · **Status:** ☐ pre-registered, released by G25 (2026-12-24) · **Gate:** G26
 - **Design:** the agent's, delegated by the human ([decisions/0016](../../research/decisions/0016-protect-the-opening.md)).
 
 ## Pre-registration (written 2026-12-23, before any run)

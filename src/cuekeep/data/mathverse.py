@@ -36,7 +36,8 @@ def version_name(v: str) -> str:
 
 
 def select_problems(problem_index: Sequence[str], cfg: Dict[str, Any]) -> List[str]:
-    """Problem indices to use, in a fixed order (dev split prefix, or the ids file)."""
+    """Problem indices to use, in a fixed order (dev split prefix, or the ids file). `offset` skips that many problems
+    first, so that a later experiment can take problems no earlier one used."""
     if cfg.get("ids_file"):
         ids = [l.strip() for l in Path(cfg["ids_file"]).read_text().splitlines() if l.strip()]
         known = set(problem_index)
@@ -46,8 +47,11 @@ def select_problems(problem_index: Sequence[str], cfg: Dict[str, Any]) -> List[s
         return ids[: cfg.get("limit") or len(ids)]
     problems = sorted(set(problem_index), key=lambda s: (int(s) if str(s).isdigit() else float("inf"), str(s)))
     order = split_indices(len(problems), cfg.get("role", "dev"), cfg.get("dev_size", 150), cfg.get("seed", 0))
-    limit = cfg.get("limit")
-    return [problems[i] for i in order[: limit if limit is not None else len(order)]]
+    limit, offset = cfg.get("limit"), int(cfg.get("offset") or 0)
+    picked = order[offset:] if limit is None else order[offset: offset + int(limit)]
+    if offset and limit is not None and len(picked) < int(limit):
+        raise ValueError(f"asked for {limit} problems from {offset} on, but the split has only {len(order)}")
+    return [problems[i] for i in picked]
 
 
 def normalize_mathverse(row: Dict[str, Any], version: str, prompt_field: str) -> Optional[Dict[str, Any]]:

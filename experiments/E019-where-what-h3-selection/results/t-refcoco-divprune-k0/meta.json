@@ -1,0 +1,62 @@
+{
+  "exp_id": "E019-where-what-h3-selection",
+  "name": "t-refcoco-divprune-k0",
+  "tag": null,
+  "started": "2026-12-23T13:49:32",
+  "attempts": [
+    {
+      "n": 1,
+      "started": "2026-12-23T13:49:32",
+      "host": "<job-host>",
+      "pid": 491755,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E019-where-what-h3-selection/config.gate.yaml",
+        "t-refcoco-divprune-k0",
+        "--prefix",
+        ""
+      ],
+      "git_sha": "53031649684217667963cae3f3b75e59e535af56",
+      "git_dirty": true,
+      "status": "failed",
+      "loaded": "2026-12-23T13:49:51",
+      "ended": "2026-12-23T13:56:34",
+      "seconds": 422.6,
+      "error": "RuntimeError: Expected mha_graph.execute(handle, variant_pack, workspace_ptr.get()).is_good() to be true, but got false.  (Could this error message be improved?  If so, please report an enhancement request to PyTorch.)\nFile \"<home>/Research/ICML2027/cuekeep-code/src/cuekeep/conditions/masking.py\", line 833, in _forward\n    sub, _ = base(module, query[:, :, a:b], key, value, allowed[None, None], **kwargs)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<home>/Research/ICML2027/cuekeep-code/.venv/lib/python3.12/site-packages/transformers/integrations/sdpa_attention.py\", line 193, in sdpa_attention_forward\n    attn_output = torch.nn.functional.scaled_dot_product_attention(\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nRuntimeError: Expected mha_graph.execute(handle, variant_pack, workspace_ptr.get()).is_good() to be true, but got false.  (Could this error message be improved?  If so, please report an enhancement request to PyTorch.)"
+    },
+    {
+      "n": 2,
+      "started": "2026-12-23T14:09:48",
+      "host": "<job-host>",
+      "pid": 531441,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E019-where-what-h3-selection/config.gate.yaml",
+        "t-refcoco-divprune-k0",
+        "--prefix",
+        ""
+      ],
+      "git_sha": "53031649684217667963cae3f3b75e59e535af56",
+      "git_dirty": true,
+      "status": "ok",
+      "loaded": "2026-12-23T14:10:12",
+      "ended": "2026-12-23T15:48:32",
+      "seconds": 5923.9
+    }
+  ],
+  "git_sha": "53031649684217667963cae3f3b75e59e535af56",
+  "git_dirty": true,
+  "argv": [
+    "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+    "worker",
+    "<home>/Research/ICML2027/cuekeep-code/experiments/E019-where-what-h3-selection/config.gate.yaml",
+    "t-refcoco-divprune-k0",
+    "--prefix",
+    ""
+  ],
+  "status": "ok",
+  "ended": "2026-12-23T15:48:32",
+  "seconds": 6346.5
+}

@@ -5,8 +5,15 @@ repro_lock: null
 repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per condition in runs/E021-early-cutoff-detector-window-sweep/<condition>/."
 planned_vs_executed:
   - planned: "Four generation conditions on 83 MathVerse problems, the CPU sweep, `./ck analyze`"
-    executed: false
-    skip_reason: "Not run yet: pre-registered and dry-run tested on 2026-12-22, waiting for the human's approval of its thresholds (research/decision_queue.md, P6)."
-negative_results: []
+    executed: true
+    result_file: "experiments/E021-early-cutoff-detector-window-sweep/results/analysis.md"
+  - planned: "Audit and exploratory follow-ups decided after the results (2026-12-25, not pre-registered): rescoring, AUROC recomputed, accuracy by cutoff, removal against E024's schedule"
+    executed: true
+    result_file: "experiments/E021-early-cutoff-detector-window-sweep/results/exploratory.md"
+negative_results:
+  - "G22 failed (flat): DSTP's score separates masked from unmasked traces no better at early cutoffs (AUROC 0.475) than at late ones (0.498), although early cutoffs change 33 points more answers."
 known_limitations:
   - "Masked trace and unmasked rerun diverge after t; within-trace changes are compared."
+  - "83 problems, chosen because the full trace finished; one 4B model."
+  - "The exploratory comparison with E024 uses runs from different days and the problems that suggested the schedule."
+  - "The server had local changes that the report does not list: it was built from a second checkout."

@@ -96,6 +96,7 @@ Prediction: FastV keeps the interior and drops the border; DivPrune keeps both.
 | G4 (H4) | **G21** | [E020](../experiments/E020-where-what-h4-restoration/) | Thinking; W2, R2 × DSTP, FastV at DSTP's budget (4) | — | Restoration does not fix *where* if DSTP's gain on W2 is < 3 points. Passes = fixes. |
 
 **Since 2026-12-22 (decision 0015):** G19 failed, so G20 runs on W1 and R1 only (E019 Amendment 2) and G21 is not run.
+**Since 2026-12-24:** G20 failed (`budget`) and G24 (E023, rerun noise) passed. Numbers in [results.md](results.md).
 
 Order: G17 → G18 → G19 → {G20, G21} (`requires_gates`). No condition is run twice: later gates read the
 earlier gates' Full (and FastV) runs, because two greedy runs on the server do not reproduce each other

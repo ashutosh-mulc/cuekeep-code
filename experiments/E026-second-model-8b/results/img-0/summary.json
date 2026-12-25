@@ -1,0 +1,16 @@
+{
+  "condition": "img-0",
+  "kind": "region_mask",
+  "keep_ratio": null,
+  "n": 150,
+  "accuracy": 0.2866666666666667,
+  "hit_cap_rate": 0.16666666666666666,
+  "think_closed_rate": 0.84,
+  "mean_output_tokens": 3435.92,
+  "mean_visible_visual_frac": 0.0,
+  "generation_hours": 5.517743611111111,
+  "wall_clock_hours_this_attempt": 5.52514522254467,
+  "attempts": [
+    2
+  ]
+}

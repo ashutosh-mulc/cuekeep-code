@@ -19,7 +19,7 @@ from .base import VisualSpan, VLMAdapter
 
 class Qwen3VLAdapter(VLMAdapter):
     """Qwen3-VL through transformers: loading, building inputs, finding the image tokens and generating."""
-    def load(self) -> "Qwen3VLAdapter":
+    def load(self) -> Qwen3VLAdapter:
         """Load the model and processor at the configured revision, and note the image token id and the end tokens."""
         from transformers import AutoModelForImageTextToText, AutoProcessor
 
