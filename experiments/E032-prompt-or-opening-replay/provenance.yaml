@@ -1,0 +1,17 @@
+# ARS Material Passport `experiment_provenance[]` entry (schema: ARS shared/contracts/passport/experiment_provenance_entry.schema.json).
+experiment_id: "E032"
+title: "Prompt or opening? What later reasoning inherits (teacher-forced replay)"
+description: "Teacher-forced replays of the models' own unmasked traces on MathVerse Vision Dominant development problems, with FastV's third applied to different rows, for Qwen3-VL-4B-Thinking and GLM-4.1V-9B-Thinking. Exploratory."
+repro_lock: null
+repro_lock_reason: "GPU experiment run outside ARS, on Kaggle, with no ARS prompts to hash. The script's SHA-256, its settings and the library versions are printed in the run log and kept in runs/E032-prompt-or-opening-replay/."
+planned_vs_executed:
+  - planned: "Replay on 80 development problems with Qwen3-VL-4B-Thinking"
+    executed: false
+    skip_reason: "not yet run"
+  - planned: "Replay on 40 development problems with GLM-4.1V-9B-Thinking"
+    executed: false
+    skip_reason: "not yet run"
+negative_results: []
+known_limitations:
+  - "Teacher forcing fixes the text, so the measure is damage to next-token predictions, not accuracy."
+  - "Runs in float16 on a T4, while the server's runs use bfloat16."

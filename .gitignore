@@ -6,6 +6,7 @@ __pycache__/
 venv/
 .pytest_cache/
 .ruff_cache/
+.env
 
 # Raw run outputs (curated results live in experiments/E###/results/)
 runs/

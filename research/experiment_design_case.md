@@ -62,6 +62,9 @@ reuses that run).
 
 ### D4 and D5: why the opening? (E033, only if D1 says opening)
 
+A cheap replay on Kaggle, [E032](../experiments/E032-prompt-or-opening-replay/README.md), looks at the same questions first. It is
+exploratory and decides nothing, but it can say which of these conditions is worth server time.
+
 | Condition | What it is | Code |
 |---|---|---|
 | `late256` | prompt whole, third, **whole again for tokens 256 to 511**, third. Budget 0.417 against the schedule's 0.419 (E024 lengths), 0.450 against 0.459 (E026) | small: a full view window |
