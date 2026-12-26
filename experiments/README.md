@@ -60,4 +60,5 @@ All results so far, with the numbers and caveats, are collected in [research/res
 | [E028](E028-frozen-at-the-prompt-benchmark-or-model/) | Is grounding frozen at the prompt? Benchmark or model (Instruct and Thinking on MMStar and MathVerse) | G28 | itself | ☐ pre-registered, built, not run | — | 2026-12-25 |
 | [E029](E029-visionpulse-reimplementation-check-on-chartqa/) | VisionPulse reimplementation check on ChartQA (against FastV and the full model) | G29 | itself | ☐ pre-registered, built, not run | — | 2026-12-26 |
 | [E030](E030-per-step-selection-on-long-reasoning-traces/) | Per step selection against choosing once, at a matched budget, on long MathVerse traces | G30 | G29 + cost approval | ☐ pre-registered, built, not run | — | 2026-12-26 |
+| [E031](E031-what-the-schedule-needs-after-the-opening/) | What the schedule needs after the opening: no image, or a smaller image throughout, against E025's runs (GLM reported) | G31 | itself | ☐ pre-registered, built, not run | none yet | 2026-12-26 |
 <!-- index:end -->

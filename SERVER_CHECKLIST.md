@@ -7,6 +7,11 @@ on 2026-12-14; G15 (E014) added 2026-12-15; G16 (E015) added 2026-12-17; the "wh
 **This round** ([decisions/0016](research/decisions/0016-protect-the-opening.md)). E014 to E019, E023 and E024 have run. E020
 and E022 are not run, and the E010 and E011 DSTP reruns are replaced by E025.
 
+**While E025 is running, do not `git pull` or `uv sync` on this server (new on 2026-12-26).** Each condition loads the code when
+it starts, and `fastv-matched` and `prompt-matched` start only after `sched256` has finished. A pull in between would run them on
+other code than the other four. This holds for every step below that starts with `git pull`, also on another card. What to do
+once E025 has finished is under **After E025 has finished**.
+
 **Before you start anything (new on 2026-12-24):**
 
 1. **Memory.** A 4B condition holds about **14 GB** of the card (`nvidia-smi`), not 10. Run at most five on one 80 GB card, and
@@ -83,6 +88,32 @@ Not before the laptop has pushed it and `./ck dryrun E028` has passed there.
   `./ck analyze E029` (or `E030`), then `./ck report`.
 - Memory: about 14 GB per Qwen condition and about 22 GB per GLM condition (estimates). With three jobs, give the run
   the card alone.
+
+**After E025 has finished:** its new comparison, then E031
+([README](experiments/E031-what-the-schedule-needs-after-the-opening/README.md)). E031 reads E025's finished runs as its
+reference arms. Not before the laptop has pushed it and `./ck dryrun E031` has passed there.
+
+| | Step | Time |
+|---|---|---|
+| ☐ | `./ck status E025`: all six conditions done. Only then `git pull`, then `uv sync` | minutes |
+| ☐ | `./ck analyze E025`, then `./ck report E025`, and send it. The new comparison is analysis only, nothing is rerun | minutes, no GPU |
+| ☐ | `./ck dryrun E031` | minutes |
+| ☐ | `./ck smoke E031 --gpus 0`, then `./ck report E031` and send it | not measured |
+| ☐ | Wait for the human's go-ahead on the cost, then `./ck run E031 --gpus 0` | about 40 job-hours for Qwen and 20 for GLM (estimates from E025's) |
+| ☐ | `./ck report E031` | minutes |
+
+- E031 never reruns E025, and it cannot do without it. Keep `full`, `sched256`, `fastv-matched` and `prompt-matched` under
+  `runs/E025-protect-the-opening-main/` as they are.
+- The new `analysis.md` of E025 prints a reading called D1. It changes nothing about G26.
+- `./ck dryrun E031` first dry runs E025 in a temporary folder, to have references. It does not touch the real runs.
+- What to look for in the smoke: in `q-drop256`, `g-drop256` and `g-sched256` rows with more than 256 `output_tokens`,
+  `masked_calls` is above 0. In `q-small` and `g-small` rows, `visual_tokens` is below `full_visual_tokens`.
+- In the smoke, `q-small` and `g-small` get a fixed share of 0.42. In the real run `q-small` takes it from E025's `sched256` and
+  `g-small` from `g-sched256`. If you start `g-sched256` over with `--fresh`, start `g-small` over too.
+- A failed GLM condition holds back the analysis although GLM decides nothing. If only `g-` conditions failed, run
+  `./ck analyze E031`, then `./ck report E031`.
+- Memory: about 14 GB per Qwen condition and about 22 GB per GLM condition (estimates). With three jobs, give the run the card
+  alone.
 
 Step 0, only if git refuses the pull. These keep the edits made on this machine:
 

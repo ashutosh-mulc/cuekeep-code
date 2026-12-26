@@ -187,6 +187,14 @@ def resolve_condition(cfg: Dict[str, Any], run_dir: Optional[Path] = None) -> Di
             raise ValueError(f"condition {name}: positions must be one of {POSITION_MODES}")
     if kind in SELECT_KINDS and not 0.0 < float(spec.get("keep_ratio") or 0) <= 1.0:
         raise ValueError(f"condition {name}: set keep_ratio in (0, 1]")
+    if kind == "downsample" and spec.get("token_ratio_from_run"):     # as small as another run's mean visible share
+        if spec.get("token_ratio") is not None:
+            raise ValueError(f"condition {name}: set token_ratio or token_ratio_from_run, not both")
+        d = source_run_dir(spec["token_ratio_from_run"], cfg, run_dir)
+        cap = spec.get("share_at_cap")
+        spec["token_ratio"] = round(mean_visible_fraction(d, cap), 4)
+        spec["token_ratio_source"] = (f"mean visible image share of {d}"
+                                      + (f" over the first {cap} decode steps" if cap else ""))
     if kind == "downsample" and not 0.0 < float(spec.get("token_ratio") or 0) < 1.0:
         raise ValueError(f"condition {name}: set token_ratio in (0, 1), the share of visual tokens to keep")
     if kind == "region_mask" and spec.get("region") not in ("key", "random", "image"):

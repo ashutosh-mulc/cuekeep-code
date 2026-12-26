@@ -40,6 +40,34 @@ MathVerse answers are scored with version 3 of the rules and not version 2 ([dec
 It fixes nine verdicts found wrong by reading E013's answers. On E013's saved outputs only those nine verdicts change.
 The pass rules and thresholds are unchanged.
 
+## Amendment 3 (2026-12-26, after the run had started): one more contrast and a reading of all three
+
+Written on 2026-12-26, after the run had started and before any of its results were brought to the repository. It changes the
+analysis only. No condition, sample, threshold or verdict of G26 changes: the pass rule, the verdict strings and
+`gate/opening_beats_prompt_only` stay as they are.
+
+A difference "a minus b" is **shown** when its 95 % CI is above 0 and exact McNemar p < 0.05, at the cap of 8,192 tokens, paired by
+problem. Anything else is **not shown**.
+
+- **New reported contrast, C:** `prompt-matched` minus `fastv-matched`.
+- **New reading, D1.** With A = `sched256` minus `fastv-matched`, B = `sched256` minus `prompt-matched` and C as above, take the
+  first line that applies. When the G26 analysis is incomplete or has the budget flag, D1 is `not_read`. It is also `not_read` when
+  the visible share of `prompt-matched` differs from `sched256`'s by more than 0.01, the limit G26 already uses for
+  `fastv-matched`. The analysis stores D1 in `gate/d1` and prints it with A, B and C, each marked shown or not shown.
+
+| First line that applies | D1 |
+|---|---|
+| A is shown and B is shown | `opening` |
+| else C is shown | `prompt` |
+| else A is shown | `not_separated` |
+| else | `no_effect_shown` |
+
+- **Descriptive only, decides nothing:** A by thirds of the trace length of the `full` run. The problems are sorted by the
+  `output_tokens` of `full`, ties by id, into three equal groups. For each third: n, the difference and its CI, and the mean
+  visible share of `sched256` and of `fastv-matched`.
+- C is not corrected for multiple comparisons. `no_effect_shown` means that no gain is shown. A loss is printed as one.
+- The cut by thirds had been looked at before on E024 (dev problems) and on E026 (the 8B model, on 150 of these 300 problems).
+
 ## Runs
 
 | Date | Conditions | Run | Notes |

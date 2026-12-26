@@ -7,7 +7,7 @@ so this equals running the same trace with a cap of c, and one run gives the acc
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .gate_stats import TOKEN_CAPS, discordant, fmt_ci, fmt_pct, paired_diff
 
@@ -53,6 +53,12 @@ def _line(name: str, c: Dict[str, Any]) -> str:
 def _put(out: Dict[str, Any], key: str, c: Dict[str, Any]) -> None:
     out.update({f"{key}/points": c["diff"], f"{key}/ci": [c["lo"], c["hi"]], f"{key}/p": c["p"],
                 f"{key}/gained_lost": [c["only_a"], c["only_b"]]})
+
+
+def _by_role(runs: Dict[str, Rows], g: Dict[str, Any]) -> Dict[str, Rows]:
+    """The rows of the gate's conditions, keyed by role. MathVerse runs arrive as "vd/<condition>"."""
+    runs = {k.split("/", 1)[-1]: v for k, v in runs.items()}
+    return {r: runs[c] for r, c in g["conditions"].items() if c in runs}
 
 
 def _report(runs: Dict[str, Rows], g: Dict[str, Any], title: str,
@@ -140,24 +146,131 @@ def _sign(c: Dict[str, Any], alpha: float = 0.05) -> str:
     return "unresolved"
 
 
+# ----------------------------------------------------------------------------- D1 (E025 amendment 3)
+# Reported beside G26 and used by G31 (E031). Nothing here changes G26's pass rule or verdict.
+
+D1_CONTRASTS = {"A": ("sched", "matched"), "B": ("sched", "prompt"), "C": ("prompt", "matched")}
+
+
+def shown(c: Dict[str, Any]) -> bool:
+    """"a minus b" is shown when its 95 % CI is above 0 and McNemar p < 0.05. Anything else is not shown."""
+    return _sign(c) == "win"
+
+
+def d1_label(a: bool, b: bool, c: bool) -> str:
+    """D1 from whether A (sched minus matched), B (sched minus prompt) and C (prompt minus matched) are shown. The
+    first line that applies decides."""
+    if a and b:
+        return "opening"
+    if c:
+        return "prompt"
+    if a:
+        return "not_separated"
+    return "no_effect_shown"
+
+
+def read_d1(sched: Optional[Rows], matched: Optional[Rows], prompt: Optional[Rows], cap: int, max_budget_gap: float,
+            complete: bool = True) -> Dict[str, Any]:
+    """D1 from the rows of sched256, fastv-matched and prompt-matched. G26 calls it with its own conditions and G31
+    with E025's finished runs, so both read the same thing.
+
+    `complete` says whether the analysis that supplies the rows is complete. If it is not, or the visible budget of
+    fastv-matched or of prompt-matched differs from sched256's by more than `max_budget_gap`, D1 is "not_read" and
+    `why` says which. The rows are not touched when `complete` is False, so they may be missing then."""
+    if not complete:
+        return {"label": "not_read", "why": "the analysis is incomplete"}
+    rows = {"sched": sched, "matched": matched, "prompt": prompt}
+    for role, name in (("matched", "matched FastV"), ("prompt", "matched FastV with an unpruned prompt")):
+        if abs(share_at(sched, cap) - share_at(rows[role], cap)) > max_budget_gap:
+            return {"label": "not_read", "why": f"the visible budgets of the schedule and {name} are not matched"}
+    contrasts = {k: compare(rows[a], rows[b], cap) for k, (a, b) in D1_CONTRASTS.items()}
+    seen = {k: shown(c) for k, c in contrasts.items()}
+    return {"label": d1_label(seen["A"], seen["B"], seen["C"]), "contrasts": contrasts, "shown": seen}
+
+
+def d1_lines(d1: Dict[str, Any], names: Dict[str, str], cap: int) -> List[str]:
+    """The D1 section of an analysis. `names` maps the roles sched, matched and prompt to condition names."""
+    md = [f"### D1 (E025 amendment 3): {d1['label']}", ""]
+    if "contrasts" not in d1:
+        return md + [f"D1 is not read because {d1['why']}."]
+    md += [f"| | comparison at {cap} tokens | difference in points [95 % CI] | McNemar p | |", "|---|---|---|---|---|"]
+    for key, (a, b) in D1_CONTRASTS.items():
+        c = d1["contrasts"][key]
+        md.append(f"| {key} | {names[a]} minus {names[b]} | {c['diff']:+.1f} {fmt_ci(c['lo'] / 100, c['hi'] / 100)} "
+                  f"| {c['p']:.3g} | {'shown' if d1['shown'][key] else 'not shown'} |")
+    return (md + ["", "Shown means that the 95 % CI is above 0 and McNemar p < 0.05. The first line that applies "
+                 "decides: A and B shown is `opening`, else C shown is `prompt`, else A shown is `not_separated`, else "
+                 "`no_effect_shown`. C is not corrected for multiple comparisons."]
+                 + (["", "A is a loss here: the schedule does worse than matched FastV."]
+                    if _sign(d1["contrasts"]["A"]) == "loss" else []))
+
+
+def by_thirds(full: Rows, sched: Rows, matched: Rows, cap: int) -> List[Dict[str, Any]]:
+    """A (sched minus matched) in each third of the problems, from the shortest traces of the full model to the
+    longest, ties broken by id. Descriptive only: it decides nothing."""
+    from .gate_analysis import _by_id
+    f, s, m = _by_id(full), _by_id(sched), _by_id(matched)
+    ids = sorted((i for i in f if i in s and i in m), key=lambda i: (f[i]["output_tokens"], i))
+    out = []
+    for k in range(3):
+        part = ids[k * len(ids) // 3:(k + 1) * len(ids) // 3]
+        if not part:
+            continue
+        a, b = [s[i] for i in part], [m[i] for i in part]
+        c = compare(a, b, cap)
+        span = [f[part[0]]["output_tokens"], f[part[-1]]["output_tokens"]]
+        out.append({"third": k + 1, "n": len(part), "tokens": span, "points": c["diff"], "ci": [c["lo"], c["hi"]],
+                    "share_sched": share_at(a, cap), "share_matched": share_at(b, cap)})
+    return out
+
+
+def _thirds_lines(have: Dict[str, Rows], names: Dict[str, str], cap: int, out: Dict[str, Any]) -> List[str]:
+    md = ["### A by thirds of the full run's trace length (descriptive, decides nothing)", "",
+          f"| third | n | tokens of {names['full']} | {names['sched']} minus {names['matched']}, points [95 % CI] "
+          f"| visible share {names['sched']} | visible share {names['matched']} |", "|---|---|---|---|---|---|"]
+    for t in by_thirds(have["full"], have["sched"], have["matched"], cap):
+        out.update({f"thirds/{t['third']}/{k}": v for k, v in t.items() if k != "third"})
+        md.append(f"| {t['third']} | {t['n']} | {t['tokens'][0]} to {t['tokens'][1]} "
+                  f"| {t['points']:+.1f} {fmt_ci(t['ci'][0] / 100, t['ci'][1] / 100)} "
+                  f"| {t['share_sched']:.3f} | {t['share_matched']:.3f} |")
+    return md
+
+
+def _amendment3(text: str, out: Dict[str, Any], runs: Dict[str, Rows], g: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
+    """Add D1 and the thirds table below G26's verdict, which they do not change."""
+    have, names, cap = _by_role(runs, g), g["conditions"], int(g["cap"])
+    d1 = read_d1(have.get("sched"), have.get("matched"), have.get("prompt"), cap, float(g["max_budget_gap"]),
+                 complete=out["gate/complete"])
+    out["gate/d1"] = d1["label"]
+    md = [""] + d1_lines(d1, names, cap)
+    if out["gate/complete"]:
+        md += [""] + _thirds_lines(have, names, cap, out)
+    return "\n".join([text] + md + [""]), out      # ends the last table before `./ck analyze` adds its notes
+
+
 def analyze_g26(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str, Dict[str, Any]]:
     """G26 (E025): the main comparison on 300 fresh problems. The schedule must beat FastV at the same budget, with
     its interval above 0 and McNemar p below 0.05."""
     md, out, c = _report(runs, g, "G26: protect the opening, 300 fresh problems (E025)",
                          [("sched", "matched"), ("sched", "prompt"), ("sched", "dstp"), ("sched", "fastv"),
-                          ("full", "sched"), ("full", "fastv"), ("dstp", "fastv")])
+                          ("full", "sched"), ("full", "fastv"), ("dstp", "fastv"),
+                          ("prompt", "matched")])                        # amendment 3's C, reported only
     rule = ("primary: schedule − FastV at the schedule's budget has a 95 % CI above 0 and McNemar p < 0.05. "
             "Read next, and only if that wins: schedule − FastV at the same budget with an unpruned prompt.")
+
+    def close(verdict: str, passed: bool) -> Tuple[str, Dict[str, Any]]:
+        return _amendment3(*_close(md, out, verdict, passed, rule), runs, g)
+
     if not out["gate/complete"]:
-        return _close(md, out, "incomplete", False, rule)
+        return close("incomplete", False)
     if out["gate/flag_budget"]:
-        return _close(md, out, "budget_mismatch", False, rule)
+        return close("budget_mismatch", False)
     primary = _sign(c[("sched", "matched")])
     out["gate/primary"] = primary
     out["gate/opening_beats_prompt_only"] = _sign(c[("sched", "prompt")]) if primary == "win" else "not_tested"
     verdict = {"win": "schedule_wins", "loss": "schedule_loses"}.get(primary, "unresolved")
     md.append(f"\nSecond test (opening of the trace, not only the prompt): {out['gate/opening_beats_prompt_only']}.")
-    return _close(md, out, verdict, primary == "win", rule)
+    return close(verdict, primary == "win")
 
 
 def analyze_g27(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str, Dict[str, Any]]:

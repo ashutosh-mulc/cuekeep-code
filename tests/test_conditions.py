@@ -147,6 +147,34 @@ def test_region_mask_rows_and_visible_fraction():
 
 # ----------------------------------------------------------------------------- regions and images
 
+def test_downsample_can_take_its_size_from_a_finished_run(tmp_path):
+    import json
+
+    from cuekeep.conditions.runner import resolve_condition
+
+    def fake(name, rows, status="ok"):
+        d = tmp_path / name
+        d.mkdir()
+        (d / "meta.json").write_text(json.dumps({"status": status}))
+        (d / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+    def cfg(**spec):
+        return {"condition": "small", "conditions": {"small": {"kind": "downsample", **spec}}}
+
+    rows = [{"id": "a", "visible_visual_frac": 0.9, "visible_by_cap": {"8192": 0.40}},
+            {"id": "b", "visible_visual_frac": 0.9, "visible_by_cap": {"8192": 0.43}}]
+    fake("sched", rows)
+    fake("running", rows, status="running")
+    got = resolve_condition(cfg(token_ratio_from_run="sched", share_at_cap=8192), tmp_path / "small")
+    assert got["token_ratio"] == 0.415 and "sched" in got["token_ratio_source"] and "8192" in got["token_ratio_source"]
+    assert resolve_condition(cfg(token_ratio_from_run="sched"), tmp_path / "small")["token_ratio"] == 0.9
+    with pytest.raises(ValueError, match="not both"):
+        resolve_condition(cfg(token_ratio_from_run="sched", token_ratio=0.5), tmp_path / "small")
+    with pytest.raises(RuntimeError, match="not finished"):
+        resolve_condition(cfg(token_ratio_from_run="running"), tmp_path / "small")
+    with pytest.raises(FileNotFoundError):
+        resolve_condition(cfg(token_ratio_from_run="nowhere"), tmp_path / "small")
+
 def test_bbox_to_cells_and_positions():
     # 800 x 600 image, 25 x 19 merged grid (32-px cells after resizing to 800 x 608)
     r = bbox_to_cells([357.2, 111.7, 408.5, 529.0], (800, 600), 19, 25)

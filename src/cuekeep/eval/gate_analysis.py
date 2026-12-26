@@ -1120,3 +1120,7 @@ ANALYZERS.update(_FROZEN)
 from .visionpulse_analysis import ANALYZERS as _VISIONPULSE  # noqa: E402  (G29, G30: E029, E030)
 
 ANALYZERS.update(_VISIONPULSE)
+
+from .schedule_design_analysis import ANALYZERS as _SCHEDULE_DESIGN  # noqa: E402  (G31: E031)
+
+ANALYZERS.update(_SCHEDULE_DESIGN)

@@ -1,0 +1,19 @@
+# Exported with `python scripts/export_provenance.py`. Keep it honest: ARS integrity gates check claims against it.
+experiment_id: "E031"
+title: "What the schedule needs after the opening (gate G31)"
+description: "No image after the opening, and a smaller image throughout, against E025's schedule and matched runs on MathVerse Vision Dominant."
+repro_lock: null
+repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per condition in runs/E031-what-the-schedule-needs-after-the-opening/<condition>/."
+planned_vs_executed:
+  - planned: "q-drop256 and q-small (Qwen Thinking) on E025's 300 test problems, and D2 and D3 against E025's runs"
+    executed: false
+    skip_reason: "pre-registered and built 2026-12-26, not run. Waits for E025 and cost approval"
+  - planned: "g-sched256, g-drop256 and g-small (GLM Thinking) on E024's 100 dev problems (reported, not deciding)"
+    executed: false
+    skip_reason: "pre-registered and built 2026-12-26, not run"
+negative_results: []
+known_limitations:
+  - "One benchmark with small images, and one greedy run per condition."
+  - "q-small gets the same share on every problem and reads the small image in the prompt too, so D3 compares methods and says nothing about timing."
+  - "The reference runs are E025's, made earlier on the same 300 problems."
+  - "GLM has no whole image and no even pruning run."

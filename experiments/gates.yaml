@@ -404,3 +404,12 @@ gates:
     note: Pre-registered 2026-12-26, before any run. Passes when the comparison is readable (all deciding
       arms finished, budgets within 0.01, the image matters after layer 17). The labels for Q1 to Q3 are
       results either way. About 80 job-hours for Qwen, so the human approves it first.
+  G31:
+    title: After the whole image opening, is any image needed, and is a smaller image just as good?
+    experiment: E031-what-the-schedule-needs-after-the-opening
+    unlocks:
+    - a statement of what the schedule needs, and whether to propose it as a method
+    status: pending
+    note: Pre-registered 2026-12-26, after E025 had started and before any E025 result was read. Passes when
+      the two Qwen arms and E025's four reference runs are complete. D2 and D3 are findings either way, and
+      GLM is reported only. About 60 job-hours (estimate), so the human approves it first.
