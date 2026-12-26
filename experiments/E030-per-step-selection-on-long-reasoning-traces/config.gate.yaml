@@ -1,0 +1,138 @@
+# E030 / gate G30: on long MathVerse traces, what does VisionPulse's choice at every step add at a matched budget?
+# Pre-registered in README.md (2026-12-26, before any run). Held until G29 shows that our VisionPulse behaves as the
+# paper's does. The Qwen arms cost about 80 job hours, so the human approves the run first.
+#
+#   ./ck dryrun E030              on the laptop first
+#   ./ck smoke E030 --gpus 0      (2 items per arm, cap 2,048)
+#   ./ck run E030 --gpus 0        Qwen is listed first, GLM arms may start while Qwen's budget arms wait for q-vp10
+#   ./ck run E030 --gpus 0 --only q-dstpbudget     once E025's dstp condition has finished
+#   ./ck report E030
+extends:
+  - configs/base.yaml
+  - configs/model/qwen3_vl_4b_thinking.yaml
+
+tier: gate
+requires_gates: [G29]
+seed: 0
+
+model:
+  revision: 1de27d8c51f12e819435303b9e84c4e25ba8401e    # the weights of every earlier run
+  decoding: greedy
+  max_new_tokens: 16384        # one run gives the accuracy at every cap up to this one, and the gate reads it at 8,192
+models:
+  glm_thinking:                # reported only
+    family: glm4v
+    id: zai-org/GLM-4.1V-9B-Thinking
+    revision: 3c1471e51dc811b589d4d12b1c1c7c1c941267c2
+    answer_format: glm
+
+datasets:
+  mathverse:
+    name: mathverse
+    hf_id: AI4Math/MathVerse
+    hf_config: testmini
+    split: testmini
+    revision: 3bc86196678bad115a923d2851c6821dbe235939
+    version: vision_dominant
+    prompt_field: query_cot
+    role: test
+    dev_size: 150
+    limit: 150                 # the first 150 of E025's 300 test problems (E026 used the same 150)
+    ids_file: null
+
+condition: q-full
+conditions:                    # q = Qwen Thinking (decides), g = GLM Thinking (reported). Layers are counted from 0
+  q-full:       {kind: full, dataset: mathverse}
+  q-vp10:       {kind: visionpulse, dataset: mathverse, anchor_layer: 17, tau: 0.4, keep_min: 0.05, keep_max: 0.10}
+  q-vp5:        {kind: visionpulse, dataset: mathverse, anchor_layer: 17, tau: 0.1, keep_min: 0.01, keep_max: 0.05}
+  # The three arms below take each item's budget from q-vp10: the mean share q-vp10 kept on that item (vp_share).
+  q-stepk:      {kind: visionpulse, dataset: mathverse, anchor_layer: 17, tau: 0.4, keep_from_run: q-vp10}
+  q-oncek:      {kind: fastv, dataset: mathverse, k_layer: 17, rank_layer: 17, from_step: 1, keep_from_run: q-vp10}
+  q-prefillk:   {kind: fastv, dataset: mathverse, k_layer: 17, rank_layer: 17, keep_from_run: q-vp10}
+  q-none:       {kind: image_off, dataset: mathverse, from_layer: 17, from_step: 1}
+  # Reported only, and not in run_conditions: it needs E025's finished dstp run.
+  q-dstpbudget: {kind: fastv, dataset: mathverse, k_layer: 2, share_at_cap: 8192,
+                 keep_ratio_from_run: runs/E025-protect-the-opening-main/dstp}
+  g-full:       {kind: full, dataset: mathverse, model: glm_thinking}
+  g-vp10:       {kind: visionpulse, dataset: mathverse, model: glm_thinking, anchor_layer: 19, tau: 0.4,
+                 keep_min: 0.05, keep_max: 0.10}
+  g-stepk:      {kind: visionpulse, dataset: mathverse, model: glm_thinking, anchor_layer: 19, tau: 0.4,
+                 keep_from_run: g-vp10}
+  g-oncek:      {kind: fastv, dataset: mathverse, model: glm_thinking, k_layer: 19, rank_layer: 19, from_step: 1,
+                 keep_from_run: g-vp10}
+  g-prefillk:   {kind: fastv, dataset: mathverse, model: glm_thinking, k_layer: 19, rank_layer: 19,
+                 keep_from_run: g-vp10}
+  g-none:       {kind: image_off, dataset: mathverse, model: glm_thinking, from_layer: 19, from_step: 1}
+run_conditions: [q-full, q-vp10, q-vp5, q-stepk, q-oncek, q-prefillk, q-none,
+                 g-full, g-vp10, g-stepk, g-oncek, g-prefillk, g-none]
+after:                         # the budget arms of each model wait for its vp10
+  q-stepk: [q-vp10]
+  q-oncek: [q-vp10]
+  q-prefillk: [q-vp10]
+  g-stepk: [g-vp10]
+  g-oncek: [g-vp10]
+  g-prefillk: [g-vp10]
+jobs: 3                        # about 14 GB per Qwen process and 22 GB per GLM process (estimate)
+
+report:
+  include_gz: [outputs.jsonl.gz]
+
+smoke:                         # the real models: do the budget arms read vp10's shares, and do the traces look sane?
+  only: [q-vp10, q-stepk, q-oncek, q-prefillk, g-vp10, g-stepk]
+  set: ["item_limit=2", "model.max_new_tokens=2048"]
+  jobs: 1
+  show: [id, output_tokens, hit_cap, vp_share, keep_ratio_item, kept_tokens, visual_tokens, visible_visual_frac,
+         prediction]
+
+dryrun:                        # fake MathVerse and both tiny models (4 layers, so every layer is 2). q-dstpbudget
+  prepare:                     # gets a fixed ratio here, because there is no E025 run in the dry run's folder
+    - "{python} -m cuekeep.testing.fake_mathverse {tmp}/mathverse"
+    - "{python} -m cuekeep.testing.tiny_glm4v {tmp}/tiny_glm"
+  set:
+    - "model.revision=null"
+    - "datasets.mathverse.from_disk={tmp}/mathverse"
+    - "datasets.mathverse.dev_size=1"
+    - "datasets.mathverse.limit=3"
+    - "models.glm_thinking.id={tmp}/tiny_glm"
+    - "models.glm_thinking.revision=null"
+    - "conditions.q-vp10.anchor_layer=2"
+    - "conditions.q-vp5.anchor_layer=2"
+    - "conditions.q-stepk.anchor_layer=2"
+    - "conditions.q-oncek.k_layer=2"
+    - "conditions.q-oncek.rank_layer=2"
+    - "conditions.q-prefillk.k_layer=2"
+    - "conditions.q-prefillk.rank_layer=2"
+    - "conditions.q-none.from_layer=2"
+    - "conditions.q-dstpbudget.keep_ratio_from_run=null"
+    - "conditions.q-dstpbudget.keep_ratio=0.4"
+    - "conditions.g-vp10.anchor_layer=2"
+    - "conditions.g-stepk.anchor_layer=2"
+    - "conditions.g-oncek.k_layer=2"
+    - "conditions.g-oncek.rank_layer=2"
+    - "conditions.g-prefillk.k_layer=2"
+    - "conditions.g-prefillk.rank_layer=2"
+    - "conditions.g-none.from_layer=2"
+    - "run_conditions=[q-full, q-vp10, q-vp5, q-stepk, q-oncek, q-prefillk, q-none, q-dstpbudget, g-full, g-vp10,
+       g-stepk, g-oncek, g-prefillk, g-none]"
+    - "gate.n_problems=3"
+    - "gate.layers.q.total=4"
+    - "gate.layers.q.anchor=2"
+    - "gate.layers.g.total=4"
+    - "gate.layers.g.anchor=2"
+    - "gate.extra_runs=null"
+  jobs: 4
+
+gate:                          # accuracy at the cap, paired over items, Qwen decides
+  id: G30
+  n_problems: 150
+  cap: 8192
+  loses_ci_low_pts: 5          # Q1 full minus vp10: loses if the 95 % CI lower bound is above this
+  keeps_ci_high_pts: 10        # else keeps if the upper bound is below this, else unresolved
+  budget_tolerance: 0.01       # stepk, oncek and prefillk must keep vp10's mean share of the image within this
+  alpha: 0.05                  # Q2 and Q3 also need McNemar p below this
+  layers: {q: {total: 36, anchor: 17}, g: {total: 40, anchor: 19}}     # for the share averaged over all layers
+  extra_runs:                  # E025's runs on the same problems, compared on common ids (exploratory, optional)
+    dstp: runs/E025-protect-the-opening-main/dstp
+    fastv33: runs/E025-protect-the-opening-main/fastv33
+    sched256: runs/E025-protect-the-opening-main/sched256
+    full: runs/E025-protect-the-opening-main/full

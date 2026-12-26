@@ -24,12 +24,15 @@ Main fields of a row
     output_tokens, think_closed, hit_cap, wall_clock_s, peak_gpu_mem
     visible_visual_frac  share of image tokens a step can see in the masked layers, averaged over the steps
     visible_by_cap       the same share over the first 1024, 2048, ... steps
+    vp_*                 VisionPulse's settings, the mean share it kept (vp_share) and the mean visual mass
     visual_tokens, prompt_tokens, kept_tokens
     plus the item's own fields (dataset, arm, ...) and the condition's (DSTP triggers, mask step, ...)
 
 Pairing
-    Every condition runs the same items in the same order with greedy decoding, one seed and the default
-    image settings, so two conditions can be compared item by item through `id`."""
+    Every condition runs the same items in the same order with one seed per item and the default image
+    settings, so two conditions can be compared item by item through `id`. Decoding is greedy. A config can
+    instead set model.decoding to "sample" together with allow_sampling: true, which E029 does to decode as
+    the VisionPulse paper does. The pairing is then by item and seed only."""
 from __future__ import annotations
 
 import json
@@ -43,14 +46,16 @@ import torch
 from ..eval.gate_stats import TOKEN_CAPS
 from ..tracking.records import append_jsonl, append_jsonl_gz, read_jsonl, repair
 from ..tracking.run import RunConfigChanged, read_json
-from .masking import (DSTP, FastV, FastVCutoff, KeepSet, MaskPolicy, RegionMask, StepProbe, VisualKeyMasking,
-                      divprune_keep, keep_count, random_keep)
+from .masking import (DSTP, FastV, FastVCutoff, ImageOff, KeepSet, MaskPolicy, RegionMask, StepProbe, VisionPulse,
+                      VisualKeyMasking, divprune_keep, keep_count, random_keep)
 from .positions import MODES as POSITION_MODES
 from .positions import Repositioner
 from .regions import bbox_to_cells, blank_like, random_rect_like, rect_positions
 
 KINDS = ("full", "fastv", "dstp", "blank_image", "blank_image_mean", "region_mask", "random", "divprune", "downsample",
-         "fastv_cutoff")
+         "fastv_cutoff", "visionpulse", "image_off")
+# Condition fields that name a text layer. Each must lie inside the model, or the condition would silently do nothing.
+LAYER_FIELDS = ("k_layer", "rank_layer", "anchor_layer", "start_layer", "from_layer", "signal_layer")
 SELECT_KINDS = ("random", "divprune")         # the kept set is chosen before the prefill (E016 to E020)
 ScoreFn = Callable[[Dict[str, Any], str], Dict[str, Any]]
 
@@ -99,12 +104,31 @@ def mean_visible_fraction(run_dir: Path, cap: Optional[int] = None) -> float:
     return sum(r["visible_by_cap"][str(cap)] for r in rows) / len(rows)
 
 
+def shares_by_item(run_dir: Path) -> Tuple[Dict[str, float], List[str]]:
+    """The share of image tokens VisionPulse kept on each item of a finished run (vp_share). An item whose trace had
+    no pruned step (the model answered with its first token) has none, and gets the mean of the others. Returns
+    the shares and the ids that were filled this way."""
+    require_finished(run_dir, "the per item budget needs the whole run")
+    rows = read_jsonl(Path(run_dir) / "results.jsonl")[0]
+    if not rows or any("vp_share" not in r for r in rows):
+        raise ValueError(f"{run_dir} is not a finished VisionPulse run (keep_from_run needs vp_share in every row)")
+    have = {r["id"]: float(r["vp_share"]) for r in rows if r["vp_share"] is not None}
+    if not have:
+        raise ValueError(f"{run_dir}: no item has a pruned step, so there is no budget to match")
+    mean = sum(have.values()) / len(have)
+    filled = sorted(r["id"] for r in rows if r["vp_share"] is None)
+    return {**have, **{i: round(mean, 6) for i in filled}}, filled
+
+
 def unsupported(cfg: Dict[str, Any], spec: Dict[str, Any]) -> Optional[str]:
     """Why the runner cannot run this condition with this config, or None if it can. Called before the model is
     loaded, so a bad combination fails at once."""
     if cfg.get("forced_close") and spec.get("kind") == "dstp":
         return (f"condition {spec.get('name')}: forced_close does not support DSTP (its trigger state does not replay "
                 "under teacher forcing); drop forced_close from the config or the DSTP condition from the run")
+    if cfg.get("forced_close") and spec.get("kind") == "visionpulse":
+        return (f"condition {spec.get('name')}: forced_close does not support VisionPulse (its choice at each step "
+                "does not replay under teacher forcing); drop forced_close or the VisionPulse condition")
     if cfg.get("forced_close") and spec.get("positions"):
         return (f"condition {spec.get('name')}: forced_close does not renumber positions; drop forced_close from the "
                 "config or the renumbered condition from the run")
@@ -129,7 +153,24 @@ def resolve_condition(cfg: Dict[str, Any], run_dir: Optional[Path] = None) -> Di
     problem = unsupported(cfg, spec)
     if problem:
         raise ValueError(problem)
-    if kind in ("fastv", "dstp", "fastv_cutoff"):
+    src = spec.get("keep_from_run")
+    if src:                                   # each item's budget is what a VisionPulse run kept on that item
+        if kind not in ("fastv", "visionpulse"):
+            raise ValueError(f"condition {name}: keep_from_run applies to fastv and visionpulse")
+        d = source_run_dir(src, cfg, run_dir)
+        spec["keep_by_id"], filled = shares_by_item(d)
+        spec["keep_ratio"] = round(sum(spec["keep_by_id"].values()) / len(spec["keep_by_id"]), 4)
+        spec["keep_ratio_source"] = f"per item vp_share of {d}"
+        if filled:
+            spec["keep_filled"] = filled
+    if kind == "visionpulse":                 # the paper's 10 % setting (Sections 5.2 and B.1) unless stated
+        for k_, v_ in (("anchor_layer", 17), ("tau", 0.4), ("keep_min", 0.05), ("keep_max", 0.10)):
+            spec.setdefault(k_, v_)
+        if spec.get("start_layer") is None:
+            spec["start_layer"] = spec["anchor_layer"]
+    if kind == "image_off" and spec.get("from_layer") is None:
+        raise ValueError(f"condition {name}: set from_layer")
+    if kind in ("fastv", "dstp", "fastv_cutoff") and not src:
         src = spec.get("keep_ratio_from_run")
         if src:
             d = source_run_dir(src, cfg, run_dir)
@@ -192,10 +233,24 @@ def build_policy(spec: Dict[str, Any], item: Dict[str, Any], span, prompt_len: i
                 raise ValueError(f"{item['id']}: divprune needs the projector output for the {n} visual tokens")
             keep = divprune_keep(features, keep_n)
         return KeepSet(visual, prompt_len, keep, spec.get("k_layer", 2)), {}
+    ratio = None                                   # a per item budget, taken from a VisionPulse run (keep_from_run)
+    if spec.get("keep_by_id") is not None:
+        if item["id"] not in spec["keep_by_id"]:
+            raise ValueError(f"{item['id']}: {spec['keep_ratio_source']} has no such item")
+        ratio = float(spec["keep_by_id"][item["id"]])
     if kind == "fastv":                            # from_step N: the prompt and the first N steps see the whole image
         n = spec.get("from_step")
-        return (FastV(visual, prompt_len, spec["keep_ratio"], spec.get("k_layer", 2), n),
-                {} if n is None else {"pruned_from_step": int(n)})
+        info = {} if n is None else {"pruned_from_step": int(n)}
+        if ratio is not None:
+            info["keep_ratio_item"] = ratio
+        return (FastV(visual, prompt_len, spec["keep_ratio"] if ratio is None else ratio, spec.get("k_layer", 2), n,
+                      spec.get("rank_layer")), info)
+    if kind == "visionpulse":
+        lo, hi = (spec["keep_min"], spec["keep_max"]) if ratio is None else (ratio, ratio)
+        return (VisionPulse(visual, prompt_len, spec["anchor_layer"], spec["tau"], lo, hi, spec["start_layer"]),
+                {} if ratio is None else {"keep_ratio_item": ratio})
+    if kind == "image_off":
+        return ImageOff(visual, prompt_len, spec["from_layer"], spec.get("from_step", 1)), {}
     if kind == "dstp":
         return DSTP(visual, prompt_len, spec["keep_ratio"], spec.get("k_layer", 2), spec.get("tau", 0.75),
                     spec.get("window", 20), spec.get("signal_layer"), spec.get("reselect", "per_set"),
@@ -259,6 +314,13 @@ def model_revision(adapter) -> Optional[str]:
     except Exception:
         pass
     return None
+
+
+def _sampling_settings(adapter) -> Dict[str, Any]:
+    """The sampling settings in force: the config's, else the model's own generation config."""
+    own = getattr(adapter.model, "generation_config", None)
+    pick = lambda k: adapter.cfg[k] if adapter.cfg.get(k) is not None else getattr(own, k, None)
+    return {k: pick(k) for k in ("temperature", "top_p", "top_k", "repetition_penalty")}
 
 
 def processor_image_settings(adapter) -> Dict[str, Any]:
@@ -398,7 +460,7 @@ def make_entropy_recorder():
 # ----------------------------------------------------------------------------- the loop
 
 # Settings that change the model's output. A resumed run must have the same ones.
-SAME_ON_RESUME = ("model_id", "model_revision", "decoding", "max_new_tokens", "dtype", "seed")
+SAME_ON_RESUME = ("model_id", "model_revision", "decoding", "max_new_tokens", "dtype", "seed", "sampling")
 
 
 def _resume_state(out_dir: Path, run_config: Dict[str, Any], items: List[Dict[str, Any]]) -> set:
@@ -459,8 +521,14 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
         adapter = get_adapter(cfg["model"], cfg["device"]).load()
     if hasattr(run, "update_attempt"):
         run.update_attempt(loaded=time.strftime("%Y-%m-%dT%H:%M:%S"))
-    if adapter.cfg.get("decoding") != "greedy":
-        raise ValueError("gate conditions are paired comparisons: set model.decoding: greedy")
+    mode = adapter.cfg.get("decoding")
+    if mode != "greedy" and not (mode == "sample" and cfg.get("allow_sampling")):
+        raise ValueError("gate conditions are paired comparisons: set model.decoding: greedy (or decoding: sample "
+                         "together with allow_sampling: true)")
+    n_layers = int(adapter.model.config.text_config.num_hidden_layers)
+    for f in LAYER_FIELDS:
+        if spec.get(f) is not None and not 0 <= int(spec[f]) < n_layers:
+            raise ValueError(f"condition {spec['name']}: {f}={spec[f]} is outside the model's {n_layers} text layers")
     cap = int(adapter.cfg.get("max_new_tokens"))
     close_id = think_close_id(adapter)
     probe_cfg = cfg.get("probe") or {}
@@ -471,6 +539,7 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
         "decoding": adapter.cfg.get("decoding"), "max_new_tokens": cap, "dtype": adapter.cfg.get("dtype"),
         "attn_implementation": adapter.cfg.get("attn_implementation", "sdpa"),
         "processor_image": processor_image_settings(adapter), "seed": cfg.get("seed", 0),
+        "sampling": _sampling_settings(adapter) if mode == "sample" else None, "n_text_layers": n_layers,
         "git_commit": _git("rev-parse", "HEAD"), "git_dirty": bool(_git("status", "--porcelain")),
         "n_items": len(items), "probe_layers": probe_layers, "torch": torch.__version__,
         "config": cfg,
@@ -575,7 +644,7 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
             "visual_tokens": span.num_tokens, "prompt_tokens": P, "grid": [span.grid_h, span.grid_w],
             "gold": item.get("answer"), "masked_calls": hook.masked_calls, "attempt": attempt,
             **(item.get("row_extra") or {}), **cond_info, **forced_row,
-            **{k_: v for k_, v in pol_sum.items() if k_.startswith("dstp_") and k_ != "dstp_trigger_steps"},
+            **{k_: v for k_, v in pol_sum.items() if k_.startswith(("dstp_", "vp_")) and k_ != "dstp_trigger_steps"},
             **{k_: v for k_, v in sc.items() if k_ not in ("pred", "correct")},
         }
         if region is not None:
@@ -599,6 +668,9 @@ def run_condition(cfg: Dict[str, Any], run, items: List[Dict[str, Any]], score_f
         if isinstance(policy, DSTP):
             steps["dstp_scores"] = [[s_, round(v, 5)] for s_, v in policy.scores]
             steps["dstp_trigger_steps"] = policy.triggers
+        if isinstance(policy, VisionPulse):
+            steps["vp_counts"] = policy.counts
+            steps["vp_masses"] = [round(v, 5) for v in policy.masses]
         if policy is not None:
             steps["visible"] = [round(v, 4) for v in policy.visible]
         if kept is not None:

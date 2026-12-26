@@ -35,6 +35,13 @@ Policies
                 (default K-1, the FastV ranking layer), and heads are averaged after the softmax.
     RegionMask  Hides a fixed set of image tokens from every step at or after t, in all layers or only in the
                 given ones.
+    VisionPulse Xu et al. (ICML 2026, arXiv 2605.31457). The prompt sees the whole image. At every decode step
+                the image tokens are scored again with the current token's attention at the anchor layer (softmax
+                over all keys, averaged over heads, equation 2). A temperature scaled softmax of the same logits
+                gives the share of attention on the image, taken as the maximum over heads (equations 5 to 7).
+                That share times N_v, clamped to the paper's range, is the number of tokens kept. From the anchor
+                layer on the step attends to those tokens only. decisions/0019 lists what the paper leaves open.
+    ImageOff    Hides the whole image from the given layer on, from a given decode step (E030).
     KeepSet     FastV's masking with a kept set chosen before the prefill: a random set, or DivPrune's most
                 diverse set of projector outputs (E016 to E020).
     NullMask    Hides nothing but still sends the rows through the boolean mask path. It measures the rounding
@@ -70,8 +77,8 @@ from ..analysis.capture import _text_attention_modules
 HiddenSpec = Tuple[int, Tensor, int]
 
 
-def head_softmax(q: Tensor, k: Tensor, scale: float) -> Tensor:
-    """The attention of one query over a set of keys, one softmax per head, in float32.
+def head_logits(q: Tensor, k: Tensor, scale: float) -> Tensor:
+    """The attention logits of one query over a set of keys, one row per head, in float32.
 
     q has shape [H, d] for H heads. k has shape [kvh, n, d], where several heads share one key/value head as in
     Hugging Face's repeat_kv. The result has shape [H, n]."""
@@ -79,7 +86,13 @@ def head_softmax(q: Tensor, k: Tensor, scale: float) -> Tensor:
     kvh, n, _ = k.shape
     grp = H // kvh
     logits = scale * torch.einsum("gid,gnd->gin", q.float().reshape(kvh, grp, d), k.float())
-    return torch.softmax(logits.reshape(H, n), dim=-1)
+    return logits.reshape(H, n)
+
+
+def head_softmax(q: Tensor, k: Tensor, scale: float) -> Tensor:
+    """The attention of one query over a set of keys, one softmax per head, in float32. The shapes are those of
+    head_logits."""
+    return torch.softmax(head_logits(q, k, scale), dim=-1)
 
 
 def multi_head_softmax(q: Tensor, k: Tensor, scale: float) -> Tensor:
@@ -171,10 +184,11 @@ class FastV(MaskPolicy):
     name = "fastv"
 
     def __init__(self, visual: Tuple[int, int], prompt_len: int, keep_ratio: float, k_layer: int = 2,
-                 from_step: Optional[int] = None):
+                 from_step: Optional[int] = None, rank_layer: Optional[int] = None):
         """`keep_ratio` is the share of image tokens that FastV keeps and `k_layer` the first layer it prunes.
         `from_step` delays pruning, so that the prompt and the first `from_step` decode steps see the whole
-        image."""
+        image. `rank_layer` is the layer whose attention ranks the tokens. It is K-1 by default, as in the official
+        code. VisionPulse ranks and prunes at the same layer, so its comparisons set rank_layer to K (E029)."""
         super().__init__(visual, prompt_len)
         if from_step is not None and int(from_step) < 0:
             raise ValueError("from_step must be >= 0")
@@ -186,6 +200,9 @@ class FastV(MaskPolicy):
         if int(k_layer) < 1:
             raise ValueError("FastV ranks with the attention of layer K-1, so k_layer must be >= 1")
         self.keep_ratio, self.k_layer = float(keep_ratio), int(k_layer)
+        self.rank_layer = self.k_layer - 1 if rank_layer is None else int(rank_layer)
+        if not 0 <= self.rank_layer <= self.k_layer:
+            raise ValueError("rank_layer must lie in [0, k_layer], so that the set exists when layer K is masked")
         self.keep_n = min(self.n_vis, max(1, round(self.keep_ratio * self.n_vis)))
         self.count_layer = self.k_layer
         self.keep: Optional[Tensor] = None           # bool [n_vis], set during prefill
@@ -207,7 +224,7 @@ class FastV(MaskPolicy):
         self._first_hidden = self.vs + int(dropped[0]) if dropped.numel() else None   # one sync per change
 
     def observe(self, layer, module, query, key, pos0):
-        if layer == self.k_layer - 1 and pos0 == 0 and query.shape[2] >= self.P:      # prefill (or teacher forcing)
+        if layer == self.rank_layer and pos0 == 0 and query.shape[2] >= self.P:        # prefill (or teacher forcing)
             self._rank(module, query, key)
 
     def active(self) -> Tensor:
@@ -317,6 +334,111 @@ class DSTP(FastV):
                    dstp_readmitted_mean=(sum(self.readmitted) / len(self.readmitted)) if self.readmitted else 0.0,
                    dstp_score_min=min(ss) if ss else None, dstp_score_mean=(sum(ss) / len(ss)) if ss else None)
         return out
+
+
+class VisionPulse(MaskPolicy):
+    """VisionPulse (Xu et al., ICML 2026): choose the visible image tokens again at every decode step.
+
+    The prompt sees the whole image. At decode step s >= 1 the current token's attention at the anchor layer
+    scores every image token (equation 2) and a temperature scaled softmax gives the budget (equations 5 to 7).
+    From the start layer on, this one query attends to the kept image tokens and to all other keys. Nothing is
+    removed from the KV cache, so the next step chooses from all image tokens again. The anchor layer's own
+    queries and keys are computed from unmasked layers below it, so the scores equal those of a full pass over
+    the same tokens."""
+    name = "visionpulse"
+
+    def __init__(self, visual: Tuple[int, int], prompt_len: int, anchor_layer: int = 17, tau: float = 0.4,
+                 keep_min: float = 0.05, keep_max: float = 0.10, start_layer: Optional[int] = None):
+        """`anchor_layer` (l_a) gives the scores and is the first masked layer unless `start_layer` says otherwise.
+        `tau` is the temperature of equation 6. `keep_min` and `keep_max` clamp the number of kept tokens, as
+        shares of the image tokens (Section 5.2 of the paper). Layers are counted from 0."""
+        super().__init__(visual, prompt_len)
+        if int(anchor_layer) < 0:
+            raise ValueError("anchor_layer must be >= 0")
+        if not float(tau) > 0:
+            raise ValueError(f"tau must be positive, got {tau}")
+        if not 0.0 < float(keep_min) <= float(keep_max) <= 1.0:
+            raise ValueError(f"need 0 < keep_min <= keep_max <= 1, got {keep_min} and {keep_max}")
+        self.anchor_layer = int(anchor_layer)
+        self.start_layer = self.anchor_layer if start_layer is None else int(start_layer)
+        if self.start_layer < self.anchor_layer:
+            raise ValueError("start_layer cannot be below anchor_layer: the set is chosen at the anchor layer")
+        self.tau, self.keep_min, self.keep_max = float(tau), float(keep_min), float(keep_max)
+        self.k_lo = min(self.n_vis, max(1, round(self.keep_min * self.n_vis)))
+        self.k_hi = min(self.n_vis, max(self.k_lo, round(self.keep_max * self.n_vis)))
+        self.count_layer = self.start_layer
+        self.counts: List[int] = []          # kept tokens at decode steps 1, 2, ...
+        self.masses: List[float] = []        # the temperature scaled visual attention mass at those steps
+        self.record_sets = False             # tests set this to keep the chosen set of every step
+        self.sets: List[Tensor] = []
+        self._k = self.n_vis
+        self._vis_hidden: Optional[Tensor] = None
+
+    def observe(self, layer, module, query, key, pos0):
+        """At the anchor layer of a decode step, choose this step's image tokens. The prefill chooses nothing."""
+        if layer != self.anchor_layer:
+            return
+        n = query.shape[2]
+        if pos0 < self.P:
+            if pos0 != 0 or n != self.P:
+                raise ValueError("VisionPulse runs step by step: teacher forced or chunked passes are not supported")
+            return
+        if n != 1:
+            raise ValueError(f"VisionPulse expects one query per decode call, got {n}")
+        z = head_logits(query[0, :, 0], key[0], _scale(module, query))                  # [H, L]
+        score = torch.softmax(z, dim=-1)[:, self.vs:self.ve].mean(0)                    # Eq. 2
+        mass = float(torch.softmax(z / self.tau, dim=-1)[:, self.vs:self.ve].sum(-1).max())   # Eqs. 5 to 7
+        k = min(max(round(mass * self.n_vis), self.k_lo), self.k_hi)
+        keep = torch.zeros(self.n_vis, dtype=torch.bool, device=score.device)
+        top = torch.topk(score, k).indices                                              # Eq. 3
+        keep[top] = True
+        self._k, self._vis_hidden = k, ~keep
+        self.counts.append(k)
+        self.masses.append(mass)
+        if self.record_sets:
+            self.sets.append(torch.sort(top).values.cpu())
+
+    def hidden(self, layer, pos0, n, L, device):
+        """The tokens this decode step dropped, for its own query, from the start layer on."""
+        if layer < self.start_layer or pos0 < self.P or self._k >= self.n_vis:
+            return None
+        return self.P, self._hidden_vector(L, device, self._vis_hidden), self.vs
+
+    def visible_fraction(self, step: int) -> float:
+        return 1.0 if step < 1 else self._k / self.n_vis
+
+    def summary(self):
+        """The policy's summary, with VisionPulse's settings and the mean share it kept over the pruned steps."""
+        out = super().summary()
+        steps = len(self.counts)
+        out.update(vp_anchor_layer=self.anchor_layer, vp_start_layer=self.start_layer, vp_tau=self.tau,
+                   vp_keep_min=self.keep_min, vp_keep_max=self.keep_max, vp_steps=steps,
+                   vp_share=round(sum(self.counts) / steps / self.n_vis, 6) if steps else None,
+                   vp_mass_mean=round(sum(self.masses) / steps, 5) if steps else None)
+        return out
+
+
+class ImageOff(MaskPolicy):
+    """Hide the whole image from layer from_layer on, from decode step from_step on. With from_step=1 the prompt
+    sees the image, so this is VisionPulse with a budget of zero (E030)."""
+    name = "image_off"
+
+    def __init__(self, visual: Tuple[int, int], prompt_len: int, from_layer: int, from_step: int = 1):
+        super().__init__(visual, prompt_len)
+        if int(from_layer) < 0 or int(from_step) < 0:
+            raise ValueError("from_layer and from_step must be >= 0")
+        self.from_layer, self.from_step = int(from_layer), int(from_step)
+        self.row_from = self.P - 1 + self.from_step
+        self.count_layer = self.from_layer
+
+    def hidden(self, layer, pos0, n, L, device):
+        if layer < self.from_layer or pos0 + n - 1 < self.row_from:
+            return None
+        every = torch.ones(self.n_vis, dtype=torch.bool, device=device)
+        return self.row_from, self._hidden_vector(L, device, every), self.vs
+
+    def visible_fraction(self, step: int) -> float:
+        return 0.0 if step >= self.from_step else 1.0
 
 
 class RegionMask(MaskPolicy):

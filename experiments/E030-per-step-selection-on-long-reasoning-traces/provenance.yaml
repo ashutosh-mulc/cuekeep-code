@@ -1,0 +1,18 @@
+# Exported with `python scripts/export_provenance.py`. Keep it honest: ARS integrity gates check claims against it.
+experiment_id: "E030"
+title: "Per step selection on long reasoning traces (gate G30)"
+description: "VisionPulse against choosing once at the same budget and layers, with and without a pruned prompt, on MathVerse Vision Dominant."
+repro_lock: null
+repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per condition in runs/E030-per-step-selection-on-long-reasoning-traces/<condition>/."
+planned_vs_executed:
+  - planned: "13 conditions (7 on Qwen Thinking, 6 on GLM Thinking) on 150 MathVerse test problems, and the G30 verdict"
+    executed: false
+    skip_reason: "pre-registered and built 2026-12-26, not run. Held by G29 and cost approval"
+  - planned: "q-dstpbudget: FastV at DSTP's budget from E025 (reported)"
+    executed: false
+    skip_reason: "needs E025's finished dstp run"
+negative_results: []
+known_limitations:
+  - "Greedy decoding, not the paper's sampling at temperature 0.7."
+  - "One greedy run per condition. Long traces do not repeat exactly (Q26)."
+  - "VisionPulse is reimplemented from the paper, because its code is not released."

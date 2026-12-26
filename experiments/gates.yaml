@@ -385,3 +385,22 @@ gates:
     status: pending
     note: Pre-registered 2026-12-25, before any run. The human approved the cutoffs. A cost is large if its
       95 % CI is wholly above 10 points and small if wholly below 15, with 200 items per benchmark.
+  G29:
+    title: Does our VisionPulse reproduce the paper's ChartQA result on Qwen3-VL-4B-Thinking?
+    experiment: E029-visionpulse-reimplementation-check-on-chartqa
+    unlocks:
+    - E030
+    status: pending
+    note: Pre-registered 2026-12-26, before any run. The thresholds are the agent's proposals, for the
+      human to review. Passes if VisionPulse stays within 8 (10 %) and 10 (5 %) points of the full model
+      and hiding the image from layer 17 on costs at least 20 points, on 100 ChartQA questions. FastV
+      is reported and does not decide.
+  G30:
+    title: On long MathVerse traces, what does VisionPulse's choice at every step add at a matched budget?
+    experiment: E030-per-step-selection-on-long-reasoning-traces
+    unlocks:
+    - claims about per step selection and current pruning methods in the paper
+    status: pending
+    note: Pre-registered 2026-12-26, before any run. Passes when the comparison is readable (all deciding
+      arms finished, budgets within 0.01, the image matters after layer 17). The labels for Q1 to Q3 are
+      results either way. About 80 job-hours for Qwen, so the human approves it first.

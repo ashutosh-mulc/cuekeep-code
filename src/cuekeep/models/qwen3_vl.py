@@ -6,7 +6,9 @@ generate() indentation bug is fixed.
 
 Decoding follows the model's own generation config by default. For Qwen3-VL-4B-Thinking (checked
 2026-11-12) that means sampling with temperature 1.0, top_p 0.95 and top_k 20, with up to 40960 new tokens.
-The gate experiments set decoding to greedy, so that two conditions differ only by what they change."""
+The gate experiments set decoding to greedy, so that two conditions differ only by what they change. The
+"sample" mode draws tokens at the config's temperature, for a replication of a published setting (E029).
+top_p and top_k then come from the config, or from the model's generation config when the config has none."""
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
@@ -101,8 +103,14 @@ class Qwen3VLAdapter(VLMAdapter):
         mode = self.cfg.get("decoding", "model_default")
         if mode == "greedy":
             gen.update(do_sample=False, temperature=None, top_p=None, top_k=None)
+        elif mode == "sample":
+            t = self.cfg.get("temperature")
+            if t is None or float(t) <= 0:
+                raise ValueError("decoding: sample needs model.temperature > 0")
+            gen.update(do_sample=True, temperature=float(t))
+            gen.update({k: self.cfg[k] for k in ("top_p", "top_k") if self.cfg.get(k) is not None})
         elif mode != "model_default":
-            raise ValueError(f"decoding must be model_default or greedy, got {mode!r}")
+            raise ValueError(f"decoding must be model_default, greedy or sample, got {mode!r}")
         gen.update(gen_kwargs)
         if seed is not None:
             torch.manual_seed(seed)

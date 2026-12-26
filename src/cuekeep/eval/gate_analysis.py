@@ -1116,3 +1116,7 @@ ANALYZERS.update(_POSITIONS)
 from .frozen_analysis import ANALYZERS as _FROZEN  # noqa: E402  (G28: E028)
 
 ANALYZERS.update(_FROZEN)
+
+from .visionpulse_analysis import ANALYZERS as _VISIONPULSE  # noqa: E402  (G29, G30: E029, E030)
+
+ANALYZERS.update(_VISIONPULSE)

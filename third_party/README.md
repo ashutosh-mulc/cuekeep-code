@@ -11,6 +11,6 @@ Checkouts used as references live in `third_party/src/` (gitignored).
 | ShadowKV | github.com/ByteDance-Seed/ShadowKV | Apache-2.0 | — | Port: landmark selection, gather + async H2D pattern | todo |
 | NVIDIA kvpress | github.com/NVIDIA/kvpress | check | — | SnapKV / KVzip scoring for eviction baselines | todo |
 | Quest | github.com/mit-han-lab/Quest | check | — | Reference for min/max page scoring (reimplemented) | todo |
-| VLMEvalKit | github.com/open-compass/VLMEvalKit | Apache-2.0 | — (set by setup_server.sh) | Eval harness | todo |
+| VLMEvalKit | github.com/open-compass/VLMEvalKit | Apache-2.0 | `fb1923f48a6246a423303ca155158314197fa8eb` (2026-12-25) | `relaxed_correctness` from `vlmeval/dataset/utils/vqa_eval.py` (which follows pix2struct's metric) reproduced as `vlmeval_relaxed` in `src/cuekeep/eval/wherewhat_scoring.py`, so that E029 judges ChartQA as the VisionPulse paper did. E029 does not install or run the kit | for E029 |
 | Vortex | github.com/Infini-AI-Lab/vortex_torch | Apache-2.0 | — | Optional serving port (M4) | later |
 | VLM2-Bench | github.com/vlm2-bench/VLM2-Bench | Apache-2.0 (code; the HF dataset's license not checked) | `7624b77` (2025-05-20; still HEAD on 2026-11-15) | No code copied. `legacy/vlm2_gate0/run_gate0.sh` runs the official eval scripts from a clone (`BENCH`), and `vlm2_native.py` mirrors its Qwen test script's prompt | reference |

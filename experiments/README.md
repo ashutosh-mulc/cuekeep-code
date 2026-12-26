@@ -58,4 +58,6 @@ All results so far, with the numbers and caveats, are collected in [research/res
 | [E026](E026-second-model-8b/) | The main findings on Qwen3-VL-8B-Thinking (150 problems) | G27 | itself | ✓ G27 passed (`replicates`), 2026-12-25 | On the 8B: full 63.3, FastV 33 % 47.3, image hidden from the trace 28.7. Schedule 64.0 against 54.7 for FastV at its budget, on 150 fresh problems | 2026-12-23 |
 | [E027](E027-position-ids-after-fastv-original-vs-renumbered/) | Position IDs after FastV pruning: original vs renumbered (finding study) | — (no gate) | — | ☐ pre-registered, built, not run | — | 2026-12-23 |
 | [E028](E028-frozen-at-the-prompt-benchmark-or-model/) | Is grounding frozen at the prompt? Benchmark or model (Instruct and Thinking on MMStar and MathVerse) | G28 | itself | ☐ pre-registered, built, not run | — | 2026-12-25 |
+| [E029](E029-visionpulse-reimplementation-check-on-chartqa/) | VisionPulse reimplementation check on ChartQA (against FastV and the full model) | G29 | itself | ☐ pre-registered, built, not run | — | 2026-12-26 |
+| [E030](E030-per-step-selection-on-long-reasoning-traces/) | Per step selection against choosing once, at a matched budget, on long MathVerse traces | G30 | G29 + cost approval | ☐ pre-registered, built, not run | — | 2026-12-26 |
 <!-- index:end -->

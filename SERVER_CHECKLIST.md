@@ -56,6 +56,34 @@ Not before the laptop has pushed it and `./ck dryrun E028` has passed there.
 | ☐ | `git pull`, then `./ck smoke E028 --gpus 0`, and send the report. It shows how long the traces are | not measured |
 | ☐ | Wait for the human's go-ahead on the cost, then `./ck run E028 --gpus 0` and `./ck report E028` | Qwen Thinking on MathVerse about 8 h, the rest not measured |
 
+**After E028, or on a card it does not use:** E029 and then E030, the comparison with VisionPulse
+([decisions/0019](research/decisions/0019-reimplement-visionpulse.md)). Not before the laptop has pushed them and
+`./ck dryrun E029 E030` has passed there.
+
+| | Step | Time |
+|---|---|---|
+| ☐ | `git pull`, `uv sync`, then `./ck dryrun E029 E030` | minutes |
+| ☐ | `./ck smoke E029 --gpus 0`, then `./ck report E029` and send it | not measured |
+| ☐ | `./ck run E029 --gpus 0`, then `./ck report E029`. It checks our VisionPulse on ChartQA against the paper | not measured, a rough estimate is 12 job-hours |
+| ☐ | Stop here. E030 waits for the laptop to record G29 as passed in `experiments/gates.yaml` and push it, and for the human's go-ahead on its cost | |
+| ☐ | `git pull`, `./ck smoke E030 --gpus 0`, then `./ck report E030` and send it | not measured |
+| ☐ | `./ck run E030 --gpus 0`, then `./ck report E030` | about 80 job-hours for the Qwen conditions (an estimate from E025's), GLM not measured |
+
+- **G29** passes when VisionPulse is within 8 points of the full model at 10 % and within 10 points at 5 %, and hiding the
+  image from layer 17 on costs at least 20 points. FastV is reported only. `analysis.md` prints the verdict. The laptop records it.
+- **If G29 fails, do not start E030.** Send the report. For `does_not_replicate`, one rerun with a later first pruned layer
+  is fixed in E029's README, and the laptop sends the command for it. `uninformative` gets no rerun. The human decides.
+- E030 decodes greedily. E029 samples at temperature 0.7, as the paper does, so two runs of E029 need not agree.
+- If `q-vp10` of E030 is started over with `--fresh`, start `q-stepk`, `q-oncek` and `q-prefillk` over too, because their
+  budgets come from it. The GLM conditions likewise.
+- The E030 smoke needs G29 in the ledger. A smoke run writes into its own folder and does not see E029's analysis.
+- `q-dstpbudget` in E030 reads E025's `dstp` run and is not part of `./ck run E030`. Once E025's `dstp` has finished, run
+  `./ck run E030 --gpus 0 --only q-dstpbudget`, then `./ck report E030`. The analysis is then rewritten with it.
+- A failed GLM condition holds back the analysis although GLM decides nothing. If only `g-` conditions failed, run
+  `./ck analyze E029` (or `E030`), then `./ck report`.
+- Memory: about 14 GB per Qwen condition and about 22 GB per GLM condition (estimates). With three jobs, give the run
+  the card alone.
+
 Step 0, only if git refuses the pull. These keep the edits made on this machine:
 
 ```bash

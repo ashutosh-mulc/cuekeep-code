@@ -1,0 +1,15 @@
+# Exported with `python scripts/export_provenance.py`. Keep it honest: ARS integrity gates check claims against it.
+experiment_id: "E029"
+title: "VisionPulse reimplementation check on ChartQA (gate G29)"
+description: "Our reimplementation of VisionPulse (Xu et al., ICML 2026) against FastV and the full model on 100 ChartQA test questions, with the paper's decoding settings."
+repro_lock: null
+repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per condition in runs/E029-visionpulse-reimplementation-check-on-chartqa/<condition>/."
+planned_vs_executed:
+  - planned: "10 conditions (Qwen Thinking: full, VisionPulse 10 and 5 %, no image from layer 17, FastV 10 and 5 %. GLM Thinking: full, VisionPulse 10 %, no image from layer 19, FastV 10 %) on 100 questions, and the G29 verdict"
+    executed: false
+    skip_reason: "pre-registered and built 2026-12-26, not run"
+negative_results: []
+known_limitations:
+  - "VisionPulse is reimplemented from the paper, because its code is not released."
+  - "100 sampled questions, not the full test set, and one sampled run per condition."
+  - "The paper does not state top_p, top_k, the layer numbering or how the budget is rounded (decisions/0019)."

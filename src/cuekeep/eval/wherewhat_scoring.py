@@ -19,6 +19,9 @@ chartqa     pix2struct's relaxed accuracy: a number within 5 % of the reference,
             case. If that fails and the reference is a number, the only number in the answer is tried, so
             units, currency signs and a % sign do not matter. A final full stop is ignored in text answers.
             "official" holds pix2struct's own result, without these additions.
+            A ChartQA row also holds "vlmeval_correct", VLMEvalKit's relaxed accuracy on the whole answer with no
+            extraction of a short answer. E029 compares with a paper that was scored this way. GLM rows are the
+            one exception: there the content of GLM's answer box is matched, when it gives one.
 
 Version 2 (2026-12-22) fixed two ChartQA mistakes: "56.6%" did not match 56.6, and "U.S." did not match
 itself. The Thinking model writes % more often than Instruct, so the error was uneven across models. It also
@@ -228,6 +231,19 @@ def _magnitude(text: str) -> Optional[float]:
         return None
 
 
+def vlmeval_relaxed(gold: str, answer: str, max_relative_change: float = 0.05) -> bool:
+    """VLMEvalKit's relaxed_correctness (vlmeval/dataset/utils/vqa_eval.py, commit fb1923f, Apache-2.0), applied as
+    its ChartQA evaluation applies it, to the stripped prediction. Unlike relaxed_correct above, a zero target
+    needs a zero prediction."""
+    prediction, target = str(answer).strip(), str(gold)
+    p, t = _to_float(prediction), _to_float(target)
+    if p is not None and t is not None:
+        if t == 0:
+            return p == 0
+        return abs(p - t) / abs(t) <= max_relative_change
+    return prediction.lower() == target.lower()
+
+
 def score_chartqa(ans: Optional[str], gold: str, tol: float = 0.05) -> Dict[str, Any]:
     """Score a chart answer. `official` is pix2struct's relaxed accuracy, where numbers may differ by 5 %. `correct`
     also accepts a numeric gold when the answer holds exactly one number that matches it (with or without a
@@ -260,7 +276,10 @@ LAST_CHANGE = {"refcoco": 1, "countbench": 1, "textvqa": 2, "chartqa": 2}
 
 def item_from_row(r: Dict[str, Any]) -> Dict[str, Any]:
     """The scorer's view of an item, rebuilt from a stored results row (not RefCOCO, which needs the image size)."""
-    return {"row_extra": {"dataset": r["dataset"]}, "answer": r["gold"],
+    extra = {"dataset": r["dataset"]}
+    if r.get("answer_format"):
+        extra["answer_format"] = r["answer_format"]
+    return {"row_extra": extra, "answer": r["gold"],
             "answer_whole": r.get("answer_whole", r.get("model_key") == "instruct")}
 
 
@@ -293,11 +312,15 @@ def score_wherewhat(item: Dict[str, Any], text: str) -> Dict[str, Any]:
     if ds == "countbench":
         return score_countbench(ans, item["answer"])
     if ds == "chartqa":
-        return score_chartqa(ans, item["answer"])
+        gold = str(item["answer"]).strip()
+        whole = ans
+        if ans and (item.get("row_extra") or {}).get("answer_format") == "glm":
+            whole = last_boxed(ans) or ans        # GLM marks its final answer with a box (see answer_format)
+        return {**score_chartqa(ans, gold), "vlmeval_correct": bool(whole) and vlmeval_relaxed(gold, whole)}
     raise ValueError(f"score_wherewhat: unknown dataset {ds!r}")
 
 
 __all__ = ["SCORER_VERSION", "answer_text", "short_answer", "parse_box", "box_iou", "vqa_normalize", "vqa_accuracy",
            "vqa_matches", "parse_count",
-           "relaxed_correct", "score_wherewhat", "score_refcoco", "score_textvqa", "score_countbench",
+           "relaxed_correct", "vlmeval_relaxed", "score_wherewhat", "score_refcoco", "score_textvqa", "score_countbench",
            "score_chartqa", "LAST_CHANGE", "item_from_row", "needs_rescoring", "rescore_row"]
