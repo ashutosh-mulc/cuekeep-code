@@ -5,8 +5,19 @@ repro_lock: null
 repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment are recorded per condition in runs/E025-protect-the-opening-main/<condition>/."
 planned_vs_executed:
   - planned: "6 conditions on 300 MathVerse test problems, `./ck analyze`"
-    executed: false
-    skip_reason: "Not run yet: pre-registered and dry-run tested on 2026-12-23."
-negative_results: []
+    executed: true
+    result_file: "experiments/E025-protect-the-opening-main/results/analysis.md"
+  - planned: "Amendment 3: contrast C, the D1 reading and A by thirds of trace length, analysis only"
+    executed: true
+    result_file: "experiments/E025-protect-the-opening-main/results/analysis_with_d1.md"
+  - planned: "Audit and exploratory follow-ups decided after the results (2026-12-28, not pre-registered): rescoring, image share per row, gain split by finished traces, loops among unfinished traces"
+    executed: true
+    result_file: "experiments/E025-protect-the-opening-main/results/exploratory.md"
+negative_results:
+  - "Second test unresolved: sched256 - prompt-matched +4.7 [0.0, 9.7], p 0.087. D1 is not_separated."
+  - "DSTP's gain over FastV 33 % is not shown: +3.7 [-0.7, 8.0] at 8,192 tokens."
 known_limitations:
   - "One model and one benchmark; tokens are hidden by masks, so no memory or speed is measured."
+  - "The gain over matched FastV is mostly fewer unfinished traces (exploratory)."
+  - "Amendment 3 was committed about two hours after the run ended on the server, before any result reached the repository."
+  - "Conditions were interrupted and resumed on several pods, all at 4f4a50f. The server had local changes that the report does not list."

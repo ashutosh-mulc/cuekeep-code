@@ -3,6 +3,9 @@
 **Status, 2026-12-26: step 1 is approved by the human and registered (E025's Amendment 3 and E031). Everything after step 1 is a
 proposal: not approved, not built.** This file is not a pre-registration. The experiments' own READMEs are.
 
+**Read on 2026-12-28:** E025's D1 is `not_separated`. By the tables below that means E034 and E030 next, not E033. E031
+(D2, D3) is unchanged.
+
 ## The claim under test
 
 > In a thinking VLM the image matters most at the start of the reasoning. At one budget, keep it whole for the prompt and the

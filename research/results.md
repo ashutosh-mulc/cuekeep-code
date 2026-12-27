@@ -6,7 +6,7 @@
 > G14's verdict (`spread`) does not change. E010 can only be rescored on the server (`SERVER_CHECKLIST.md`, step 1;
 > not reported back yet). Do not quote any of them before that.
 
-_Last updated: 2026-12-25, from the server runs decoded up to that date._
+_Last updated: 2026-12-28, from the server runs decoded up to that date._
 
 This is the one place to read what has run and what it showed. It aims to answer without re-decoding or
 re-analysing anything.
@@ -37,6 +37,7 @@ re-analysing anything.
 | [E021](../experiments/E021-early-cutoff-detector-window-sweep/) | G22 | Does DSTP's score react when the image is hidden early, where it matters? | ✗ **Fail** (`flat`): AUROC 0.475 early, 0.498 late | Recorded 2026-12-25 |
 | [E023](../experiments/E023-where-what-noise-floor/) | G24 | Are the where/what thresholds above rerun noise? | ✓ **Pass** (`above_noise`), for rerun noise only | Recorded 2026-12-24 |
 | [E024](../experiments/E024-protect-the-opening-gate/) | G25 | Does the whole image for the prompt and first 256 steps beat even pruning at the same budget? | ✓ **Pass** (`go`): 69.0 against 55.0, +14.0 [4.0, 24.0], 100 dev problems | Recorded 2026-12-24 |
+| [E025](../experiments/E025-protect-the-opening-main/) | G26 | The schedule against FastV at its budget, 300 fresh problems | ✓ **Pass** (`schedule_wins`): 56.0 against 49.0; D1 `not_separated` | Recorded 2026-12-28 |
 | [E026](../experiments/E026-second-model-8b/) | G27 | Do FastV's cost and the need for the image during the trace hold on the 8B model? | ✓ **Pass** (`replicates`): full 63.3, FastV 33 % 47.3, image hidden from the trace 28.7 (150 problems) | Recorded 2026-12-25 |
 | E001, E002, E004, E006 | G2, G6, G4, G7 | Paging fidelity, full-model reference, paging pilot | — | Dropped (0009); never run on real data |
 | E007 | G8, G9 | Attention vs causal reliance per decode step | — | Not built; candidate after G14 |
@@ -567,6 +568,27 @@ Scorer version 2 (decision 0014). Under version 1, as run on the server, ChartQA
 - **Not shown yet:** whether the prompt or the first steps do it, and whether it holds on fresh problems (E025).
 - **Files:** `experiments/E024-protect-the-opening-gate/results/` (analysis, `exploratory.md`, 2 runs).
 
+## E025: the schedule on 300 fresh problems (G26) ✓
+
+- **Used to:** test the schedule against FastV at the same visible budget on problems no run had used, and to separate the
+  unpruned prompt from the first 256 steps. Thinking 4B, MathVerse, read at 8,192 tokens.
+- **Runs:** `runs/E025-protect-the-opening-main/<condition>/`, 2026-12-23 to 26, commit `4f4a50f` with local changes.
+
+| | full | schedule | prompt whole, then FastV | DSTP | FastV, schedule's budget | FastV 33 % |
+|---|---|---|---|---|---|---|
+| accuracy % | 59.7 | 56.0 | 51.3 | 51.3 | 49.0 | 47.7 |
+| traces finished % | 78.7 | 78.3 | 72.0 | 75.7 | 72.0 | 73.0 |
+| visible image share | 1.000 | 0.421 | 0.423 | 0.386 | 0.423 | 0.333 |
+
+- **Verdict: `schedule_wins`; G26 passed.** Schedule − FastV at its budget is +7.0 [2.3, 11.7], p 0.0065.
+- **D1: `not_separated`.** Schedule − prompt-matched is +4.7 [0.0, 9.7], p 0.087, so the prompt and the first steps are not
+  told apart.
+- **Exploratory:** most of the gain is fewer unfinished traces (on problems both finish, 143 against 137). Loops among
+  unfinished traces: schedule 17, matched FastV 35, full 17. The 8B runs (E026) do not show this.
+- **Not shown:** that the schedule matches the full image (3.7 points below, interval to 7.7), a DSTP gain, or any speed or
+  memory saving.
+- **Files:** `experiments/E025-protect-the-opening-main/results/` (analysis, `analysis_with_d1.md`, `exploratory.md`, 6 runs).
+
 ## E026: the main findings on the 8B model (G27) ✓
 
 - **Used to:** check that FastV's cost and the need for the image during the trace hold on Qwen3-VL-8B-Thinking. 150
@@ -629,7 +651,8 @@ Scorer version 2 (decision 0014). Under version 1, as run on the server, ChartQA
    These differences are larger than rerun noise (G24), but the 3-point TextVQA rule is within item-sampling error.
 6. **Does it matter when in the trace the budget is spent? (G25)** On 100 dev problems, yes: the whole image for the prompt
    and first 256 steps, then FastV, scores 69.0 against 55.0 for FastV spread evenly at the same budget. E026 repeats it on the 8B model
-   and 150 fresh problems (64.0 against 54.7). E025 is the registered test, and it separates the prompt from the opening.
+   and 150 fresh problems (64.0 against 54.7). On 300 fresh problems (G26) it holds at +7.0 (56.0 against 49.0),
+   but the prompt is not told apart from the opening (D1 `not_separated`).
 
 ## Open decisions (human)
 

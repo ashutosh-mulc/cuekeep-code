@@ -49,7 +49,7 @@ the run early, do `./ck analyze E027` before the report.
 | ☑ | 3: E024, whole image for 256 steps, then FastV. **G25 passed** (recorded 2026-12-24). Do not rerun | done |
 | ☑ | 4: E019, DivPrune and Downsample. **G20 failed**, `budget` (recorded 2026-12-24). Do not rerun | done |
 | ☑ | 5: E015, DSTP rerun. **G16 stays failed** (recorded 2026-12-24). Do not rerun. One folder to rename, below | done |
-| ☐ | 6: `./ck smoke E025 --gpus 0`, then `./ck run E025 --gpus 0`: the main run. Released: E024 passed. Four conditions at a time, so give it the card alone | 40 h |
+| ☑ | 6: E025, the main run. **G26 passed** (recorded 2026-12-28). Do not rerun | done |
 | ☑ | 7: E026, the 8B model. **G27 passed** (recorded 2026-12-25). Do not rerun | done |
 | ☑ | 8: E021, early image cutoffs. **G22 failed**, `flat` (recorded 2026-12-25). Do not rerun | done |
 

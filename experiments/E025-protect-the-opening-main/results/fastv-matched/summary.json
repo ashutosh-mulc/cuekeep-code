@@ -1,0 +1,17 @@
+{
+  "condition": "fastv-matched",
+  "kind": "fastv",
+  "keep_ratio": 0.4232,
+  "n": 300,
+  "accuracy": 0.5266666666666666,
+  "hit_cap_rate": 0.18666666666666668,
+  "think_closed_rate": 0.82,
+  "mean_output_tokens": 6133.096666666666,
+  "mean_visible_visual_frac": 0.4227379,
+  "generation_hours": 23.294434444444448,
+  "wall_clock_hours_this_attempt": 13.516145481732156,
+  "attempts": [
+    1,
+    2
+  ]
+}

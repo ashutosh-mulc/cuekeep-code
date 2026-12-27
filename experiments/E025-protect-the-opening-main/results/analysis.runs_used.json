@@ -1,0 +1,8 @@
+{
+  "vd/dstp": "runs/E025-protect-the-opening-main/dstp",
+  "vd/fastv-matched": "runs/E025-protect-the-opening-main/fastv-matched",
+  "vd/fastv33": "runs/E025-protect-the-opening-main/fastv33",
+  "vd/full": "runs/E025-protect-the-opening-main/full",
+  "vd/prompt-matched": "runs/E025-protect-the-opening-main/prompt-matched",
+  "vd/sched256": "runs/E025-protect-the-opening-main/sched256"
+}

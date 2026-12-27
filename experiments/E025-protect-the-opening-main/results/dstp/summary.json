@@ -1,0 +1,18 @@
+{
+  "condition": "dstp",
+  "kind": "dstp",
+  "keep_ratio": 0.333,
+  "n": 300,
+  "accuracy": 0.5633333333333334,
+  "hit_cap_rate": 0.12666666666666668,
+  "think_closed_rate": 0.8766666666666667,
+  "mean_output_tokens": 5687.973333333333,
+  "mean_visible_visual_frac": 0.3857850666666666,
+  "generation_hours": 25.77548,
+  "wall_clock_hours_this_attempt": 16.9522368686729,
+  "attempts": [
+    1,
+    2,
+    3
+  ]
+}

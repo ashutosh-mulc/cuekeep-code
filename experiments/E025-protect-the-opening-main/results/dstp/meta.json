@@ -1,0 +1,85 @@
+{
+  "exp_id": "E025-protect-the-opening-main",
+  "name": "dstp",
+  "tag": null,
+  "started": "2026-12-23T22:16:43",
+  "attempts": [
+    {
+      "n": 1,
+      "started": "2026-12-23T22:16:43",
+      "host": "<job-host>",
+      "pid": 1328951,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E025-protect-the-opening-main/config.gate.yaml",
+        "dstp",
+        "--prefix",
+        "",
+        "--override-gates",
+        "G25: gate/pass true in runs/E024-protect-the-opening-gate/analysis (the ledger is updated on the laptop)"
+      ],
+      "git_sha": "4f4a50f4c3f0210c1dc459ad8b3006966bc4a75d",
+      "git_dirty": true,
+      "status": "running",
+      "loaded": "2026-12-23T22:17:00"
+    },
+    {
+      "n": 2,
+      "started": "2026-12-24T11:11:54",
+      "host": "<job-host>",
+      "pid": 2529,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E025-protect-the-opening-main/config.gate.yaml",
+        "dstp",
+        "--prefix",
+        "",
+        "--override-gates",
+        "G25: gate/pass true in runs/E024-protect-the-opening-gate/analysis (the ledger is updated on the laptop)"
+      ],
+      "git_sha": "4f4a50f4c3f0210c1dc459ad8b3006966bc4a75d",
+      "git_dirty": true,
+      "status": "running",
+      "loaded": "2026-12-24T11:12:11"
+    },
+    {
+      "n": 3,
+      "started": "2026-12-24T15:54:45",
+      "host": "<job-host>",
+      "pid": 1915,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E025-protect-the-opening-main/config.gate.yaml",
+        "dstp",
+        "--prefix",
+        "",
+        "--override-gates",
+        "G25: gate/pass true in runs/E024-protect-the-opening-gate/analysis (the ledger is updated on the laptop)"
+      ],
+      "git_sha": "4f4a50f4c3f0210c1dc459ad8b3006966bc4a75d",
+      "git_dirty": true,
+      "status": "ok",
+      "loaded": "2026-12-24T15:55:02",
+      "ended": "2026-12-25T08:52:11",
+      "seconds": 61046.3
+    }
+  ],
+  "git_sha": "4f4a50f4c3f0210c1dc459ad8b3006966bc4a75d",
+  "git_dirty": true,
+  "argv": [
+    "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+    "worker",
+    "<home>/Research/ICML2027/cuekeep-code/experiments/E025-protect-the-opening-main/config.gate.yaml",
+    "dstp",
+    "--prefix",
+    "",
+    "--override-gates",
+    "G25: gate/pass true in runs/E024-protect-the-opening-gate/analysis (the ledger is updated on the laptop)"
+  ],
+  "status": "ok",
+  "ended": "2026-12-25T08:52:11",
+  "seconds": 61046.3
+}

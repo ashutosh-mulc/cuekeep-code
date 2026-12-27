@@ -1,6 +1,6 @@
 # E025: Protect the opening of the trace: main run on 300 fresh problems
 
-- **Created:** 2026-12-23 · **Status:** ☐ pre-registered, released by G25 (2026-12-24) · **Gate:** G26
+- **Created:** 2026-12-23 · **Status:** ✓ G26 passed (`schedule_wins`), D1 `not_separated`, 2026-12-28 · **Gate:** G26
 - **Design:** the agent's, delegated by the human ([decisions/0016](../../research/decisions/0016-protect-the-opening.md)).
 
 ## Pre-registration (written 2026-12-23, before any run)
@@ -72,8 +72,66 @@ problem. Anything else is **not shown**.
 
 | Date | Conditions | Run | Notes |
 |---|---|---|---|
+| 2026-12-23 to 26 | all six, 300 problems each | `runs/E025-protect-the-opening-main/<condition>` | commit `4f4a50f` with local changes. Interrupted and resumed on several pods, `fastv33` once after a GPU memory error. Curated in `results/` |
 
 ## Results
 
+Tables at 8,192 tokens, where the gate is read. The server's analysis is [results/analysis.md](results/analysis.md); the same
+with D1 and the thirds table is [results/analysis_with_d1.md](results/analysis_with_d1.md). Audit and follow-ups:
+[results/exploratory.md](results/exploratory.md).
+
+| condition | accuracy % | traces finished % | mean visible image share |
+|---|---|---|---|
+| `full` | 59.7 | 78.7 | 1.000 |
+| `sched256` | 56.0 | 78.3 | 0.421 |
+| `prompt-matched` | 51.3 | 72.0 | 0.423 |
+| `dstp` | 51.3 | 75.7 | 0.386 |
+| `fastv-matched` | 49.0 | 72.0 | 0.423 |
+| `fastv33` | 47.7 | 73.0 | 0.333 |
+
+| paired difference, points | [95 % CI] | gained / lost | McNemar p | read as |
+|---|---|---|---|---|
+| A: `sched256` − `fastv-matched` | +7.0 [2.3, 11.7] | 38 / 17 | 0.0065 | decides G26: **shown** |
+| B: `sched256` − `prompt-matched` | +4.7 [0.0, 9.7] | 36 / 22 | 0.087 | second test: **not shown** |
+| C: `prompt-matched` − `fastv-matched` | +2.3 [−1.7, 6.3] | 21 / 14 | 0.31 | not shown |
+| `sched256` − `fastv33` | +8.3 [3.0, 13.7] | 49 / 24 | 0.0046 | estimate |
+| `full` − `sched256` | +3.7 [−0.3, 7.7] | 24 / 13 | 0.099 | not shown |
+| `dstp` − `fastv33` | +3.7 [−0.7, 8.0] | 27 / 16 | 0.13 | not shown |
+
+**D1 (Amendment 3): `not_separated`.** The schedule beats even pruning. Whether the unpruned prompt or the first 256 steps
+give the gain is not settled.
+
+At its own 16,384-token cap the accuracies are 63.7 (full), 60.3 (schedule), 56.3 (prompt-matched and DSTP), 52.7
+(matched) and 51.7 (FastV 33 %). The registered reading is at 8,192.
+
+**By thirds of the full run's trace length** (descriptive, decides nothing), `sched256` − `fastv-matched`: +13.0 [6, 20],
++11.0 [3, 19], −3.0 [−12, 6]. The schedule's visible share is 0.510, 0.397 and 0.362 against 0.42 for the control.
+
+**Audit:** all 1,800 items rescore from their raw outputs to the stored verdict. Every row shows the image share its
+condition should give. No problem is shared with the dev sets of E013 or E024. E026's 150 problems are among the 300.
+
+**Exploratory** ([exploratory.py](exploratory.py), decided after the data):
+- **The gain is mostly fewer unfinished traces.** On the 198 problems both finish, the schedule solves 143 and matched
+  FastV 137 (p 0.26). This differs from E024 and E026, where most of the gain was different answers.
+- **Loops.** Unfinished traces that repeat themselves: full 17, schedule 17, prompt-matched 28, matched FastV 35,
+  FastV 33 % 29. Schedule against matched, paired, p 0.0064. Same direction on E024's dev problems (3 against 5). **Not on
+  the 8B** (E026), where loops are rare (1 to 4 per condition).
+- **More image on short traces does not explain it alone.** In the middle third the schedule saw less image than the
+  control and still gained 11 points.
+- **The opening matches the full run:** median shared text of 704 characters for the schedule, about 110 to 120 for the two
+  controls.
+
 ## Gate decision
-Not decided.
+**G26 PASSED** (2026-12-28): `schedule_wins`.
+
+## Conclusion
+- At one visible budget, keeping the image whole for the prompt and the first 256 steps beats spreading it evenly, on 300
+  problems no earlier run had used.
+- **Not shown:** that the first 256 steps do it rather than the unpruned prompt. Under the approved plan this reads as "keep
+  prompt and opening whole, cause open".
+- The schedule's gap to the full image (3.7 points) is not resolved. The interval allows up to 8.
+- **Limits:**
+  - One model (the 8B result is the same family) and one benchmark with small images.
+  - Masks only: no memory or time is saved or measured.
+  - Amendment 3 was written before any result reached the repository. By the server's clock the run had ended about two
+    hours earlier.

@@ -361,9 +361,15 @@ gates:
     experiment: E025-protect-the-opening-main
     unlocks:
     - a recommendation to spend the budget on the opening
-    status: pending
-    note: Pre-registered 2026-12-23, before any run (decision 0016, delegated by the human). Passes if
-      the 95 % CI of sched256 - fastv-matched is above 0 and McNemar p < 0.05 at 8,192 tokens.
+    status: passed
+    note: 'Verdict schedule_wins at 8,192 tokens, n = 300 fresh problems: sched256 56.0 against fastv-matched
+      49.0, +7.0 [2.3, 11.7], 38 gained / 17 lost, McNemar p 0.0065, budgets within 0.0004. Second test
+      unresolved: sched256 - prompt-matched +4.7 [0.0, 9.7], p 0.087. Amendment 3 D1: not_separated. All
+      1,800 items rescore on the laptop. Exploratory: on the 198 problems both finish it is 143 against
+      137, so the gain is mostly fewer unfinished traces.'
+    evidence: runs/E025-protect-the-opening-main/analysis
+    decided_by: agent
+    decided: '2026-12-28'
   G27:
     title: Do the main findings hold on Qwen3-VL-8B-Thinking?
     experiment: E026-second-model-8b
@@ -383,8 +389,8 @@ gates:
     unlocks:
     - a claim about thinking models against arXiv 2612.18988
     status: pending
-    note: Pre-registered 2026-12-25, before any run. The human approved the cutoffs. A cost is large if its
-      95 % CI is wholly above 10 points and small if wholly below 15, with 200 items per benchmark.
+    note: Pre-registered 2026-12-25, before any run. The human approved the cutoffs. A cost is large if
+      its 95 % CI is wholly above 10 points and small if wholly below 15, with 200 items per benchmark.
   G29:
     title: Does our VisionPulse reproduce the paper's ChartQA result on Qwen3-VL-4B-Thinking?
     experiment: E029-visionpulse-reimplementation-check-on-chartqa
@@ -410,6 +416,6 @@ gates:
     unlocks:
     - a statement of what the schedule needs, and whether to propose it as a method
     status: pending
-    note: Pre-registered 2026-12-26, after E025 had started and before any E025 result was read. Passes when
-      the two Qwen arms and E025's four reference runs are complete. D2 and D3 are findings either way, and
-      GLM is reported only. About 60 job-hours (estimate), so the human approves it first.
+    note: Pre-registered 2026-12-26, after E025 had started and before any E025 result was read. Passes
+      when the two Qwen arms and E025's four reference runs are complete. D2 and D3 are findings either
+      way, and GLM is reported only. About 60 job-hours (estimate), so the human approves it first.

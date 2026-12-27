@@ -1,0 +1,65 @@
+{
+  "exp_id": "E025-protect-the-opening-main",
+  "name": "fastv-matched",
+  "tag": null,
+  "started": "2026-12-25T04:59:22",
+  "attempts": [
+    {
+      "n": 1,
+      "started": "2026-12-25T04:59:22",
+      "host": "<job-host>",
+      "pid": 2386,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E025-protect-the-opening-main/config.gate.yaml",
+        "fastv-matched",
+        "--prefix",
+        "",
+        "--override-gates",
+        "G25: gate/pass true in runs/E024-protect-the-opening-gate/analysis (the ledger is updated on the laptop)"
+      ],
+      "git_sha": "4f4a50f4c3f0210c1dc459ad8b3006966bc4a75d",
+      "git_dirty": true,
+      "status": "running",
+      "loaded": "2026-12-25T04:59:47"
+    },
+    {
+      "n": 2,
+      "started": "2026-12-25T15:01:29",
+      "host": "<job-host>",
+      "pid": 1909,
+      "argv": [
+        "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+        "worker",
+        "<home>/Research/ICML2027/cuekeep-code/experiments/E025-protect-the-opening-main/config.gate.yaml",
+        "fastv-matched",
+        "--prefix",
+        "",
+        "--override-gates",
+        "G25: gate/pass true in runs/E024-protect-the-opening-gate/analysis (the ledger is updated on the laptop)"
+      ],
+      "git_sha": "4f4a50f4c3f0210c1dc459ad8b3006966bc4a75d",
+      "git_dirty": true,
+      "status": "ok",
+      "loaded": "2026-12-25T15:01:47",
+      "ended": "2026-12-26T04:32:46",
+      "seconds": 48677.3
+    }
+  ],
+  "git_sha": "4f4a50f4c3f0210c1dc459ad8b3006966bc4a75d",
+  "git_dirty": true,
+  "argv": [
+    "<home>/Research/ICML2027/cuekeep-code/src/cuekeep/cli.py",
+    "worker",
+    "<home>/Research/ICML2027/cuekeep-code/experiments/E025-protect-the-opening-main/config.gate.yaml",
+    "fastv-matched",
+    "--prefix",
+    "",
+    "--override-gates",
+    "G25: gate/pass true in runs/E024-protect-the-opening-gate/analysis (the ledger is updated on the laptop)"
+  ],
+  "status": "ok",
+  "ended": "2026-12-26T04:32:46",
+  "seconds": 48677.3
+}
