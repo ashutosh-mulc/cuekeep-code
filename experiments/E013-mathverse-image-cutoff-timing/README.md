@@ -234,8 +234,7 @@ same code. It matches the server's `summary.json` on all 125 values outside the 
 needs the token ids, which stay on the server, so its numbers are the server's. (2026-12-15: recomputed from
 the texts as well; identical, see below.)
 
-**2026-12-15: `./ck report E013`** (written on the workstation `<job-host>` on 2026-12-14 at 21:54, pasted in
-three parts and merged here):
+**2026-12-15: `./ck report E013`** (written on 2026-12-14 at 21:54):
 - **What is new:** each condition's `outputs.jsonl.gz` (the full texts, as `report.include_gz` asks), now in
   [results/](results/). The other 42 files are byte for byte the ones decoded on 2026-12-14.
 - **Still missing:** `run_config.json` and `config.yaml` in the condition folders.
