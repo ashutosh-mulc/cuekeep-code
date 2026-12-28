@@ -9,9 +9,10 @@ Decoding follows the model's own generation config by default. For Qwen3-VL-4B-T
 The gate experiments set decoding to greedy, so that two conditions differ only by what they change. The
 "sample" mode draws tokens at the config's temperature, for a replication of a published setting (E029).
 top_p and top_k then come from the config, or from the model's generation config when the config has none."""
+
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import torch
 
@@ -21,6 +22,7 @@ from .base import VisualSpan, VLMAdapter
 
 class Qwen3VLAdapter(VLMAdapter):
     """Qwen3-VL through transformers: loading, building inputs, finding the image tokens and generating."""
+
     def load(self) -> Qwen3VLAdapter:
         """Load the model and processor at the configured revision, and note the image token id and the end tokens."""
         from transformers import AutoModelForImageTextToText, AutoProcessor
@@ -31,7 +33,7 @@ class Qwen3VLAdapter(VLMAdapter):
             dtype=dtype,
             device_map=self.cfg.get("device_map", self.device),
             attn_implementation=self.cfg.get("attn_implementation", "sdpa"),
-            revision=self.cfg.get("revision"),      # None: the hub's current main
+            revision=self.cfg.get("revision"),  # None: the hub's current main
         ).eval()
         self.processor = AutoProcessor.from_pretrained(self.model_id, revision=self.cfg.get("revision"))
         self.merge = self.model.config.vision_config.spatial_merge_size
@@ -53,10 +55,13 @@ class Qwen3VLAdapter(VLMAdapter):
         return sum(p.numel() * p.element_size() for p in self.model.parameters())
 
     # ---- inputs
-    def build_inputs(self, image, question: str, system: Optional[str] = None,
-                     images_kwargs: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    def build_inputs(
+        self, image, question: str, system: str | None = None, images_kwargs: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         """`images_kwargs`: per-call image-processor settings (E019's Downsample lowers the minimum pixel count)."""
-        messages = [{"role": "user", "content": [{"type": "image", "image": image}, {"type": "text", "text": question}]}]
+        messages = [
+            {"role": "user", "content": [{"type": "image", "image": image}, {"type": "text", "text": question}]}
+        ]
         if system:
             messages.insert(0, self.system_message(system))
         extra = {"processor_kwargs": {"images_kwargs": images_kwargs}} if images_kwargs else {}
@@ -65,16 +70,16 @@ class Qwen3VLAdapter(VLMAdapter):
         )
         return inputs.to(self.model.device)
 
-    def system_message(self, system: str) -> Dict[str, Any]:
+    def system_message(self, system: str) -> dict[str, Any]:
         """The system prompt as a chat message."""
         return {"role": "system", "content": [{"type": "text", "text": system}]}
 
-    def visual_spans(self, inputs: Dict[str, Any]) -> List[VisualSpan]:
+    def visual_spans(self, inputs: dict[str, Any]) -> list[VisualSpan]:
         """The start, end and merged grid of every image in the prompt. It raises if the token count does not match
         the grid."""
         ids = inputs["input_ids"][0]
         pos = torch.where(ids == self.image_token_id)[0].tolist()
-        spans: List[VisualSpan] = []
+        spans: list[VisualSpan] = []
         if not pos:
             return spans
         # Split the image-token positions into contiguous runs, one run per image.
@@ -95,11 +100,11 @@ class Qwen3VLAdapter(VLMAdapter):
 
     # ---- generation
     @torch.inference_mode()
-    def generate(self, inputs: Dict[str, Any], seed: Optional[int] = None, **gen_kwargs) -> Dict[str, Any]:
+    def generate(self, inputs: dict[str, Any], seed: int | None = None, **gen_kwargs) -> dict[str, Any]:
         """Generate an answer for prepared inputs. Returns the text, the token ids, whether the token cap cut it
         off, and the time and memory it took."""
         max_new = int(self.cfg.get("max_new_tokens", 40960))
-        gen: Dict[str, Any] = {"max_new_tokens": max_new}
+        gen: dict[str, Any] = {"max_new_tokens": max_new}
         mode = self.cfg.get("decoding", "model_default")
         if mode == "greedy":
             gen.update(do_sample=False, temperature=None, top_p=None, top_k=None)
@@ -117,11 +122,11 @@ class Qwen3VLAdapter(VLMAdapter):
             if torch.cuda.is_available():
                 torch.cuda.manual_seed_all(seed)
 
-        tracker = PhaseTracker(self.model.device).start()       # measures CUDA only if the model is on a GPU
+        tracker = PhaseTracker(self.model.device).start()  # measures CUDA only if the model is on a GPU
         out = self.model.generate(**inputs, streamer=tracker, **gen)
-        if tracker.t_end is None:          # streamer.end() not called by this transformers version
+        if tracker.t_end is None:  # streamer.end() not called by this transformers version
             tracker.end()
-        new = out[0, inputs["input_ids"].shape[1]:]
+        new = out[0, inputs["input_ids"].shape[1] :]
         n_new = int(new.numel())
         truncated = n_new >= max_new and (n_new == 0 or int(new[-1]) not in self.eos_ids)
         return {

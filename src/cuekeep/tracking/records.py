@@ -6,23 +6,25 @@ complete records of the finished items.
 
 For each item the runner writes the .gz records first and the results.jsonl row last. An item counts as done
 only when its row is there."""
+
 from __future__ import annotations
 
 import gzip
 import json
 import zlib
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Tuple
+from typing import Any
 
-Record = Dict[str, Any]
+Record = dict[str, Any]
 
 
-def read_jsonl(path: Path) -> Tuple[List[Record], bool]:
+def read_jsonl(path: Path) -> tuple[list[Record], bool]:
     """Returns (records, clean). Reading stops at the first incomplete line, and clean is then False."""
     path = Path(path)
     if not path.exists():
         return [], True
-    out: List[Record] = []
+    out: list[Record] = []
     text = path.read_text()
     lines = text.split("\n")
     for i, line in enumerate(lines):
@@ -32,17 +34,17 @@ def read_jsonl(path: Path) -> Tuple[List[Record], bool]:
             out.append(json.loads(line))
         except json.JSONDecodeError:
             return out, False
-        if i == len(lines) - 1:                      # last line without its newline: written, but not finished
+        if i == len(lines) - 1:  # last line without its newline: written, but not finished
             return out, False
     return out, True
 
 
-def read_jsonl_gz(path: Path) -> Tuple[List[Record], bool]:
+def read_jsonl_gz(path: Path) -> tuple[list[Record], bool]:
     """(records, clean) for a gzip file of JSON lines, possibly several gzip members, possibly cut short."""
     path = Path(path)
     if not path.exists():
         return [], True
-    out: List[Record] = []
+    out: list[Record] = []
     try:
         with gzip.open(path, "rt") as fh:
             for line in fh:

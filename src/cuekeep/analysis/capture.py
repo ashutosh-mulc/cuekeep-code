@@ -13,15 +13,17 @@ layers it records, for each set of queries:
     other_out  [heads, P, d]   the weighted mean value of those keys
 and once per layer the image keys and values k and v [kvh, n_vis, d]. analysis/dumps.py turns these into
 dump units."""
+
 from __future__ import annotations
 
-from typing import Dict, Iterable, Optional, Tuple
+from collections.abc import Iterable
+from typing import Self
 
 import torch
 from torch import Tensor
 
 
-def _text_attention_modules(model) -> Dict[int, torch.nn.Module]:
+def _text_attention_modules(model) -> dict[int, torch.nn.Module]:
     """layer_idx -> attention module of the language model (not the vision tower)."""
     out = {}
     for name, mod in model.named_modules():
@@ -35,8 +37,16 @@ def _text_attention_modules(model) -> Dict[int, torch.nn.Module]:
 class KVCapture:
     """While active, records the queries, the image keys and values and a summary of the text keys at the chosen
     layers and query positions."""
-    def __init__(self, model, layers: Iterable[int], visual: Tuple[int, int],
-                 query_positions: Dict[str, Tensor], chunk: int = 64, store_dtype=torch.bfloat16):
+
+    def __init__(
+        self,
+        model,
+        layers: Iterable[int],
+        visual: tuple[int, int],
+        query_positions: dict[str, Tensor],
+        chunk: int = 64,
+        store_dtype=torch.bfloat16,
+    ):
         """`query_positions` maps a name to the token positions to record. `chunk` is the number of queries computed
         at once."""
         mods = _text_attention_modules(model)
@@ -49,13 +59,13 @@ class KVCapture:
         self.positions = {k: torch.as_tensor(v, dtype=torch.long) for k, v in query_positions.items()}
         self.chunk = chunk
         self.store_dtype = store_dtype
-        self.results: Dict[int, Dict[str, object]] = {}
+        self.results: dict[int, dict[str, object]] = {}
         self._registry = None
         self._had_local = False
         self._prev = None
 
     # ---- install and remove the wrapper
-    def __enter__(self) -> "KVCapture":
+    def __enter__(self) -> Self:
         """Replace the attention function with one that records the chosen layers and leaves the output unchanged."""
         from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
 
@@ -89,7 +99,7 @@ class KVCapture:
         the model's output and the summary of the keys outside the image."""
         if query.shape[0] != 1:
             raise ValueError("KVCapture supports batch size 1")
-        q, k, v = query[0], key[0], value[0]                        # [H, L, d], [kvh, L, d], [kvh, L, d]
+        q, k, v = query[0], key[0], value[0]  # [H, L, d], [kvh, L, d], [kvh, L, d]
         H, L, d = q.shape
         kvh = k.shape[0]
         grp = H // kvh
@@ -100,32 +110,34 @@ class KVCapture:
         if "k" not in rec:
             rec["k"] = k[:, vs:ve].to(self.store_dtype).cpu()
             rec["v"] = v[:, vs:ve].to(self.store_dtype).cpu()
-        scale = float(getattr(module, "scaling", d ** -0.5))
+        scale = float(getattr(module, "scaling", d**-0.5))
         pos_all = torch.arange(L, device=q.device)
         not_visual = (pos_all < vs) | (pos_all >= ve)
         kf, vf = k.float(), v.float()
         for name, pos in self.positions.items():
             pos = pos.to(q.device)
             if int(pos.max()) >= L or int(pos.min()) < ve:
-                raise ValueError(f"{name} positions must lie in [{ve}, {L}) (after the image), got [{int(pos.min())}, {int(pos.max())}]")
+                raise ValueError(
+                    f"{name} positions must lie in [{ve}, {L}) (after the image), got [{int(pos.min())}, {int(pos.max())}]"
+                )
             lse_parts, out_parts = [], []
             for c in range(0, pos.numel(), self.chunk):
-                p = pos[c:c + self.chunk]                                            # [P']
-                qg = q[:, p].float().reshape(kvh, grp * p.numel(), d)                # head h = kv x grp + i
-                logits = scale * (qg @ kf.transpose(-1, -2))                         # [kvh, grp x P', L]
-                allowed = (pos_all[None, :] <= p[:, None]) & not_visual[None, :]     # [P', L]
+                p = pos[c : c + self.chunk]  # [P']
+                qg = q[:, p].float().reshape(kvh, grp * p.numel(), d)  # head h = kv x grp + i
+                logits = scale * (qg @ kf.transpose(-1, -2))  # [kvh, grp x P', L]
+                allowed = (pos_all[None, :] <= p[:, None]) & not_visual[None, :]  # [P', L]
                 logits = logits.masked_fill(~allowed.repeat(grp, 1)[None], float("-inf"))
                 lse_parts.append(torch.logsumexp(logits, dim=-1).reshape(H, p.numel()))
                 out_parts.append((torch.softmax(logits, dim=-1) @ vf).reshape(H, p.numel(), d))
             rec[name] = {
                 "q": q[:, pos].to(self.store_dtype).cpu(),
-                "attn_out": out[0, pos].transpose(0, 1).to(self.store_dtype).cpu(),     # [H, P, d]
+                "attn_out": out[0, pos].transpose(0, 1).to(self.store_dtype).cpu(),  # [H, P, d]
                 "other_lse": torch.cat(lse_parts, dim=1).cpu(),
                 "other_out": torch.cat(out_parts, dim=1).cpu(),
             }
 
 
-def pad_like_input_ids(inputs: Dict[str, Tensor], full_ids: Tensor) -> Dict[str, Tensor]:
+def pad_like_input_ids(inputs: dict[str, Tensor], full_ids: Tensor) -> dict[str, Tensor]:
     """Model kwargs for a teacher-forced pass over `full_ids` (prompt + trace), from the prompt's inputs.
 
     input_ids is replaced, attention_mask is extended with ones, and any other per-token tensor

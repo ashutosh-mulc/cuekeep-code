@@ -13,24 +13,34 @@ comparisons can be read, not that any method won.
 
 Comparisons are paired by item. The GLM arms are reported and never decide. The thresholds come from the gate block
 of the config and were registered in the experiment's README before any run."""
+
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any
 
 from .gate_stats import TOKEN_CAPS, fmt_ci, fmt_pct, wilson
 from .schedule_analysis import compare, right_at
 
-Rows = List[Dict[str, Any]]      # gate_analysis imports this module, so its helpers are imported inside the functions
+Rows = list[dict[str, Any]]  # gate_analysis imports this module, so its helpers are imported inside the functions
 
-G29_Q = {"full": "q-full", "vp10": "q-vp10", "vp5": "q-vp5", "none": "q-none", "fastv10": "q-fastv10",
-         "fastv5": "q-fastv5"}
+G29_Q = {
+    "full": "q-full",
+    "vp10": "q-vp10",
+    "vp5": "q-vp5",
+    "none": "q-none",
+    "fastv10": "q-fastv10",
+    "fastv5": "q-fastv5",
+}
 G29_G = {"full": "g-full", "vp10": "g-vp10", "none": "g-none", "fastv10": "g-fastv10"}
 G29_DECIDING = ("full", "vp10", "vp5", "none")
 # gate key, the two arms (first minus second), the threshold in the gate block and whether it is an upper limit
-G29_CHECKS = (("gate/c1_vp10_close_to_full", "full", "vp10", "vp10_max_loss_pts", True),
-              ("gate/c2_vp5_close_to_full", "full", "vp5", "vp5_max_loss_pts", True),
-              ("gate/c3_image_matters", "full", "none", "none_min_loss_pts", False))
+G29_CHECKS = (
+    ("gate/c1_vp10_close_to_full", "full", "vp10", "vp10_max_loss_pts", True),
+    ("gate/c2_vp5_close_to_full", "full", "vp5", "vp5_max_loss_pts", True),
+    ("gate/c3_image_matters", "full", "none", "none_min_loss_pts", False),
+)
 
 G30_Q = {r: f"q-{r}" for r in ("full", "vp10", "vp5", "stepk", "oncek", "prefillk", "none", "dstpbudget")}
 G30_G = {r: f"g-{r}" for r in ("full", "vp10", "stepk", "oncek", "prefillk", "none")}
@@ -38,7 +48,7 @@ G30_DECIDING = ("full", "vp10", "stepk", "oncek", "prefillk", "none")
 BUDGET_ARMS = ("stepk", "oncek", "prefillk")
 VP_ROLES = ("vp10", "vp5", "stepk")
 FASTV_ROLES = ("oncek", "prefillk", "dstpbudget", "fastv10", "fastv5")
-STEP_ROLES = ("vp10", "vp5", "stepk", "oncek", "none")      # hide from decode step 1 on, never in the prompt
+STEP_ROLES = ("vp10", "vp5", "stepk", "oncek", "none")  # hide from decode step 1 on, never in the prompt
 
 
 def _r(x: float) -> float:
@@ -46,12 +56,12 @@ def _r(x: float) -> float:
     return round(float(x), 9)
 
 
-def _by_name(d: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def _by_name(d: dict[str, Any] | None) -> dict[str, Any]:
     """MathVerse runs arrive keyed "vd/<condition>", other runs as "<condition>"."""
     return {k.split("/", 1)[-1]: v for k, v in (d or {}).items()}
 
 
-def pruned_share(row: Dict[str, Any]) -> Optional[float]:
+def pruned_share(row: dict[str, Any]) -> float | None:
     """The share of image tokens a pruned step of this item could see. None if the row does not say."""
     if "vp_share" in row:
         return None if row["vp_share"] is None else float(row["vp_share"])
@@ -64,17 +74,17 @@ def pruned_share(row: Dict[str, Any]) -> Optional[float]:
     return None
 
 
-def _calls_per_step(rows: Rows) -> Set[float]:
+def _calls_per_step(rows: Rows) -> set[float]:
     """The masked attention calls per decode step of each item, which is the number of layers that were masked."""
     return {(r.get("masked_calls") or 0) / (r["output_tokens"] - 1) for r in rows if r.get("output_tokens", 0) > 1}
 
 
-def _missing_fields(role: str, rows: Rows, need_vlmeval: bool) -> Optional[str]:
+def _missing_fields(role: str, rows: Rows, need_vlmeval: bool) -> str | None:
     """Why the rows of one arm cannot be used, or None. An arm that was meant to hide image tokens and did not must
     never count, so the rows have to show that the mask was applied and that the budget was respected."""
     if need_vlmeval and any("vlmeval_correct" not in r for r in rows):
         return "rows have no vlmeval_correct"
-    decoded = [r for r in rows if r.get("output_tokens", 0) > 1]        # a one token trace has no step to prune
+    decoded = [r for r in rows if r.get("output_tokens", 0) > 1]  # a one token trace has no step to prune
     unmasked = any((r.get("masked_calls") or 0) < r["output_tokens"] - 1 for r in decoded)
     if role in VP_ROLES:
         if any("vp_share" not in r for r in rows):
@@ -90,7 +100,7 @@ def _missing_fields(role: str, rows: Rows, need_vlmeval: bool) -> Optional[str]:
             n, top = r.get("visual_tokens"), r.get("vp_keep_max")
             if not n or top is None:
                 return "rows have no visual_tokens or vp_keep_max"
-            if r["vp_share"] * n > max(top * n, 1) + 0.5 + 1e-6 * n:       # vp_share is stored with 6 decimals
+            if r["vp_share"] * n > max(top * n, 1) + 0.5 + 1e-6 * n:  # vp_share is stored with 6 decimals
                 return "some items kept more tokens than the budget allows"
     if role in FASTV_ROLES:
         if any(r.get("kept_tokens") is None or not r.get("visual_tokens") for r in rows):
@@ -106,12 +116,13 @@ def _missing_fields(role: str, rows: Rows, need_vlmeval: bool) -> Optional[str]:
     return None
 
 
-def _check_arms(arms: Dict[str, str], runs: Dict[str, Rows], n_want: Optional[int],
-                need_vlmeval: bool) -> Tuple[Dict[str, Rows], List[str]]:
+def _check_arms(
+    arms: dict[str, str], runs: dict[str, Rows], n_want: int | None, need_vlmeval: bool
+) -> tuple[dict[str, Rows], list[str]]:
     """(the arms that are complete, why the others are not). Complete means present, with every item exactly once
     and the fields the analysis needs, and the same items as the other arms."""
-    good: Dict[str, Rows] = {}
-    bad: List[str] = []
+    good: dict[str, Rows] = {}
+    bad: list[str] = []
     if n_want is None:
         return good, ["the gate block has no n_problems, so no arm can be called complete"]
     for role, name in arms.items():
@@ -133,34 +144,46 @@ def _check_arms(arms: Dict[str, str], runs: Dict[str, Rows], n_want: Optional[in
     return good, bad
 
 
-def _diff_line(name: str, c: Dict[str, Any], note: str = "") -> str:
-    return (f"| {name} | {c['n']} | {c['diff']:+.1f} {fmt_ci(c['lo'] / 100, c['hi'] / 100)} "
-            f"| {c['only_a']} / {c['only_b']} | {c['p']:.3g} | {note} |")
+def _diff_line(name: str, c: dict[str, Any], note: str = "") -> str:
+    return (
+        f"| {name} | {c['n']} | {c['diff']:+.1f} {fmt_ci(c['lo'] / 100, c['hi'] / 100)} "
+        f"| {c['only_a']} / {c['only_b']} | {c['p']:.3g} | {note} |"
+    )
 
 
-def _put(out: Dict[str, Any], key: str, c: Dict[str, Any]) -> None:
-    out.update({f"{key}/points": c["diff"], f"{key}/ci": [c["lo"], c["hi"]], f"{key}/p": c["p"],
-                f"{key}/gained_lost": [c["only_a"], c["only_b"]]})
+def _put(out: dict[str, Any], key: str, c: dict[str, Any]) -> None:
+    out.update(
+        {
+            f"{key}/points": c["diff"],
+            f"{key}/ci": [c["lo"], c["hi"]],
+            f"{key}/p": c["p"],
+            f"{key}/gained_lost": [c["only_a"], c["only_b"]],
+        }
+    )
 
 
-def _mean(values: List[float]) -> Optional[float]:
+def _mean(values: list[float]) -> float | None:
     return sum(values) / len(values) if values else None
 
 
-def _num(x: Optional[float], spec: str = ".3f") -> str:
+def _num(x: float | None, spec: str = ".3f") -> str:
     return "n/a" if x is None else format(x, spec)
 
 
-DIFF_HEAD = ["| comparison | n | difference in points [95 % CI] | gained / lost | McNemar p | |", "|---|---|---|---|---|---|"]
+DIFF_HEAD = [
+    "| comparison | n | difference in points [95 % CI] | gained / lost | McNemar p | |",
+    "|---|---|---|---|---|---|",
+]
 
 
 # ----------------------------------------------------------------------------- G29: the reimplementation check
 
-def _vlmeval(row: Dict[str, Any], cap: int) -> bool:
+
+def _vlmeval(row: dict[str, Any], cap: int) -> bool:
     return bool(row["vlmeval_correct"])
 
 
-def _first_pruned_layer(role: str, name: str, rows: Rows, dirs: Dict[str, Any], registered: int) -> Optional[int]:
+def _first_pruned_layer(role: str, name: str, rows: Rows, dirs: dict[str, Any], registered: int) -> int | None:
     """The first layer at which a G29 arm hid tokens, or None for the full model."""
     if role == "full":
         return None
@@ -169,8 +192,9 @@ def _first_pruned_layer(role: str, name: str, rows: Rows, dirs: Dict[str, Any], 
     return _start_layer(role, name, dirs, registered)
 
 
-def _unlike(names: Dict[str, str], good: Dict[str, Rows], roles: Tuple[str, ...], dirs: Dict[str, Any],
-            anchor: int) -> List[str]:
+def _unlike(
+    names: dict[str, str], good: dict[str, Rows], roles: tuple[str, ...], dirs: dict[str, Any], anchor: int
+) -> list[str]:
     """Why these pruned arms of one family cannot be compared. They should differ in which tokens are hidden, so
     they must hide from the same layer on, and the arms without prompt pruning must mask as many layers."""
     have = [r for r in roles if r in good]
@@ -185,12 +209,22 @@ def _unlike(names: Dict[str, str], good: Dict[str, Rows], roles: Tuple[str, ...]
     return why
 
 
-def _g29_table(arms: Dict[str, str], runs: Dict[str, Rows], paper: Dict[str, Any], layers: Dict[str, Any],
-               out: Dict[str, Any], used: Dict[str, Rows]) -> List[str]:
+def _g29_table(
+    arms: dict[str, str],
+    runs: dict[str, Rows],
+    paper: dict[str, Any],
+    layers: dict[str, Any],
+    out: dict[str, Any],
+    used: dict[str, Rows],
+) -> list[str]:
     """One family's arms: accuracy, trace length and budget, beside the paper's values when it has them."""
-    md = ["| condition | n | accuracy % [95 % CI] | paper % | mean tokens | paper tokens | hit cap % | kept share "
-          "| mean visual mass | first pruned layer | this repo's scorer % |",
-          "|---|---|---|---|---|---|---|---|---|---|---|"]
+    md = [
+        (
+            "| condition | n | accuracy % [95 % CI] | paper % | mean tokens | paper tokens | hit cap % | kept share "
+            "| mean visual mass | first pruned layer | this repo's scorer % |"
+        ),
+        "|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
     for role, name in arms.items():
         rows = runs.get(name)
         if not rows:
@@ -209,16 +243,26 @@ def _g29_table(arms: Dict[str, str], runs: Dict[str, Rows], paper: Dict[str, Any
         ref = paper.get(role) if paper else None
         layer = layers.get(role)
         label = name if role in used else f"{name} (not used)"
-        md.append(f"| {label} | {n} | {fmt_pct(acc)} {fmt_ci(lo, hi)} | {ref[0] if ref else ''} | {toks:.0f} "
-                  f"| {ref[1] if ref else ''} | {fmt_pct(cap)} | {_num(share)} | {_num(mass)} "
-                  f"| {'' if layer is None else layer} | {fmt_pct(lenient)} |")
-        out.update({f"{name}/vlmeval_accuracy": acc if have else None, f"{name}/mean_output_tokens": toks,
-                    f"{name}/hit_cap_rate": cap, f"{name}/mean_share": share, f"{name}/mean_mass": mass})
+        md.append(
+            f"| {label} | {n} | {fmt_pct(acc)} {fmt_ci(lo, hi)} | {ref[0] if ref else ''} | {toks:.0f} "
+            f"| {ref[1] if ref else ''} | {fmt_pct(cap)} | {_num(share)} | {_num(mass)} "
+            f"| {'' if layer is None else layer} | {fmt_pct(lenient)} |"
+        )
+        out.update(
+            {
+                f"{name}/vlmeval_accuracy": acc if have else None,
+                f"{name}/mean_output_tokens": toks,
+                f"{name}/hit_cap_rate": cap,
+                f"{name}/mean_share": share,
+                f"{name}/mean_mass": mass,
+            }
+        )
     return md
 
 
-def analyze_g29(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[str, Path]] = None,
-                **_: Any) -> Tuple[str, Dict[str, Any]]:
+def analyze_g29(
+    runs: dict[str, Rows], g: dict[str, Any], dirs: dict[str, Path] | None = None, **_: Any
+) -> tuple[str, dict[str, Any]]:
     """G29 (E029): VisionPulse must keep close to the full model on ChartQA, as in the paper, where hiding the whole
     image from the same layers costs a lot."""
     runs, dirs = _by_name(runs), _by_name(dirs)
@@ -235,24 +279,39 @@ def analyze_g29(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
     used = {layers[r] for r in ("vp10", "vp5", "none") if r in good}
     bad += _unlike(G29_Q, good, ("vp10", "vp5", "none"), dirs, registered)
     if len(used) == 1 and not used <= {registered, fallback}:
-        bad.append(f"pruning starts at layer {sorted(used)[0]}, which is neither the registered {registered} nor the "
-                   f"rescue's {fallback}")
+        bad.append(
+            f"pruning starts at layer {min(used)}, which is neither the registered {registered} nor the "
+            f"rescue's {fallback}"
+        )
     rescue = used == {fallback}
 
     paper = g.get("paper") or {}
-    out: Dict[str, Any] = {"gate/complete": not bad, "gate/rescue": rescue}
-    md = ["## G29: does the VisionPulse reimplementation behave as the paper reports on ChartQA? (E029)", "",
-          "Accuracy is VLMEvalKit's relaxed accuracy on the whole answer. The paper's numbers are from the full test "
-          "set of Qwen3-VL-Thinking-4B, so with a sample this size only large differences mean anything.", ""]
+    out: dict[str, Any] = {"gate/complete": not bad, "gate/rescue": rescue}
+    md = [
+        "## G29: does the VisionPulse reimplementation behave as the paper reports on ChartQA? (E029)",
+        "",
+        (
+            "Accuracy is VLMEvalKit's relaxed accuracy on the whole answer. The paper's numbers are from the full test "
+            "set of Qwen3-VL-Thinking-4B, so with a sample this size only large differences mean anything."
+        ),
+        "",
+    ]
     if rescue:
-        md += [f"**This is a rescue run:** pruning starts at layer {sorted(used)[0]}, not at the registered layer "
-               f"{registered}.", ""]
+        md += [
+            (
+                f"**This is a rescue run:** pruning starts at layer {min(used)}, not at the registered layer "
+                f"{registered}."
+            ),
+            "",
+        ]
     md += ["### Qwen3-VL-4B-Thinking (deciding)", ""]
     md += _g29_table(G29_Q, runs, paper, layers, out, {**good, **fastv})
     g_good, g_bad = _check_arms({r: n for r, n in G29_G.items() if runs.get(n)}, runs, n_want, need_vlmeval=True)
     g_mixed = _unlike(G29_G, g_good, ("vp10", "none"), dirs, registered)
-    g_layers = {r: _first_pruned_layer(r, n, runs.get(n) or [], dirs, registered) if runs.get(n) else None
-                for r, n in G29_G.items()}
+    g_layers = {
+        r: _first_pruned_layer(r, n, runs.get(n) or [], dirs, registered) if runs.get(n) else None
+        for r, n in G29_G.items()
+    }
     md += ["", "### GLM-4.1V-9B-Thinking (reported, the paper has no value for it)", ""]
     md += _g29_table(G29_G, runs, {}, g_layers, out, g_good)
     if g_bad:
@@ -261,7 +320,7 @@ def analyze_g29(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
         md.append("\nGLM arms do not compare: " + "; ".join(g_mixed) + ".")
 
     md += ["", "### Paired differences (points)", ""] + DIFF_HEAD
-    big = 10 ** 9                                     # no token cap: every finished or unfinished trace counts
+    big = 10**9  # no token cap: every finished or unfinished trace counts
     for fam, arms, have in (("q", G29_Q, {**good, **fastv}), ("g", G29_G, g_good)):
         for a, b in (("full", "vp10"), ("full", "vp5"), ("full", "none"), ("vp10", "fastv10"), ("vp5", "fastv5")):
             if a in have and b in have and {r["id"] for r in have[a]} == {r["id"] for r in have[b]}:
@@ -270,13 +329,16 @@ def analyze_g29(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
                 note = "reported" if fam == "g" or b.startswith("fastv") else ""
                 md.append(_diff_line(f"{arms[a]} minus {arms[b]}", c, note))
     if paper:
-        md += ["", "The paper's gaps over FastV are " + f"{paper['vp10'][0] - paper['fastv10'][0]:.1f} points at "
-               f"10 % and {paper['vp5'][0] - paper['fastv5'][0]:.1f} at 5 %. They decide nothing here."]
+        md += [
+            "",
+            "The paper's gaps over FastV are " + f"{paper['vp10'][0] - paper['fastv10'][0]:.1f} points at "
+            f"10 % and {paper['vp5'][0] - paper['fastv5'][0]:.1f} at 5 %. They decide nothing here.",
+        ]
     if not_used:
         md.append("FastV arms not used: " + "; ".join(not_used) + ".")
 
     md += ["", "### Registered checks (point estimates)", ""]
-    met: Dict[str, Optional[bool]] = {}
+    met: dict[str, bool | None] = {}
     for key, a, b, thr, upper in G29_CHECKS:
         limit = float(g[thr])
         rule = f"{G29_Q[a]} minus {G29_Q[b]} {'at most' if upper else 'at least'} {limit:g} points"
@@ -302,12 +364,21 @@ def analyze_g29(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
     if bad:
         md += ["", "Incomplete: " + "; ".join(bad) + "."]
     elif verdict == "does_not_replicate":
-        md += ["", "This was the registered rescue, so the human decides." if rescue else
-               "Registered next step: one rerun with pruning from layer 18 and ranking at layer 17 (see the README), "
-               "then the human decides."]
+        md += [
+            "",
+            "This was the registered rescue, so the human decides."
+            if rescue
+            else "Registered next step: one rerun with pruning from layer 18 and ranking at layer 17 (see the README), "
+            "then the human decides.",
+        ]
     elif verdict == "uninformative":
-        md += ["", "Hiding the image from the pruned layers costs little here, so staying close to the full model says "
-               "nothing about the selection. The human decides."]
+        md += [
+            "",
+            (
+                "Hiding the image from the pruned layers costs little here, so staying close to the full model says "
+                "nothing about the selection. The human decides."
+            ),
+        ]
     elif rescue:
         md += ["", "It passed with the rescue layers. E030 then takes them, as its README says."]
     md += ["", f"**Verdict: {verdict}** (gate/pass: {passed})"]
@@ -316,7 +387,8 @@ def analyze_g29(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
 
 # ----------------------------------------------------------------------------- G30: per step choice on long traces
 
-def label_loss(c: Dict[str, Any], g: Dict[str, Any]) -> str:
+
+def label_loss(c: dict[str, Any], g: dict[str, Any]) -> str:
     """Q1, full minus VisionPulse: "loses", else "keeps", else "unresolved", checked in that order."""
     if c["lo"] > float(g["loses_ci_low_pts"]):
         return "loses"
@@ -325,7 +397,7 @@ def label_loss(c: Dict[str, Any], g: Dict[str, Any]) -> str:
     return "unresolved"
 
 
-def label_sign(c: Dict[str, Any], alpha: float) -> str:
+def label_sign(c: dict[str, Any], alpha: float) -> str:
     """Q2 and Q3: "helps" or "hurts" when the interval excludes 0 and McNemar's test agrees, else "unresolved"."""
     if c["lo"] > 0 and c["p"] < alpha:
         return "helps"
@@ -334,9 +406,10 @@ def label_sign(c: Dict[str, Any], alpha: float) -> str:
     return "unresolved"
 
 
-def _start_layer(role: str, name: str, dirs: Dict[str, Any], anchor: int) -> int:
+def _start_layer(role: str, name: str, dirs: dict[str, Any], anchor: int) -> int:
     """The first layer at which this arm hides tokens, from the run's own config when it is there."""
     from ..tracking.run import read_json
+
     spec = (read_json(Path(dirs[name]) / "run_config.json") or {}).get("condition", {}) if name in dirs else {}
     for key in ("start_layer", "k_layer", "from_layer"):
         if spec.get(key) is not None:
@@ -344,16 +417,25 @@ def _start_layer(role: str, name: str, dirs: Dict[str, Any], anchor: int) -> int
     return 2 if role == "dstpbudget" else anchor
 
 
-def _g30_arms(family: str, arms: Dict[str, str], runs: Dict[str, Rows], dirs: Dict[str, Any],
-              g: Dict[str, Any], out: Dict[str, Any]) -> List[str]:
+def _g30_arms(
+    family: str,
+    arms: dict[str, str],
+    runs: dict[str, Rows],
+    dirs: dict[str, Any],
+    g: dict[str, Any],
+    out: dict[str, Any],
+) -> list[str]:
     """Accuracy by cap, trace length and visible share of one family's arms."""
     cap = int(g["cap"])
     layers = g["layers"][family]
     total, anchor = int(layers["total"]), int(layers["anchor"])
     caps = sorted({c for c in TOKEN_CAPS if c in (4096, 16384)} | {cap})
-    md = ["| condition | n | " + " | ".join(f"accuracy % at {c}" for c in caps)
-          + f" | mean tokens | over {cap} % | hit cap % | share at pruned layers | share over all layers |",
-          "|---|---|" + "---|" * (len(caps) + 5)]
+    md = [
+        "| condition | n | "
+        + " | ".join(f"accuracy % at {c}" for c in caps)
+        + f" | mean tokens | over {cap} % | hit cap % | share at pruned layers | share over all layers |",
+        "|---|---|" + "---|" * (len(caps) + 5),
+    ]
     for role, name in arms.items():
         rows = runs.get(name)
         if not rows:
@@ -367,18 +449,29 @@ def _g30_arms(family: str, arms: Dict[str, str], runs: Dict[str, Rows], dirs: Di
         share = _mean([s for s in (pruned_share(r) for r in rows) if s is not None])
         l0 = _first_pruned_layer(role, name, rows, dirs, anchor) or 0
         all_layers = None if share is None else (l0 + (total - l0) * share) / total
-        md.append(f"| {name} | {n} | " + " | ".join(fmt_pct(acc[c]) for c in caps)
-                  + f" | {toks:.0f} | {fmt_pct(over)} | {fmt_pct(hit)} | {_num(share)} | {_num(all_layers)} |")
-        out.update({f"{name}/accuracy": acc[cap], f"{name}/mean_output_tokens": toks, f"{name}/over_cap_rate": over,
-                    f"{name}/share": share, f"{name}/share_all_layers": all_layers})
+        md.append(
+            f"| {name} | {n} | "
+            + " | ".join(fmt_pct(acc[c]) for c in caps)
+            + f" | {toks:.0f} | {fmt_pct(over)} | {fmt_pct(hit)} | {_num(share)} | {_num(all_layers)} |"
+        )
+        out.update(
+            {
+                f"{name}/accuracy": acc[cap],
+                f"{name}/mean_output_tokens": toks,
+                f"{name}/over_cap_rate": over,
+                f"{name}/share": share,
+                f"{name}/share_all_layers": all_layers,
+            }
+        )
     return md
 
 
-def _budgets(arms: Dict[str, str], good: Dict[str, Rows], tol: float,
-             out: Dict[str, Any]) -> Tuple[Optional[bool], List[str]]:
+def _budgets(
+    arms: dict[str, str], good: dict[str, Rows], tol: float, out: dict[str, Any]
+) -> tuple[bool | None, list[str]]:
     """Whether stepk, oncek and prefillk kept the same mean share as vp10, on the items where vp10 pruned a step.
     None if it cannot be checked."""
-    md: List[str] = []
+    md: list[str] = []
     if "vp10" not in good or any(a not in good for a in BUDGET_ARMS):
         return None, md
     ref = {r["id"]: pruned_share(r) for r in good["vp10"]}
@@ -392,20 +485,30 @@ def _budgets(arms: Dict[str, str], good: Dict[str, Rows], tol: float,
         out[f"{arms[a]}/budget_gap"] = gap
         fine = _r(abs(gap)) <= tol
         ok = ok and fine
-        md.append(f"- {arms[a]} minus {arms['vp10']}, mean kept share: {gap:+.4f}" + ("" if fine else " (**above the limit**)"))
+        md.append(
+            f"- {arms[a]} minus {arms['vp10']}, mean kept share: {gap:+.4f}"
+            + ("" if fine else " (**above the limit**)")
+        )
     return ok, md
 
 
-def _g30_pairs(family: str, arms: Dict[str, str], good: Dict[str, Rows], g: Dict[str, Any],
-               out: Dict[str, Any]) -> Tuple[List[str], Dict[str, Any]]:
+def _g30_pairs(
+    family: str, arms: dict[str, str], good: dict[str, Rows], g: dict[str, Any], out: dict[str, Any]
+) -> tuple[list[str], dict[str, Any]]:
     """The paired differences of one family and its labels Q1 to Q3."""
     cap, alpha = int(g["cap"]), float(g["alpha"])
     md = list(DIFF_HEAD)
-    done: Dict[str, Any] = {}
-    plan = (("q1", "full", "vp10", "Q1"), ("q2", "stepk", "oncek", "Q2"), ("q3", "oncek", "prefillk", "Q3"),
-            ("valid", "full", "none", "validity"), (None, "vp10", "stepk", "reported"),
-            (None, "vp10", "oncek", "reported"), (None, "full", "vp5", "reported"),
-            (None, "vp10", "dstpbudget", "reported"))
+    done: dict[str, Any] = {}
+    plan = (
+        ("q1", "full", "vp10", "Q1"),
+        ("q2", "stepk", "oncek", "Q2"),
+        ("q3", "oncek", "prefillk", "Q3"),
+        ("valid", "full", "none", "validity"),
+        (None, "vp10", "stepk", "reported"),
+        (None, "vp10", "oncek", "reported"),
+        (None, "full", "vp5", "reported"),
+        (None, "vp10", "dstpbudget", "reported"),
+    )
     for key, a, b, note in plan:
         if a not in good or b not in good:
             continue
@@ -414,25 +517,32 @@ def _g30_pairs(family: str, arms: Dict[str, str], good: Dict[str, Rows], g: Dict
         if key:
             done[key] = c
         md.append(_diff_line(f"{arms[a]} minus {arms[b]}", c, note))
-    labels = {"q1": label_loss(done["q1"], g) if "q1" in done else "incomplete",
-              "q2": label_sign(done["q2"], alpha) if "q2" in done else "incomplete",
-              "q3": label_sign(done["q3"], alpha) if "q3" in done else "incomplete"}
+    labels = {
+        "q1": label_loss(done["q1"], g) if "q1" in done else "incomplete",
+        "q2": label_sign(done["q2"], alpha) if "q2" in done else "incomplete",
+        "q3": label_sign(done["q3"], alpha) if "q3" in done else "incomplete",
+    }
     valid = (done["valid"]["lo"] > 0) if "valid" in done else None
     return md, {**labels, "valid": valid}
 
 
-def _extra_runs(g: Dict[str, Any], good: Dict[str, Rows], out: Dict[str, Any]) -> List[str]:
+def _extra_runs(g: dict[str, Any], good: dict[str, Rows], out: dict[str, Any]) -> list[str]:
     """Earlier runs on the same problems (E025), compared on the common ids. Exploratory, never deciding."""
     from ..tracking import resolve_path
     from ..tracking.run import read_json
     from .gate_analysis import load_rows
+
     extra = g.get("extra_runs") or {}
     if not extra:
         return []
     cap = int(g["cap"])
-    md = ["", "### Earlier runs on the common problems (exploratory, not decided by any rule)", "",
-          f"| earlier run | common problems | its accuracy % | q-vp10 % | q-vp10 minus it, points [95 % CI] | q-full % |",
-          "|---|---|---|---|---|---|"]
+    md = [
+        "",
+        "### Earlier runs on the common problems (exploratory, not decided by any rule)",
+        "",
+        "| earlier run | common problems | its accuracy % | q-vp10 % | q-vp10 minus it, points [95 % CI] | q-full % |",
+        "|---|---|---|---|---|---|",
+    ]
     for label, folder in extra.items():
         d = resolve_path(folder)
         if not (d / "results.jsonl").exists() or (read_json(d / "meta.json") or {}).get("status") != "ok":
@@ -454,14 +564,17 @@ def _extra_runs(g: Dict[str, Any], good: Dict[str, Rows], out: Dict[str, Any]) -
         c = compare(vp, theirs, cap)
         _put(out, f"q-vp10-{label}", c)
         out[f"{label}/accuracy_common"] = acc
-        md.append(f"| {label} | {len(ids)} | {fmt_pct(acc)} | {fmt_pct(vp_acc)} "
-                  f"| {c['diff']:+.1f} {fmt_ci(c['lo'] / 100, c['hi'] / 100)} "
-                  f"| {'n/a' if full_acc is None else fmt_pct(full_acc)} |")
+        md.append(
+            f"| {label} | {len(ids)} | {fmt_pct(acc)} | {fmt_pct(vp_acc)} "
+            f"| {c['diff']:+.1f} {fmt_ci(c['lo'] / 100, c['hi'] / 100)} "
+            f"| {'n/a' if full_acc is None else fmt_pct(full_acc)} |"
+        )
     return md
 
 
-def analyze_g30(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[str, Path]] = None,
-                **_: Any) -> Tuple[str, Dict[str, Any]]:
+def analyze_g30(
+    runs: dict[str, Rows], g: dict[str, Any], dirs: dict[str, Path] | None = None, **_: Any
+) -> tuple[str, dict[str, Any]]:
     """G30 (E030): VisionPulse on long reasoning traces, and per step choice against choosing once."""
     runs, dirs = _by_name(runs), _by_name(dirs)
     n_want, cap = g.get("n_problems"), int(g["cap"])
@@ -477,10 +590,15 @@ def analyze_g30(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
     if "vp5" in reported and _unlike(G30_Q, {**good, **reported}, ("vp10", "vp5"), dirs, anchor):
         del reported["vp5"]
         not_used.append("q-vp5 (masks other layers than q-vp10)")
-    out: Dict[str, Any] = {"gate/complete": not bad}
-    md = ["## G30: VisionPulse on long reasoning traces (E030)", "",
-          f"A trace counts as right only if it is right and at most {cap} tokens long.", "",
-          "### Qwen3-VL-4B-Thinking (deciding)", ""]
+    out: dict[str, Any] = {"gate/complete": not bad}
+    md = [
+        "## G30: VisionPulse on long reasoning traces (E030)",
+        "",
+        f"A trace counts as right only if it is right and at most {cap} tokens long.",
+        "",
+        "### Qwen3-VL-4B-Thinking (deciding)",
+        "",
+    ]
     md += _g30_arms("q", G30_Q, runs, dirs, g, out)
 
     pair_md, res = _g30_pairs("q", G30_Q, {**good, **reported}, g, out)
@@ -498,8 +616,17 @@ def analyze_g30(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
     else:
         verdict = "readable"
     passed = verdict == "readable"
-    out.update({"gate/q1": res["q1"], "gate/q2": res["q2"], "gate/q3": res["q3"], "gate/valid": valid,
-                "gate/budgets_ok": budgets_ok, "gate/verdict": verdict, "gate/pass": passed})
+    out.update(
+        {
+            "gate/q1": res["q1"],
+            "gate/q2": res["q2"],
+            "gate/q3": res["q3"],
+            "gate/valid": valid,
+            "gate/budgets_ok": budgets_ok,
+            "gate/verdict": verdict,
+            "gate/pass": passed,
+        }
+    )
 
     g_runs = {r: runs[n] for r, n in G30_G.items() if n in runs}
     g_good, g_bad = _check_arms({r: G30_G[r] for r in g_runs}, runs, n_want, need_vlmeval=False)
@@ -508,14 +635,27 @@ def analyze_g30(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
     g_pairs, g_res = _g30_pairs("g", G30_G, g_good, g, out)
     md += [""] + g_pairs
     g_budgets, g_budget_md = _budgets(G30_G, g_good, float(g["budget_tolerance"]), out)
-    g_mixed = _unlike(G30_G, g_good, ("vp10", "stepk", "oncek", "prefillk", "none"), dirs,
-                      int(g["layers"]["g"]["anchor"]))
-    if g_mixed:                                       # arms that mask other layers give no label
+    g_mixed = _unlike(
+        G30_G, g_good, ("vp10", "stepk", "oncek", "prefillk", "none"), dirs, int(g["layers"]["g"]["anchor"])
+    )
+    if g_mixed:  # arms that mask other layers give no label
         g_res, g_budgets = {"q1": "incomplete", "q2": "incomplete", "q3": "incomplete", "valid": None}, None
-    out.update({"reported/glm_q1": g_res["q1"], "reported/glm_q2": g_res["q2"], "reported/glm_q3": g_res["q3"],
-                "reported/glm_valid": g_res["valid"], "reported/glm_budgets_ok": g_budgets})
-    md += ["", f"GLM labels: Q1 {g_res['q1']}, Q2 {g_res['q2']}, Q3 {g_res['q3']}, image needed "
-               f"{g_res['valid']}, budgets matched {g_budgets}."] + g_budget_md
+    out.update(
+        {
+            "reported/glm_q1": g_res["q1"],
+            "reported/glm_q2": g_res["q2"],
+            "reported/glm_q3": g_res["q3"],
+            "reported/glm_valid": g_res["valid"],
+            "reported/glm_budgets_ok": g_budgets,
+        }
+    )
+    md += [
+        "",
+        (
+            f"GLM labels: Q1 {g_res['q1']}, Q2 {g_res['q2']}, Q3 {g_res['q3']}, image needed "
+            f"{g_res['valid']}, budgets matched {g_budgets}."
+        ),
+    ] + g_budget_md
     if g_bad:
         md.append("GLM arms not used: " + "; ".join(g_bad) + ".")
     if g_mixed:
@@ -523,13 +663,19 @@ def analyze_g30(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
 
     md += _extra_runs(g, good, out)
 
-    md += ["", "### Verdict", "",
-           f"- Q1, q-full minus q-vp10: **{res['q1']}** (loses if the interval's lower end is above "
-           f"{float(g['loses_ci_low_pts']):g} points, else keeps if the upper end is below "
-           f"{float(g['keeps_ci_high_pts']):g}).",
-           f"- Q2, q-stepk minus q-oncek (choosing at every step against choosing once): **{res['q2']}**.",
-           f"- Q3, q-oncek minus q-prefillk (leaving the prompt whole): **{res['q3']}**.",
-           f"- Hiding the image from the pruned layers on costs accuracy: {valid}. Budgets matched: {budgets_ok}."]
+    md += [
+        "",
+        "### Verdict",
+        "",
+        (
+            f"- Q1, q-full minus q-vp10: **{res['q1']}** (loses if the interval's lower end is above "
+            f"{float(g['loses_ci_low_pts']):g} points, else keeps if the upper end is below "
+            f"{float(g['keeps_ci_high_pts']):g})."
+        ),
+        f"- Q2, q-stepk minus q-oncek (choosing at every step against choosing once): **{res['q2']}**.",
+        f"- Q3, q-oncek minus q-prefillk (leaving the prompt whole): **{res['q3']}**.",
+        f"- Hiding the image from the pruned layers on costs accuracy: {valid}. Budgets matched: {budgets_ok}.",
+    ]
     if not_used:
         md.append("- Reported arms not used: " + "; ".join(not_used) + ".")
     if bad:
@@ -540,4 +686,4 @@ def analyze_g30(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
     return "\n".join(md), out
 
 
-ANALYZERS: Dict[str, Callable] = {"G29": analyze_g29, "G30": analyze_g30}
+ANALYZERS: dict[str, Callable] = {"G29": analyze_g29, "G30": analyze_g30}

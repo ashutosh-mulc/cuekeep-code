@@ -14,6 +14,7 @@ Points to check on the server
     Keys are cached after position rotation, so pooled keys average rotated keys (research/open_questions.md,
     Q1). Qwen3-VL also adds image features to the hidden states of early layers (DeepStack), so record which
     layers are paged."""
+
 from __future__ import annotations
 
 

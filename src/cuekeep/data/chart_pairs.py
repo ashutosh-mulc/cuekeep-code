@@ -18,6 +18,7 @@ Table sources:
                     ChartQA is GPL-3.0 and the human is clearing its use (decisions/0008). The CSV layout is
                     not documented: this reader expects a header row, names in the first column and numbers
                     in the next. Check a few real files before relying on it."""
+
 from __future__ import annotations
 
 import csv
@@ -25,21 +26,76 @@ import hashlib
 import json
 import random
 import re
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
 
-NOUNS: Dict[str, List[str]] = {
-    "country": ["Norway", "Chile", "Kenya", "Japan", "Peru", "Spain", "Egypt", "Canada", "Poland", "Vietnam",
-                "Ghana", "Brazil", "Sweden", "India", "Mexico", "Turkey"],
-    "city": ["Lyon", "Osaka", "Perth", "Quito", "Dakar", "Tampa", "Graz", "Leeds", "Turin", "Kobe", "Bergen",
-             "Recife", "Hanoi", "Accra"],
-    "company": ["Alder", "Birch", "Cedar", "Maple", "Willow", "Rowan", "Hazel", "Aspen", "Linden", "Spruce",
-                "Juniper", "Poplar"],
-    "product": ["Kettles", "Lamps", "Bicycles", "Tents", "Helmets", "Scooters", "Blenders", "Heaters",
-                "Speakers", "Backpacks", "Monitors", "Drones"],
+NOUNS: dict[str, list[str]] = {
+    "country": [
+        "Norway",
+        "Chile",
+        "Kenya",
+        "Japan",
+        "Peru",
+        "Spain",
+        "Egypt",
+        "Canada",
+        "Poland",
+        "Vietnam",
+        "Ghana",
+        "Brazil",
+        "Sweden",
+        "India",
+        "Mexico",
+        "Turkey",
+    ],
+    "city": [
+        "Lyon",
+        "Osaka",
+        "Perth",
+        "Quito",
+        "Dakar",
+        "Tampa",
+        "Graz",
+        "Leeds",
+        "Turin",
+        "Kobe",
+        "Bergen",
+        "Recife",
+        "Hanoi",
+        "Accra",
+    ],
+    "company": [
+        "Alder",
+        "Birch",
+        "Cedar",
+        "Maple",
+        "Willow",
+        "Rowan",
+        "Hazel",
+        "Aspen",
+        "Linden",
+        "Spruce",
+        "Juniper",
+        "Poplar",
+    ],
+    "product": [
+        "Kettles",
+        "Lamps",
+        "Bicycles",
+        "Tents",
+        "Helmets",
+        "Scooters",
+        "Blenders",
+        "Heaters",
+        "Speakers",
+        "Backpacks",
+        "Monitors",
+        "Drones",
+    ],
 }
-MEASURES: List[Tuple[str, str, str]] = [            # (axis title, unit, phrase used in questions)
+MEASURES: list[tuple[str, str, str]] = [  # (axis title, unit, phrase used in questions)
     ("Exports", "billion USD", "exports"),
     ("Revenue", "million USD", "revenue"),
     ("Average rainfall", "mm", "average rainfall"),
@@ -55,13 +111,14 @@ BAR_COLOR = "#4C72B0"
 @dataclass
 class Table:
     """One data table from which a pair of charts is drawn."""
+
     table_id: str
     noun: str
     measure: str
     unit: str
     phrase: str
-    labels: List[str]
-    values: List[float]
+    labels: list[str]
+    values: list[float]
     source: str
 
 
@@ -78,7 +135,7 @@ def _labels_ok(labels: Sequence[str]) -> bool:
     return len(set(low)) == len(low) and not any(a != b and a in b for a in low for b in low)
 
 
-def synthetic_tables(n: int, seed: int) -> List[Table]:
+def synthetic_tables(n: int, seed: int) -> list[Table]:
     """`n` random tables for synthetic charts, the same ones for a given seed."""
     rng = random.Random(seed)
     out = []
@@ -88,13 +145,16 @@ def synthetic_tables(n: int, seed: int) -> List[Table]:
         measure, unit, phrase = rng.choice(MEASURES)
         scale = rng.choice([1.0, 10.0]) if unit != "%" else 1.0
         values = [rng.uniform(10, 90) * scale for _ in labels]
-        d = _decimals([v * 1.4 for v in values])                   # leaves room for the edited value (up to 1.35 times the maximum)
-        out.append(Table(f"syn{seed}-{i:04d}", noun, measure, unit, phrase, labels,
-                         [_round(v, d) for v in values], "synthetic"))
+        d = _decimals([v * 1.4 for v in values])  # leaves room for the edited value (up to 1.35 times the maximum)
+        out.append(
+            Table(
+                f"syn{seed}-{i:04d}", noun, measure, unit, phrase, labels, [_round(v, d) for v in values], "synthetic"
+            )
+        )
     return out
 
 
-def _num(s: str) -> Optional[float]:
+def _num(s: str) -> float | None:
     s = s.strip().replace(",", "").replace("%", "").replace("$", "").replace("*", "")
     try:
         return float(s)
@@ -102,7 +162,7 @@ def _num(s: str) -> Optional[float]:
         return None
 
 
-def read_chartqa_tables(tables_dir: str, n: int, seed: int) -> List[Table]:
+def read_chartqa_tables(tables_dir: str, n: int, seed: int) -> list[Table]:
     """Up to n single series tables (4 to 10 rows of positive values) from a folder of ChartQA CSV files, read in a
     seeded order."""
     files = sorted(Path(tables_dir).glob("*.csv"))
@@ -125,13 +185,22 @@ def read_chartqa_tables(tables_dir: str, n: int, seed: int) -> List[Table]:
         if not _labels_ok(labels) or any(len(l) > 18 or not l for l in labels):
             continue
         d = _decimals([v * 1.4 for v in vals])
-        out.append(Table(f"cqa-{f.stem}", header[0].strip() or "category", header[1].strip() or "Value", "",
-                         (header[1].strip() or "value").lower(), labels, [_round(v, d) for v in vals],
-                         "chartqa_tables"))
+        out.append(
+            Table(
+                f"cqa-{f.stem}",
+                header[0].strip() or "category",
+                header[1].strip() or "Value",
+                "",
+                (header[1].strip() or "value").lower(),
+                labels,
+                [_round(v, d) for v in vals],
+                "chartqa_tables",
+            )
+        )
     return out
 
 
-def plan_edit(values: Sequence[float], kind: str, rng: random.Random) -> Optional[Dict[str, Any]]:
+def plan_edit(values: Sequence[float], kind: str, rng: random.Random) -> dict[str, Any] | None:
     """Which value to change, to what, and the gold answers before and after (indices or Yes/No)."""
     n = len(values)
     order = sorted(range(n), key=lambda i: values[i])
@@ -155,7 +224,7 @@ def plan_edit(values: Sequence[float], kind: str, rng: random.Random) -> Optiona
     if kind == "compare":
         hi = max(values)
         cands = [(a, b) for a in range(n) for b in range(n) if a != b and abs(values[a] - values[b]) >= 0.15 * hi]
-        want_yes = rng.random() < 0.5                    # balance the original answers
+        want_yes = rng.random() < 0.5  # balance the original answers
         cands = [(a, b) for a, b in cands if (values[a] > values[b]) == want_yes] or cands
         if not cands:
             return None
@@ -168,11 +237,13 @@ def plan_edit(values: Sequence[float], kind: str, rng: random.Random) -> Optiona
     raise ValueError(f"unknown kind {kind!r}")
 
 
-def check_edit(values: Sequence[float], edited: Sequence[float], plan: Dict[str, Any], kind: str) -> bool:
+def check_edit(values: Sequence[float], edited: Sequence[float], plan: dict[str, Any], kind: str) -> bool:
     """The gold answers follow from the values, with clear margins, before and after."""
+
     def clear_arg(vs, best, sign):
         others = [v for i, v in enumerate(vs) if i != best]
         return (vs[best] >= 1.1 * max(others)) if sign > 0 else (min(others) >= 1.1 * vs[best])
+
     if kind == "argmax":
         return clear_arg(values, plan["gold_orig"], 1) and clear_arg(edited, plan["gold_edit"], 1)
     if kind == "argmin":
@@ -184,7 +255,7 @@ def check_edit(values: Sequence[float], edited: Sequence[float], plan: Dict[str,
     return before == plan["gold_orig"] and after == plan["gold_edit"] and before != after and gap
 
 
-def question_for(table: Table, kind: str, plan: Dict[str, Any]) -> str:
+def question_for(table: Table, kind: str, plan: dict[str, Any]) -> str:
     if kind == "argmax":
         return f"Which {table.noun} has the highest {table.phrase}? Answer with the {table.noun} name only."
     if kind == "argmin":
@@ -193,9 +264,19 @@ def question_for(table: Table, kind: str, plan: Dict[str, Any]) -> str:
     return f"Is the {table.phrase} of {a} higher than that of {b}? Answer Yes or No."
 
 
-def render_bar_chart(labels: Sequence[str], values: Sequence[float], *, orient: str, title: str, axis_label: str,
-                     vmax: float, decimals: int, path: Path, size: Tuple[int, int] = (800, 600),
-                     dpi: int = 100) -> List[Tuple[float, float, float, float]]:
+def render_bar_chart(
+    labels: Sequence[str],
+    values: Sequence[float],
+    *,
+    orient: str,
+    title: str,
+    axis_label: str,
+    vmax: float,
+    decimals: int,
+    path: Path,
+    size: tuple[int, int] = (800, 600),
+    dpi: int = 100,
+) -> list[tuple[float, float, float, float]]:
     """Draw a bar chart and return each bar's box (bar and value label) in pixels, [x0, y0, x1, y1], from the top
     left. The output depends only on the arguments and the matplotlib and FreeType versions, which the manifest
     records."""
@@ -217,8 +298,10 @@ def render_bar_chart(labels: Sequence[str], values: Sequence[float], *, orient: 
             ax.set_xticks(x, labels, fontsize=11)
             ax.set_ylim(0, vmax)
             ax.set_ylabel(axis_label, fontsize=11)
-            texts = [ax.text(i, v + 0.01 * vmax, fmt.format(v), ha="center", va="bottom", fontsize=10)
-                     for i, v in zip(x, values)]
+            texts = [
+                ax.text(i, v + 0.01 * vmax, fmt.format(v), ha="center", va="bottom", fontsize=10)
+                for i, v in zip(x, values)
+            ]
         elif orient == "h":
             ax = fig.add_axes((0.17, 0.10, 0.78, 0.80))
             bars = ax.barh(x, values, height=0.6, color=BAR_COLOR)
@@ -226,8 +309,10 @@ def render_bar_chart(labels: Sequence[str], values: Sequence[float], *, orient: 
             ax.invert_yaxis()
             ax.set_xlim(0, vmax)
             ax.set_xlabel(axis_label, fontsize=11)
-            texts = [ax.text(v + 0.01 * vmax, i, fmt.format(v), ha="left", va="center", fontsize=10)
-                     for i, v in zip(x, values)]
+            texts = [
+                ax.text(v + 0.01 * vmax, i, fmt.format(v), ha="left", va="center", fontsize=10)
+                for i, v in zip(x, values)
+            ]
         else:
             raise ValueError("orient must be v or h")
         ax.set_title(title, fontsize=13)
@@ -237,7 +322,9 @@ def render_bar_chart(labels: Sequence[str], values: Sequence[float], *, orient: 
         boxes = []
         for bar, t in zip(bars, texts):
             bb = Bbox.union([bar.get_window_extent(renderer), t.get_window_extent(renderer)])
-            boxes.append((max(0.0, bb.x0 - 1), max(0.0, H - bb.y1 - 1), min(float(W), bb.x1 + 1), min(float(H), H - bb.y0 + 1)))
+            boxes.append(
+                (max(0.0, bb.x0 - 1), max(0.0, H - bb.y1 - 1), min(float(W), bb.x1 + 1), min(float(H), H - bb.y0 + 1))
+            )
         fig.savefig(path, dpi=dpi, metadata={"Software": None})
     return boxes
 
@@ -245,6 +332,7 @@ def render_bar_chart(labels: Sequence[str], values: Sequence[float], *, orient: 
 def _pixels(path: Path):
     import numpy as np
     from PIL import Image
+
     return np.asarray(Image.open(path).convert("RGB"))
 
 
@@ -252,9 +340,10 @@ def pixel_sha256(path: Path) -> str:
     return hashlib.sha256(_pixels(path).tobytes()).hexdigest()
 
 
-def diff_box(a: Path, b: Path) -> Optional[Tuple[int, int, int, int]]:
+def diff_box(a: Path, b: Path) -> tuple[int, int, int, int] | None:
     """[x0, y0, x1, y1) of the pixels that differ between two same-size images (None if identical)."""
     import numpy as np
+
     pa, pb = _pixels(a), _pixels(b)
     if pa.shape != pb.shape:
         raise ValueError(f"{a.name} and {b.name} differ in size: {pa.shape} vs {pb.shape}")
@@ -264,8 +353,9 @@ def diff_box(a: Path, b: Path) -> Optional[Tuple[int, int, int, int]]:
     return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
 
 
-def build_pairs(tables: Sequence[Table], out_dir: str, n_pairs: int, seed: int,
-                size: Tuple[int, int] = (800, 600), dpi: int = 100) -> Dict[str, Any]:
+def build_pairs(
+    tables: Sequence[Table], out_dir: str, n_pairs: int, seed: int, size: tuple[int, int] = (800, 600), dpi: int = 100
+) -> dict[str, Any]:
     """Draw up to n_pairs pairs into out_dir (images/, pairs.jsonl, manifest.json) and check each one."""
     import matplotlib
 
@@ -297,54 +387,102 @@ def build_pairs(tables: Sequence[Table], out_dir: str, n_pairs: int, seed: int,
         axis = f"{t.measure} ({t.unit})" if t.unit else t.measure
         pid = f"p{k:03d}-{t.table_id}-{kind}"
         paths = {r: out / "images" / f"{pid}-{r}.png" for r in ("orig", "edit")}
-        boxes_o = render_bar_chart(t.labels, t.values, orient=orient, title=title, axis_label=axis, vmax=vmax,
-                                   decimals=decimals, path=paths["orig"], size=size, dpi=dpi)
-        boxes_e = render_bar_chart(t.labels, edited, orient=orient, title=title, axis_label=axis, vmax=vmax,
-                                   decimals=decimals, path=paths["edit"], size=size, dpi=dpi)
+        boxes_o = render_bar_chart(
+            t.labels,
+            t.values,
+            orient=orient,
+            title=title,
+            axis_label=axis,
+            vmax=vmax,
+            decimals=decimals,
+            path=paths["orig"],
+            size=size,
+            dpi=dpi,
+        )
+        boxes_e = render_bar_chart(
+            t.labels,
+            edited,
+            orient=orient,
+            title=title,
+            axis_label=axis,
+            vmax=vmax,
+            decimals=decimals,
+            path=paths["edit"],
+            size=size,
+            dpi=dpi,
+        )
         i = plan["index"]
         bo, be = boxes_o[i], boxes_e[i]
         box = [min(bo[0], be[0]), min(bo[1], be[1]), max(bo[2], be[2]), max(bo[3], be[3])]
         dbox = diff_box(paths["orig"], paths["edit"])
-        if dbox is None or not (dbox[0] >= box[0] - 1 and dbox[1] >= box[1] - 1 and dbox[2] <= box[2] + 1
-                                and dbox[3] <= box[3] + 1):
+        if dbox is None or not (
+            dbox[0] >= box[0] - 1 and dbox[1] >= box[1] - 1 and dbox[2] <= box[2] + 1 and dbox[3] <= box[3] + 1
+        ):
             raise RuntimeError(f"{pid}: pixels outside the edited mark changed (diff {dbox}, mark {box})")
+
         def gold(g):
             return t.labels[g] if isinstance(g, int) else g
-        pairs.append({
-            "pair_id": pid, "kind": kind, "orient": orient, "source": t.source, "table_id": t.table_id,
-            "noun": t.noun, "measure": t.measure, "unit": t.unit, "labels": t.labels,
-            "values_orig": t.values, "values_edit": edited, "edit_index": i, "edit_label": t.labels[i],
-            "other_index": plan.get("other"), "question": question_for(t, kind, plan),
-            "gold_orig": gold(plan["gold_orig"]), "gold_edit": gold(plan["gold_edit"]),
-            "edit_bbox": [round(v, 1) for v in box], "diff_bbox": list(dbox), "img_size": list(size),
-            "mark_bbox": {"orig": [round(v, 1) for v in bo], "edit": [round(v, 1) for v in be]},
-            "images": {r: str(p.relative_to(out)) for r, p in paths.items()},
-            "pixel_sha256": {r: pixel_sha256(p) for r, p in paths.items()},
-        })
+
+        pairs.append(
+            {
+                "pair_id": pid,
+                "kind": kind,
+                "orient": orient,
+                "source": t.source,
+                "table_id": t.table_id,
+                "noun": t.noun,
+                "measure": t.measure,
+                "unit": t.unit,
+                "labels": t.labels,
+                "values_orig": t.values,
+                "values_edit": edited,
+                "edit_index": i,
+                "edit_label": t.labels[i],
+                "other_index": plan.get("other"),
+                "question": question_for(t, kind, plan),
+                "gold_orig": gold(plan["gold_orig"]),
+                "gold_edit": gold(plan["gold_edit"]),
+                "edit_bbox": [round(v, 1) for v in box],
+                "diff_bbox": list(dbox),
+                "img_size": list(size),
+                "mark_bbox": {"orig": [round(v, 1) for v in bo], "edit": [round(v, 1) for v in be]},
+                "images": {r: str(p.relative_to(out)) for r, p in paths.items()},
+                "pixel_sha256": {r: pixel_sha256(p) for r, p in paths.items()},
+            }
+        )
     if len(pairs) < n_pairs:
         raise RuntimeError(f"only {len(pairs)} of {n_pairs} pairs could be built ({skipped} tables skipped)")
     with open(out / "pairs.jsonl", "w") as fh:
-        for p in pairs:
-            fh.write(json.dumps(p) + "\n")
-    digest = hashlib.sha256("".join(p["pixel_sha256"]["orig"] + p["pixel_sha256"]["edit"] for p in pairs).encode()).hexdigest()
+        fh.writelines(json.dumps(p) + "\n" for p in pairs)
+    digest = hashlib.sha256(
+        "".join(p["pixel_sha256"]["orig"] + p["pixel_sha256"]["edit"] for p in pairs).encode()
+    ).hexdigest()
     manifest = {
-        "n_pairs": len(pairs), "seed": seed, "size": list(size), "dpi": dpi, "skipped_tables": skipped,
-        "sources": sorted({p["source"] for p in pairs}), "kinds": {k: sum(p["kind"] == k for p in pairs) for k in KINDS},
-        "matplotlib": matplotlib.__version__, "freetype": matplotlib.ft2font.__freetype_version__,
+        "n_pairs": len(pairs),
+        "seed": seed,
+        "size": list(size),
+        "dpi": dpi,
+        "skipped_tables": skipped,
+        "sources": sorted({p["source"] for p in pairs}),
+        "kinds": {k: sum(p["kind"] == k for p in pairs) for k in KINDS},
+        "matplotlib": matplotlib.__version__,
+        "freetype": matplotlib.ft2font.__freetype_version__,
         "pixels_sha256": digest,
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
     return manifest
 
 
-def load_pairs(pairs_dir: str) -> List[Dict[str, Any]]:
+def load_pairs(pairs_dir: str) -> list[dict[str, Any]]:
     path = Path(pairs_dir) / "pairs.jsonl"
     if not path.exists():
         raise FileNotFoundError(f"{path} not found; build it with scripts/make_pairs.py")
     return [json.loads(l) for l in path.read_text().splitlines() if l.strip()]
 
 
-def pair_items(pairs: Sequence[Dict[str, Any]], pairs_dir: str, roles: Sequence[str] = ("orig", "edit")) -> List[Dict[str, Any]]:
+def pair_items(
+    pairs: Sequence[dict[str, Any]], pairs_dir: str, roles: Sequence[str] = ("orig", "edit")
+) -> list[dict[str, Any]]:
     """One item per (pair, role), in pair order: what the condition runner consumes."""
     from PIL import Image
 
@@ -353,21 +491,33 @@ def pair_items(pairs: Sequence[Dict[str, Any]], pairs_dir: str, roles: Sequence[
         for role in roles:
             img = Image.open(Path(pairs_dir) / p["images"][role]).convert("RGB")
             gold = p[f"gold_{role}"]
-            items.append({
-                "id": f"{p['pair_id']}-{role}", "image": img, "question": p["question"], "system": None,
-                "answer": gold, "bbox": None,
-                "meta": {"kind": p["kind"], "labels": p["labels"]},
-                "region": {"bbox": p["mark_bbox"][role], "img_size": p["img_size"]},
-                "row_extra": {"dataset": "chart_pairs", "pair_id": p["pair_id"], "role": role, "pair_kind": p["kind"],
-                              "orient": p["orient"], "source": p["source"]},
-            })
+            items.append(
+                {
+                    "id": f"{p['pair_id']}-{role}",
+                    "image": img,
+                    "question": p["question"],
+                    "system": None,
+                    "answer": gold,
+                    "bbox": None,
+                    "meta": {"kind": p["kind"], "labels": p["labels"]},
+                    "region": {"bbox": p["mark_bbox"][role], "img_size": p["img_size"]},
+                    "row_extra": {
+                        "dataset": "chart_pairs",
+                        "pair_id": p["pair_id"],
+                        "role": role,
+                        "pair_kind": p["kind"],
+                        "orient": p["orient"],
+                        "source": p["source"],
+                    },
+                }
+            )
     return items
 
 
 _YESNO = re.compile(r"(?<![A-Za-z])(yes|no)(?![A-Za-z])", re.IGNORECASE)
 
 
-def score_chart(text: str, gold: str, kind: str, labels: Sequence[str]) -> Dict[str, Any]:
+def score_chart(text: str, gold: str, kind: str, labels: Sequence[str]) -> dict[str, Any]:
     r"""Score the answer after </think> (inside \boxed{} if present). A trace cut before </think> has no answer. If
     several labels are mentioned the first one counts and the row is flagged."""
     from ..eval.scoring import last_boxed
@@ -387,9 +537,13 @@ def score_chart(text: str, gold: str, kind: str, labels: Sequence[str]) -> Dict[
     hits.sort()
     distinct = list(dict.fromkeys(h[1] for h in hits))
     pred = distinct[0] if distinct else None
-    return {"pred": pred, "correct": pred is not None and pred.lower() == str(gold).lower(),
-            "parsed": pred is not None, "ambiguous": len(distinct) > 1}
+    return {
+        "pred": pred,
+        "correct": pred is not None and pred.lower() == str(gold).lower(),
+        "parsed": pred is not None,
+        "ambiguous": len(distinct) > 1,
+    }
 
 
-def table_to_dict(t: Table) -> Dict[str, Any]:
+def table_to_dict(t: Table) -> dict[str, Any]:
     return asdict(t)

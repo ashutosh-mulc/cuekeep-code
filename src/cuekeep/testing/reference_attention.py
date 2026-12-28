@@ -3,6 +3,7 @@
 While active, ReferenceAttention(model, hide) replaces the model's attention function and computes every text
 layer from scratch, with an explicit causal mask and the extra keys that hide(layer, positions, L) returns.
 The vision tower uses the model's own function."""
+
 from __future__ import annotations
 
 import torch
@@ -13,6 +14,7 @@ from ..analysis.capture import _text_attention_modules
 class ReferenceAttention:
     """While active, replaces attention with a plain computation in high precision that blocks the keys named by
     `hide`. Tests compare the masking hook against it."""
+
     def __init__(self, model, hide):
         self.layer_of = {id(m): l for l, m in _text_attention_modules(model).items()}
         self.hide = hide
@@ -31,7 +33,7 @@ class ReferenceAttention:
             if layer is None:
                 return base(module, query, key, value, attention_mask, scaling=scaling, **kw)
             dev = query.device
-            dt = torch.float64 if dev.type != "mps" else torch.float32        # MPS has no float64
+            dt = torch.float64 if dev.type != "mps" else torch.float32  # MPS has no float64
             q, k, v = query[0].to(dt), key[0].to(dt), value[0].to(dt)
             H, n, _ = q.shape
             kvh, L, _ = k.shape

@@ -7,9 +7,10 @@ mask's effect.
 
 The final hidden states are kept rather than the logits, and the comparison runs through the output layer in
 chunks, so a trace of 8,000 tokens never needs all logits in memory at once."""
+
 from __future__ import annotations
 
-from typing import Dict, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 import torch
 from torch import Tensor
@@ -17,7 +18,7 @@ from torch import Tensor
 from .capture import pad_like_input_ids
 
 
-def tf_kwargs(inputs: Dict[str, Tensor], ids: Sequence[int]) -> Dict[str, Tensor]:
+def tf_kwargs(inputs: dict[str, Tensor], ids: Sequence[int]) -> dict[str, Tensor]:
     """Model kwargs for the pass over prompt + ids[:-1] (the last generated token is predicted, never read)."""
     base = inputs["input_ids"]
     extra = torch.tensor([list(ids)[:-1]], dtype=base.dtype, device=base.device)
@@ -25,22 +26,23 @@ def tf_kwargs(inputs: Dict[str, Tensor], ids: Sequence[int]) -> Dict[str, Tensor
 
 
 @torch.no_grad()
-def final_hidden(model, kwargs: Dict[str, Tensor], prompt_len: int, n_steps: int, policy=None,
-                 observers: Sequence = ()) -> Tensor:
+def final_hidden(
+    model, kwargs: dict[str, Tensor], prompt_len: int, n_steps: int, policy=None, observers: Sequence = ()
+) -> Tensor:
     """The final normalised hidden states of the first n_steps decode steps, [n_steps, d], under `policy` (None for
     no mask)."""
     from ..conditions.masking import VisualKeyMasking
 
     with VisualKeyMasking(model, policy, observers):
         h = model.model(**kwargs, use_cache=False).last_hidden_state
-    rows = h[0, prompt_len - 1:prompt_len - 1 + n_steps]
+    rows = h[0, prompt_len - 1 : prompt_len - 1 + n_steps]
     if rows.shape[0] != n_steps:
         raise ValueError(f"the pass gave {rows.shape[0]} decode rows, expected {n_steps}")
     return rows
 
 
 @torch.no_grad()
-def compare(lm_head, h_ref: Tensor, h: Tensor, ids: Sequence[int], chunk: int = 512) -> Tuple[Tensor, Tensor]:
+def compare(lm_head, h_ref: Tensor, h: Tensor, ids: Sequence[int], chunk: int = 512) -> tuple[Tensor, Tensor]:
     """For each step: the KL divergence of the other pass from the reference, in nats, and the change in log
     probability of the trace's own token. Both as float64 tensors of length T on the CPU."""
     tgt = torch.as_tensor(list(ids), device=h.device)
@@ -67,7 +69,7 @@ def argmax_agreement(lm_head, h_ref: Tensor, ids: Sequence[int], chunk: int = 51
     return hits / max(1, h_ref.shape[0])
 
 
-def layer_set(spec: Sequence[float], n_layers: int) -> Tuple[int, ...]:
+def layer_set(spec: Sequence[float], n_layers: int) -> tuple[int, ...]:
     """The layers for a fraction range (lo, hi) of the network's depth, so the same definition works for the 36
     layer model and the tiny test model. An empty set is an error."""
     lo, hi = float(spec[0]), float(spec[1])
@@ -79,7 +81,7 @@ def layer_set(spec: Sequence[float], n_layers: int) -> Tuple[int, ...]:
     return tuple(range(a, b))
 
 
-def think_end_of(ids: Sequence[int], close_id: Optional[int]) -> Optional[int]:
+def think_end_of(ids: Sequence[int], close_id: int | None) -> int | None:
     """Index of </think> in the trace, or None (no tokenizer id, or thinking never closed)."""
     if close_id is None:
         return None

@@ -2,30 +2,31 @@
 
 Qwen3-VL resizes an image to multiples of 32 pixels (16 pixel patches merged 2 x 2) and emits one token per
 merged cell, row by row (checked on the server in E000). A box maps to every cell it overlaps, with no margin."""
+
 from __future__ import annotations
 
 import math
 import random
 import zlib
-from typing import List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
-Rect = Tuple[int, int, int, int]          # rows [r0, r1), cols [c0, c1) on the merged grid
+Rect = tuple[int, int, int, int]  # rows [r0, r1), cols [c0, c1) on the merged grid
 
 
-def bbox_to_cells(bbox_xyxy: Sequence[float], img_size: Tuple[int, int], grid_h: int, grid_w: int) -> Rect:
+def bbox_to_cells(bbox_xyxy: Sequence[float], img_size: tuple[int, int], grid_h: int, grid_w: int) -> Rect:
     """The cells of a gh x gw token grid that a pixel box [x0, y0, x1, y1] overlaps, in an image of size (W, H)."""
     W, H = img_size
     x0, y0, x1, y1 = (float(v) for v in bbox_xyxy)
     if not (0 <= x0 < x1 <= W and 0 <= y0 < y1 <= H):
         raise ValueError(f"box {bbox_xyxy} must be non-empty and inside the {W}x{H} image")
-    c0 = int(math.floor(x0 * grid_w / W))
-    c1 = int(math.ceil(x1 * grid_w / W))
-    r0 = int(math.floor(y0 * grid_h / H))
-    r1 = int(math.ceil(y1 * grid_h / H))
+    c0 = math.floor(x0 * grid_w / W)
+    c1 = math.ceil(x1 * grid_w / W)
+    r0 = math.floor(y0 * grid_h / H)
+    r1 = math.ceil(y1 * grid_h / H)
     return max(r0, 0), min(r1, grid_h), max(c0, 0), min(c1, grid_w)
 
 
-def rect_positions(rect: Rect, span_start: int, grid_w: int) -> List[int]:
+def rect_positions(rect: Rect, span_start: int, grid_w: int) -> list[int]:
     """Absolute token positions of a rectangle of merged cells (row-major within the image span)."""
     r0, r1, c0, c1 = rect
     return [span_start + i * grid_w + j for i in range(r0, r1) for j in range(c0, c1)]
@@ -35,7 +36,7 @@ def _overlap(a: Rect, b: Rect) -> bool:
     return a[0] < b[1] and b[0] < a[1] and a[2] < b[3] and b[2] < a[3]
 
 
-def random_rect_like(rect: Rect, grid_h: int, grid_w: int, seed_key: str) -> Tuple[Rect, bool]:
+def random_rect_like(rect: Rect, grid_h: int, grid_w: int, seed_key: str) -> tuple[Rect, bool]:
     """A rectangle of the same shape as `rect`, placed at random where it does not overlap it.
 
     The choice is seeded by seed_key (the item id), so a rerun picks the same place. Returns (rect, overlaps).
@@ -50,6 +51,7 @@ def random_rect_like(rect: Rect, grid_h: int, grid_w: int, seed_key: str) -> Tup
 
     def inter(p: Rect) -> int:
         return max(0, min(p[1], rect[1]) - max(p[0], rect[0])) * max(0, min(p[3], rect[3]) - max(p[2], rect[2]))
+
     best = min(inter(p) for p in places if p != rect) if len(places) > 1 else None
     cands = [p for p in places if p != rect and inter(p) == best] or [rect]
     return rng.choice(cands), True
@@ -66,13 +68,13 @@ def blank_like(image, fill: str = "gray"):
 
     img = image.convert("RGB")
     if fill == "gray":
-        colour: Tuple[int, int, int] = (128, 128, 128)
+        colour: tuple[int, int, int] = (128, 128, 128)
     elif fill == "mean":
-        colour = tuple(int(round(c)) for c in ImageStat.Stat(img).mean[:3])   # type: ignore[assignment]
+        colour = tuple(round(c) for c in ImageStat.Stat(img).mean[:3])  # type: ignore[assignment]
     else:
         raise ValueError(f"fill must be gray or mean, got {fill!r}")
     return Image.new("RGB", img.size, colour)
 
 
-def describe_rect(rect: Optional[Rect]) -> Optional[List[int]]:
+def describe_rect(rect: Rect | None) -> list[int] | None:
     return None if rect is None else [int(v) for v in rect]

@@ -7,12 +7,14 @@
 Paths in `extends` are relative to the repo root. Later files win, and the file itself wins over
 everything it extends. Overrides look like `method.region_size=2`, and values are parsed as YAML.
 """
+
 from __future__ import annotations
 
 import copy
 import os
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Union
+from typing import Any
 
 import yaml
 
@@ -24,7 +26,7 @@ def runs_root() -> Path:
     return Path(os.environ.get("CUEKEEP_RUNS") or REPO_ROOT / "runs").resolve()
 
 
-def display_path(p: Union[str, Path]) -> Path:
+def display_path(p: str | Path) -> Path:
     """Relative to the repo root when inside it (for messages), else as given."""
     try:
         return Path(p).resolve().relative_to(REPO_ROOT)
@@ -32,7 +34,7 @@ def display_path(p: Union[str, Path]) -> Path:
         return Path(p)
 
 
-def resolve_path(p: Union[str, Path]) -> Path:
+def resolve_path(p: str | Path) -> Path:
     """Turn a path from a config into a real path. Absolute paths stay, runs/... goes under runs_root() and
     anything else is relative to the repo."""
     q = Path(p)
@@ -43,7 +45,7 @@ def resolve_path(p: Union[str, Path]) -> Path:
     return REPO_ROOT / q
 
 
-def deep_merge(base: Dict[str, Any], over: Dict[str, Any]) -> Dict[str, Any]:
+def deep_merge(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
     """`base` updated with `over`, where nested dicts are merged."""
     out = copy.deepcopy(base)
     for k, v in over.items():
@@ -54,7 +56,7 @@ def deep_merge(base: Dict[str, Any], over: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
-def load_config(path: Union[str, Path], overrides: Iterable[str] = (), _seen: tuple = ()) -> Dict[str, Any]:
+def load_config(path: str | Path, overrides: Iterable[str] = (), _seen: tuple = ()) -> dict[str, Any]:
     """Read a config file, merge in the files it extends and apply key=value overrides."""
     path = Path(path)
     if not path.is_absolute():
@@ -62,10 +64,10 @@ def load_config(path: Union[str, Path], overrides: Iterable[str] = (), _seen: tu
     if path in _seen:
         raise ValueError(f"cyclic extends: {path}")
     raw = yaml.safe_load(path.read_text()) or {}
-    parents: List[str] = raw.pop("extends", []) or []
+    parents: list[str] = raw.pop("extends", []) or []
     if isinstance(parents, str):
         parents = [parents]
-    cfg: Dict[str, Any] = {}
+    cfg: dict[str, Any] = {}
     for p in parents:
         cfg = deep_merge(cfg, load_config(REPO_ROOT / p, (), _seen + (path,)))
     cfg = deep_merge(cfg, raw)

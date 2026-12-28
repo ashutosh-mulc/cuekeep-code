@@ -1,4 +1,4 @@
-"""./ck runs the CueKeep experiments on the GPU server.
+"""./ck runs the CueKeep experiments (cuda is required).
 
     ./ck check                 after every `git pull`: tests, then a dry run of E011 and E012 on the tiny model
     ./ck run E011              start every condition of E011 in the background, or resume where it stopped
@@ -252,9 +252,13 @@ def cmd_run(a) -> None:
     problems = [p for c in conds if (p := unsupported(cfg, {**(defined[c] or {}), "name": c}))]
     if problems:
         die("this config cannot run as it is (nothing was started):\n  " + "\n  ".join(problems))
-    mine = {f"{a.prefix}{c}" for c in conds}      # a second scheduler is fine only for other folders (another --prefix)
-    live = [x for x in schedulers(exp) if x.get("pid") != os.getpid()
-            and (x.get("prefix", a.prefix) == a.prefix or mine & set(x.get("conditions") or []))]
+    mine = {f"{a.prefix}{c}" for c in conds}  # a second scheduler is fine only for other folders (another --prefix)
+    live = [
+        x
+        for x in schedulers(exp)
+        if x.get("pid") != os.getpid()
+        and (x.get("prefix", a.prefix) == a.prefix or mine & set(x.get("conditions") or []))
+    ]
     if live:
         die(
             f"{exp} is already being run by ./ck (pid {', '.join(str(x['pid']) for x in live)}, started "
@@ -768,9 +772,11 @@ def scorer_note(rows: dict[str, list[dict[str, object]]]) -> tuple[str, dict[str
         return "", {}
     changed = sum(r.get("correct_at_run", r["correct"]) != r["correct"] for v in mathverse.values() for r in v)
     old = sorted(k for k, v in mathverse.items() if any(r.get("scorer") != SCORER_VERSION for r in v))
-    note = f"\nMathVerse scorer version {SCORER_VERSION}. Verdicts that differ from the ones given at run time: {changed}."
+    note = (
+        f"\nMathVerse scorer version {SCORER_VERSION}. Verdicts that differ from the ones given at run time: {changed}."
+    )
     if old:
-        note += (f" **Not rescored** (no saved outputs, so these keep an older scorer's verdicts): {', '.join(old)}.")
+        note += f" **Not rescored** (no saved outputs, so these keep an older scorer's verdicts): {', '.join(old)}."
     return note + "\n", {"scorer/version": SCORER_VERSION, "scorer/changed": changed, "scorer/not_rescored": old}
 
 
@@ -1065,6 +1071,7 @@ def gz_sizes(exp: str) -> list[str]:
 def report_markdown(exps: list[str]) -> str:
     """The readable part of a report: commit, local changes, status, smoke result, analysis and the end of any
     failed log."""
+
     def sh(*cmd: str) -> str:
         try:
             return subprocess.check_output(cmd, cwd=REPO_ROOT, text=True, stderr=subprocess.STDOUT).strip()
@@ -1156,6 +1163,62 @@ def cmd_report(a) -> None:
     )
 
 
+# ----------------------------------------------------------------------------- gate & new
+
+_GATE_MARK = {"pending": "☐", "passed": "✓", "failed": "✗", "waived": "~"}
+_INDEX_MARKER = "<!-- index:end -->"
+
+
+def cmd_gate(a) -> None:
+    """`./ck gate`: show or update the gate ledger (experiments/gates.yaml)."""
+    from .tracking.gates import load_gates, set_gate
+
+    if a.gate_cmd == "list":
+        for gid, g in load_gates().items():
+            print(f"{_GATE_MARK[g.get('status', 'pending')]} {gid:3s} {g.get('status', 'pending'):8s} {g['title']}")
+            print(f"      experiment: {g.get('experiment') or '-'}   unlocks: {', '.join(g.get('unlocks', [])) or '-'}")
+            if g.get("evidence"):
+                print(
+                    f"      evidence: {g['evidence']}  ({g.get('decided')}, by {g.get('decided_by')})  "
+                    f"{g.get('note', '')}"
+                )
+        return
+    try:
+        g = set_gate(a.gate, a.status, a.evidence, a.note, a.by)
+    except (ValueError, KeyError) as e:
+        die(str(e))
+    print(f"[gate] {a.gate} → {g['status']}")
+
+
+def cmd_new(a) -> None:
+    """`./ck new`: scaffold experiments/E###-slug/ from experiments/_template and add it to the index."""
+    import re
+    import shutil
+
+    slug = re.sub(r"[^a-z0-9]+", "-", a.title.lower()).strip("-")[:48]
+    ids = [int(m.group(1)) for p in EXPERIMENTS.iterdir() if (m := re.match(r"E(\d{3})-", p.name))]
+    eid = f"E{max(ids, default=-1) + 1:03d}"
+    folder = EXPERIMENTS / f"{eid}-{slug}"
+    shutil.copytree(EXPERIMENTS / "_template", folder, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    today = datetime.now().date().isoformat()
+    for f in folder.rglob("*"):
+        if f.is_file():
+            f.write_text(
+                f.read_text()
+                .replace("{{ID}}", eid)
+                .replace("{{TITLE}}", a.title)
+                .replace("{{DATE}}", today)
+                .replace("{{QUESTION}}", a.question or "—")
+            )
+    index = EXPERIMENTS / "README.md"
+    row = f"| [{eid}]({folder.name}/) | {a.title} | — | — | ☐ planned | — | {today} |\n"
+    index.write_text(index.read_text().replace(_INDEX_MARKER, row + _INDEX_MARKER))
+    print(
+        f"created {show(folder)}. Before running: write the pre-registration, set requires_gates in "
+        f"the tier configs, and add the gate to experiments/gates.yaml."
+    )
+
+
 # ----------------------------------------------------------------------------- argument parsing
 
 
@@ -1168,6 +1231,7 @@ def main(argv: list[str] | None = None) -> None:
     def tier(p):
         p.add_argument("--tier", default="gate", help="which config.<tier>.yaml (default: gate)")
 
+    # Run one or more experiment conditions from a configuration tier.
     p = sub.add_parser("run", help="start or resume an experiment's conditions (in the background)")
     p.add_argument("experiment", help="E011, or a path to a config file")
     p.add_argument("--only", nargs="+", metavar="CONDITION", help="run only these conditions (default: run_conditions)")
@@ -1190,11 +1254,13 @@ def main(argv: list[str] | None = None) -> None:
     tier(p)
     p.set_defaults(func=cmd_run)
 
+    # Show run status using paths from a configuration tier.
     p = sub.add_parser("status", help="what is done, running, stopped or failed")
     p.add_argument("experiments", nargs="*")
     tier(p)
     p.set_defaults(func=cmd_status)
 
+    # Follow a condition log or the experiment scheduler log.
     p = sub.add_parser("log", help="follow a condition's log (or the scheduler's)")
     p.add_argument("experiment")
     p.add_argument("condition", nargs="?")
@@ -1202,10 +1268,12 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--no-follow", action="store_true")
     p.set_defaults(func=cmd_log)
 
+    # Stop conditions for an experiment.
     p = sub.add_parser("stop", help="stop an experiment's scheduler and conditions")
     p.add_argument("experiment")
     p.set_defaults(func=cmd_stop)
 
+    # Analyze finished conditions and determine the gate verdict.
     p = sub.add_parser("analyze", help="compute the gate verdict from the finished conditions")
     p.add_argument("experiment")
     p.add_argument(
@@ -1215,18 +1283,21 @@ def main(argv: list[str] | None = None) -> None:
     tier(p)
     p.set_defaults(func=cmd_analyze)
 
+    # Report run results and local changes.
     p = sub.add_parser("report", help="write one text file with the results, logs and local changes")
     p.add_argument("experiments", nargs="*")
     p.add_argument("--out", default=None)
     p.add_argument("--all", action="store_true", help="include older timestamped folders too")
     p.set_defaults(func=cmd_report)
 
+    # Dry-run an experiment pipeline on a tiny model.
     p = sub.add_parser("dryrun", help="run the pipeline on a tiny random model in a temp folder")
     p.add_argument("experiments", nargs="*")
     p.add_argument("--root", default=None, help="temp folder (default: <tmp>/cuekeep-dryrun, wiped first)")
     tier(p)
     p.set_defaults(func=cmd_dryrun)
 
+    # Run a small real-model smoke test.
     p = sub.add_parser("smoke", help="a few items on the real model before a long run (the config's smoke block)")
     p.add_argument("experiment")
     p.add_argument("--gpus", default=None, help="CUDA_VISIBLE_DEVICES, e.g. 0 (default: as set)")
@@ -1234,11 +1305,33 @@ def main(argv: list[str] | None = None) -> None:
     tier(p)
     p.set_defaults(func=cmd_smoke)
 
+    # Run tests and a dry run after repository changes.
     p = sub.add_parser("check", help="tests + dry run; do this after every git pull")
     p.add_argument("--no-tests", action="store_true")
     tier(p)
     p.set_defaults(func=cmd_check)
 
+    # Show or update the gate ledger.
+    from .tracking.gates import STATUSES as GATE_STATUSES
+
+    p = sub.add_parser("gate", help="show or update the gate ledger (experiments/gates.yaml)")
+    gsub = p.add_subparsers(dest="gate_cmd", required=True)
+    gsub.add_parser("list", help="list all gates and their status")
+    gs = gsub.add_parser("set", help="record a gate decision")
+    gs.add_argument("gate")
+    gs.add_argument("status", choices=GATE_STATUSES)
+    gs.add_argument("--evidence", default=None)
+    gs.add_argument("--note", default="")
+    gs.add_argument("--by", default="agent", choices=("agent", "human"))
+    p.set_defaults(func=cmd_gate)
+
+    # Scaffold a new experiment folder from experiments/_template.
+    p = sub.add_parser("new", help="scaffold experiments/E###-slug/ and add it to the index")
+    p.add_argument("title")
+    p.add_argument("--question", default="", help="open question this resolves, e.g. Q1")
+    p.set_defaults(func=cmd_new)
+
+    # Internal worker for one condition in one process.
     p = sub.add_parser("worker", help="(internal) one condition in one process; ck run starts these")
     p.add_argument("config")
     p.add_argument("condition")

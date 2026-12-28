@@ -3,38 +3,42 @@
 Each masked pass is compared step by step with the unmasked pass on the same trace. kl[s] is how far the
 next token distribution moved at step s, KL(unmasked || masked). dlogp[s] is the change in log probability
 of the trace's own token. think_end is the step that writes </think>, so the answer is the steps after it."""
+
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Sequence
+import itertools
+from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 
-SEGMENT_EDGES = (0, 64, 256, 1024)        # thinking segments [0, 64), [64, 256), [256, 1024), [1024, think end)
+SEGMENT_EDGES = (0, 64, 256, 1024)  # thinking segments [0, 64), [64, 256), [256, 1024), [1024, think end)
 
 
-def segments(end: int) -> Dict[str, tuple]:
+def segments(end: int) -> dict[str, tuple]:
     """The thinking segments under their fixed names: "0-64", "64-256", "256-1024", "1024-end". A trace whose
     thinking ends earlier fills only the segments that start before its end, each up to that end."""
     e = list(SEGMENT_EDGES)
-    out = {f"{a}-{b}": (a, b) for a, b in zip(e[:-1], e[1:])}
+    out = {f"{a}-{b}": (a, b) for a, b in itertools.pairwise(e)}
     out[f"{e[-1]}-end"] = (e[-1], max(end, e[-1]))
     return out
 
 
-def _sig(x: Optional[float], digits: int = 5) -> Optional[float]:
+def _sig(x: float | None, digits: int = 5) -> float | None:
     """Round to `digits` significant digits to keep rows small. None and infinities become None."""
     if x is None or not np.isfinite(x):
         return None
     return float(f"{x:.{digits}g}")
 
 
-def _mean(x: np.ndarray, a: int, b: int) -> Optional[float]:
+def _mean(x: np.ndarray, a: int, b: int) -> float | None:
     a, b = max(0, a), min(len(x), b)
     return float(x[a:b].mean()) if b > a else None
 
 
-def summarise_pass(kl: Sequence[float], dlogp: Sequence[float], think_end: Optional[int], finished: bool,
-                   t: int = 0, local: int = 128) -> Dict[str, Any]:
+def summarise_pass(
+    kl: Sequence[float], dlogp: Sequence[float], think_end: int | None, finished: bool, t: int = 0, local: int = 128
+) -> dict[str, Any]:
     """What one pass changed, as a few numbers.
 
     kl_all          mean KL over every step
@@ -60,12 +64,12 @@ def summarise_pass(kl: Sequence[float], dlogp: Sequence[float], think_end: Optio
         "kl_local": _sig(_mean(kl, t, t + local)),
         "kl_seg": seg,
         "kl_ans": _sig(_mean(kl, think_end + 1, T)) if ans else None,
-        "dlogp_ans": _sig(float(dlogp[think_end + 1:].sum())) if ans else None,
+        "dlogp_ans": _sig(float(dlogp[think_end + 1 :].sum())) if ans else None,
         "n_ans": (T - think_end - 1) if ans else 0,
     }
 
 
-def means_from(kl: Sequence[float], starts: Sequence[int], think_end: Optional[int]) -> Dict[str, Optional[float]]:
+def means_from(kl: Sequence[float], starts: Sequence[int], think_end: int | None) -> dict[str, float | None]:
     """{str(t): mean KL over thinking steps [t, think end)} for each grid step t inside thinking (think end = T when
     thinking never closed). Stored for the passes that hide from step 0 and for the null pass: G16 compares hiding
     from t with never seeing the image *on the same steps*, and the round-off floor on those steps."""
@@ -74,13 +78,13 @@ def means_from(kl: Sequence[float], starts: Sequence[int], think_end: Optional[i
     return {str(int(t)): _sig(_mean(kl, int(t), end)) for t in starts if int(t) < end}
 
 
-def binned(x: Sequence[float], bin_: int) -> List[Optional[float]]:
+def binned(x: Sequence[float], bin_: int) -> list[float | None]:
     """Means over consecutive bins of `bin_` steps (the last bin may be shorter): the stored KL profile."""
     x = np.asarray(x, dtype=float)
-    return [_sig(float(x[a:a + bin_].mean()), 4) for a in range(0, len(x), bin_)]
+    return [_sig(float(x[a : a + bin_].mean()), 4) for a in range(0, len(x), bin_)]
 
 
-def ratio_of_sums(num: np.ndarray, den: np.ndarray, idx: Optional[np.ndarray] = None) -> float:
+def ratio_of_sums(num: np.ndarray, den: np.ndarray, idx: np.ndarray | None = None) -> float:
     """sum(num) / sum(den) over the units in idx (all by default). NaN when sum(den) is 0."""
     if idx is not None:
         num, den = num[idx], den[idx]
@@ -88,13 +92,13 @@ def ratio_of_sums(num: np.ndarray, den: np.ndarray, idx: Optional[np.ndarray] = 
     return float(np.sum(num)) / d if d > 0 else float("nan")
 
 
-def repair(kl_c: np.ndarray, kl_base: np.ndarray, idx: Optional[np.ndarray] = None) -> float:
+def repair(kl_c: np.ndarray, kl_base: np.ndarray, idx: np.ndarray | None = None) -> float:
     """How much of the baseline's distance from the full model the condition removes: 1 - KL(condition) /
     KL(baseline). 1 means fully back to the full model, 0 means no better than the baseline, below 0 is worse."""
     return 1.0 - ratio_of_sums(kl_c, kl_base, idx)
 
 
-def time_verdict(r: Dict[int, float], early_by: int, gradual_by: int, max_ratio: float) -> str:
+def time_verdict(r: dict[int, float], early_by: int, gradual_by: int, max_ratio: float) -> str:
     """G16, question A1: from which step can the image be hidden while keeping at most max_ratio of the effect of
     hiding it from the start? "early" if by step early_by, "gradual" if by gradual_by, "late" if not by then,
     "incomplete" if no usable ratio exists by gradual_by."""

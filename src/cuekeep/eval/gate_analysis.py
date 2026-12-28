@@ -4,19 +4,21 @@ Each gate reads the finished run of every condition it needs (runs/<E###>/<condi
 with --runs), pairs their rows by item id and returns (markdown, summary). The summary holds the gate/* values
 that decide the gate. The thresholds come from the gate block of the experiment's config and were
 pre-registered in its README."""
+
 from __future__ import annotations
 
 import json
 import re
 from collections import Counter
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from statistics import median
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any
 
 from .gate_stats import discordant, fmt_ci, fmt_pct, paired_diff, wilson
 from .mathverse_scoring import rescore_rows
 
-Rows = List[Dict[str, Any]]
+Rows = list[dict[str, Any]]
 
 
 def _r(x: float) -> float:
@@ -25,17 +27,18 @@ def _r(x: float) -> float:
     return round(float(x), 9)
 
 
-def _known_rate(rows: Rows, key: str) -> Optional[float]:
+def _known_rate(rows: Rows, key: str) -> float | None:
     """The share of rows where `key` is true, counting only rows where it is not None. None if it never is."""
     known = [r for r in rows if r.get(key) is not None]
     return sum(bool(r[key]) for r in known) / len(known) if known else None
 
 
-def _pct_or_dash(p: Optional[float]) -> str:
+def _pct_or_dash(p: float | None) -> str:
     return "—" if p is None else fmt_pct(p)
 
 
 # ----------------------------------------------------------------------------- loading
+
 
 def load_rows(run_dir: Path) -> Rows:
     """The rows of one run. MathVerse rows are judged again by the current scorer (see rescore_rows)."""
@@ -43,7 +46,7 @@ def load_rows(run_dir: Path) -> Rows:
     return rescore_rows(Path(run_dir), rows)
 
 
-def run_key(run_dir: Path, model_id: Optional[str] = None) -> Optional[str]:
+def run_key(run_dir: Path, model_id: str | None = None) -> str | None:
     """'<arm>/<condition>' for MathVerse arms, else '<condition>'. None if the run is not a finished condition
     run, or (when `model_id` is given) was made with another model, e.g. the tiny test model."""
     d = Path(run_dir)
@@ -67,14 +70,19 @@ def is_named_run(d: Path) -> bool:
     """A condition folder made by `./ck run` (runs/<E###>/<condition>/): not timestamped (older runs), not
     `analysis`, not `_launch` or other `_` folders, not a folder moved aside by --fresh (`<name>.old-<time>`)."""
     n = Path(d).name
-    return (Path(d).is_dir() and not _STAMPED.match(n) and not n.startswith(("_", ".")) and n != "analysis"
-            and ".old-" not in n)
+    return (
+        Path(d).is_dir()
+        and not _STAMPED.match(n)
+        and not n.startswith(("_", "."))
+        and n != "analysis"
+        and ".old-" not in n
+    )
 
 
-def find_named_runs(exp_runs: Path) -> Tuple[Dict[str, Path], List[Path]]:
+def find_named_runs(exp_runs: Path) -> tuple[dict[str, Path], list[Path]]:
     """(finished runs by key, unfinished run folders) among the named condition folders of an experiment."""
-    found: Dict[str, Path] = {}
-    unfinished: List[Path] = []
+    found: dict[str, Path] = {}
+    unfinished: list[Path] = []
     if not Path(exp_runs).exists():
         return found, unfinished
     for d in sorted(p for p in Path(exp_runs).iterdir() if is_named_run(p)):
@@ -86,56 +94,71 @@ def find_named_runs(exp_runs: Path) -> Tuple[Dict[str, Path], List[Path]]:
     return found, unfinished
 
 
-def find_runs(exp_runs: Path, explicit: Optional[Iterable[str]] = None,
-              model_id: Optional[str] = None) -> Dict[str, Path]:
+def find_runs(exp_runs: Path, explicit: Iterable[str] | None = None, model_id: str | None = None) -> dict[str, Path]:
     """Latest finished run per key (directory names start with a timestamp, so they sort by time). Without
     `explicit`, only runs made with `model_id` count (the integration tests also write into runs/)."""
     dirs = [Path(p) for p in explicit] if explicit else sorted(p for p in Path(exp_runs).iterdir() if p.is_dir())
-    out: Dict[str, Path] = {}
+    out: dict[str, Path] = {}
     for d in dirs:
         k = run_key(d, None if explicit else model_id)
         if k is not None:
-            out[k] = d                                   # later directories overwrite earlier ones
+            out[k] = d  # later directories overwrite earlier ones
     return out
 
 
-def _norm(v: Any) -> Optional[str]:
+def _norm(v: Any) -> str | None:
     return None if v is None else str(v).strip().lower()
 
 
-def cond_stats(rows: Rows) -> Dict[str, Any]:
+def cond_stats(rows: Rows) -> dict[str, Any]:
     """One condition's accuracy with its Wilson interval, cap hits, closed thinking, trace length and visible share
     of the image."""
     n = len(rows)
     k = sum(bool(r["correct"]) for r in rows)
     lo, hi = wilson(k, n)
     toks = [r["output_tokens"] for r in rows]
-    return {"n": n, "acc": k / n if n else float("nan"), "lo": lo, "hi": hi,
-            "hit_cap": sum(r["hit_cap"] for r in rows) / n if n else float("nan"),
-            "think_closed": (sum(bool(r["think_closed"]) for r in rows if r.get("think_closed") is not None)
-                             / max(1, sum(r.get("think_closed") is not None for r in rows))
-                             if any(r.get("think_closed") is not None for r in rows) else float("nan")),
-            "mean_tokens": sum(toks) / n if n else float("nan"), "median_tokens": median(toks) if toks else float("nan"),
-            "visible": sum(r["visible_visual_frac"] for r in rows) / n if n else float("nan")}
+    return {
+        "n": n,
+        "acc": k / n if n else float("nan"),
+        "lo": lo,
+        "hi": hi,
+        "hit_cap": sum(r["hit_cap"] for r in rows) / n if n else float("nan"),
+        "think_closed": (
+            sum(bool(r["think_closed"]) for r in rows if r.get("think_closed") is not None)
+            / max(1, sum(r.get("think_closed") is not None for r in rows))
+            if any(r.get("think_closed") is not None for r in rows)
+            else float("nan")
+        ),
+        "mean_tokens": sum(toks) / n if n else float("nan"),
+        "median_tokens": median(toks) if toks else float("nan"),
+        "visible": sum(r["visible_visual_frac"] for r in rows) / n if n else float("nan"),
+    }
 
 
-def _by_id(rows: Rows) -> Dict[str, Dict[str, Any]]:
+def _by_id(rows: Rows) -> dict[str, dict[str, Any]]:
     return {r["id"]: r for r in rows}
 
 
-def _paired(a: Rows, b: Rows) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], int]:
+def _paired(a: Rows, b: Rows) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
     ia, ib = _by_id(a), _by_id(b)
     ids = [i for i in ia if i in ib]
     return [ia[i] for i in ids], [ib[i] for i in ids], len(set(ia) ^ set(ib))
 
 
-def _cond_table(title: str, runs: Dict[str, Rows], order: Sequence[str], ref: str) -> Tuple[str, Dict[str, Any]]:
+def _cond_table(title: str, runs: dict[str, Rows], order: Sequence[str], ref: str) -> tuple[str, dict[str, Any]]:
     """The markdown table of the conditions, each compared with `ref` item by item, and the numbers behind it."""
-    lines = [f"### {title}", "",
-             "| condition | n | accuracy % [95% CI] | Δ vs " + ref + " (pts) [95% CI] | only " + ref + " / only cond | McNemar p "
-             "| hit cap % | </think> % | mean / median tokens | visible visual frac |",
-             "|---|---|---|---|---|---|---|---|---|---|"]
-    stats: Dict[str, Any] = {}
+    lines = [
+        f"### {title}",
+        "",
+        "| condition | n | accuracy % [95% CI] | Δ vs "
+        + ref
+        + " (pts) [95% CI] | only "
+        + ref
+        + " / only cond | McNemar p "
+        "| hit cap % | </think> % | mean / median tokens | visible visual frac |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    stats: dict[str, Any] = {}
     for c in order:
         if c not in runs:
             lines.append(f"| {c} | missing | | | | | | | | |")
@@ -147,29 +170,38 @@ def _cond_table(title: str, runs: Dict[str, Rows], order: Sequence[str], ref: st
             x, y, mismatch = _paired(runs[c], runs[ref])
             d = paired_diff([r["correct"] for r in x], [r["correct"] for r in y])
             dc = discordant([r["correct"] for r in y], [r["correct"] for r in x])
-            delta = f"{100 * d['diff']:+.1f} {fmt_ci(d['lo'], d['hi'])}" + (f" ({mismatch} unpaired)" if mismatch else "")
+            delta = f"{100 * d['diff']:+.1f} {fmt_ci(d['lo'], d['hi'])}" + (
+                f" ({mismatch} unpaired)" if mismatch else ""
+            )
             disc, p = f"{dc['only_a']} / {dc['only_b']}", f"{dc['mcnemar_p']:.3g}"
             s["delta_vs_ref"] = d
-        lines.append(f"| {c} | {s['n']} | {fmt_pct(s['acc'])} {fmt_ci(s['lo'], s['hi'])} | {delta} | {disc} | {p} "
-                     f"| {fmt_pct(s['hit_cap'])} | {fmt_pct(s['think_closed'])} | {s['mean_tokens']:.0f} / {s['median_tokens']:.0f} "
-                     f"| {s['visible']:.3f} |")
+        lines.append(
+            f"| {c} | {s['n']} | {fmt_pct(s['acc'])} {fmt_ci(s['lo'], s['hi'])} | {delta} | {disc} | {p} "
+            f"| {fmt_pct(s['hit_cap'])} | {fmt_pct(s['think_closed'])} | {s['mean_tokens']:.0f} / {s['median_tokens']:.0f} "
+            f"| {s['visible']:.3f} |"
+        )
     return "\n".join(lines) + "\n", stats
 
 
 # ----------------------------------------------------------------------------- G11: no-image control
 
-def analyze_g11(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str, Dict[str, Any]]:
+
+def analyze_g11(runs: dict[str, Rows], g: dict[str, Any], **_: Any) -> tuple[str, dict[str, Any]]:
     """G11 (E010): whether FastV does much better than a blank image on MathVerse, which shows that the benchmark
     needs the image."""
-    conds = g["conditions"]                      # role -> condition name: full, fastv, dstp, blank
+    conds = g["conditions"]  # role -> condition name: full, fastv, dstp, blank
     arms = g.get("arms", [g["deciding_arm"]])
     md = ["## G11: does MathVerse need the image? (plan gate 1)", ""]
-    out: Dict[str, Any] = {}
+    out: dict[str, Any] = {}
     max_cap = 0.0
     for arm in arms:
         arm_runs = {k.split("/", 1)[1]: v for k, v in runs.items() if k.startswith(arm + "/")}
-        tab, stats = _cond_table(f"Arm {arm}" + (" (deciding)" if arm == g["deciding_arm"] else " (reported)"),
-                                 arm_runs, [conds[r] for r in ("full", "fastv", "dstp", "blank")], conds["full"])
+        tab, stats = _cond_table(
+            f"Arm {arm}" + (" (deciding)" if arm == g["deciding_arm"] else " (reported)"),
+            arm_runs,
+            [conds[r] for r in ("full", "fastv", "dstp", "blank")],
+            conds["full"],
+        )
         md.append(tab)
         for c, s in stats.items():
             out[f"{arm}/{c}/accuracy"] = s["acc"]
@@ -187,54 +219,75 @@ def analyze_g11(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str
         md.append("**Verdict: incomplete** (the deciding arm needs the fastv and blank runs).")
         return "\n".join(md), out
     x, y, mismatch = _paired(fastv, blank)
-    d = paired_diff([r["correct"] for r in x], [r["correct"] for r in y])      # FastV minus blank
+    d = paired_diff([r["correct"] for r in x], [r["correct"] for r in y])  # FastV minus blank
     gap = _r(100 * d["diff"])
-    out.update({"gate/fastv_minus_blank_points": gap, "gate/fastv_minus_blank_ci": [100 * d["lo"], 100 * d["hi"]],
-                "gate/unpaired_items": mismatch})
+    out.update(
+        {
+            "gate/fastv_minus_blank_points": gap,
+            "gate/fastv_minus_blank_ci": [100 * d["lo"], 100 * d["hi"]],
+            "gate/unpaired_items": mismatch,
+        }
+    )
     if gap <= g["priors_margin_points"]:
-        verdict = "priors"           # the blank image is within 5 points of FastV, so this benchmark mostly tests guessing for this model
+        verdict = "priors"  # the blank image is within 5 points of FastV, so this benchmark mostly tests guessing for this model
     elif gap >= g["image_matters_points"]:
         verdict = "image_matters"
     else:
         verdict = "inconclusive"
     out["gate/verdict"] = verdict
     out["gate/pass"] = verdict == "image_matters" and present
-    md += [f"**Deciding arm {arm}:** FastV − blank = {gap:+.1f} points {fmt_ci(d['lo'], d['hi'])} over {d['n']} paired items.",
-           f"Rule (pre-registered): ≤ {g['priors_margin_points']} → priors; ≥ {g['image_matters_points']} → image matters; "
-           f"in between → inconclusive. **Verdict: {verdict}.**",
-           f"Truncation: max hit-cap rate {100 * max_cap:.1f} % "
-           + (f"(above {100 * g['max_hit_cap_rate']:g} %: flag before further gates)." if out["gate/flag_truncation"]
-              else f"(within the {100 * g['max_hit_cap_rate']:g} % limit).")]
+    md += [
+        f"**Deciding arm {arm}:** FastV − blank = {gap:+.1f} points {fmt_ci(d['lo'], d['hi'])} over {d['n']} paired items.",
+        (
+            f"Rule (pre-registered): ≤ {g['priors_margin_points']} → priors; ≥ {g['image_matters_points']} → image matters; "
+            f"in between → inconclusive. **Verdict: {verdict}.**"
+        ),
+        f"Truncation: max hit-cap rate {100 * max_cap:.1f} % "
+        + (
+            f"(above {100 * g['max_hit_cap_rate']:g} %: flag before further gates)."
+            if out["gate/flag_truncation"]
+            else f"(within the {100 * g['max_hit_cap_rate']:g} % limit)."
+        ),
+    ]
     return "\n".join(md), out
 
 
 # ----------------------------------------------------------------------------- G12: counterfactual pairs
 
-def _pairs(rows: Rows) -> Dict[str, Dict[str, Dict[str, Any]]]:
-    out: Dict[str, Dict[str, Dict[str, Any]]] = {}
+
+def _pairs(rows: Rows) -> dict[str, dict[str, dict[str, Any]]]:
+    out: dict[str, dict[str, dict[str, Any]]] = {}
     for r in rows:
         out.setdefault(r["pair_id"], {})[r["role"]] = r
     return {k: v for k, v in out.items() if "orig" in v and "edit" in v}
 
 
-def pair_metrics(pr: Dict[str, Dict[str, Any]]) -> Dict[str, float]:
+def pair_metrics(pr: dict[str, dict[str, Any]]) -> dict[str, float]:
     o, e = pr["orig"], pr["edit"]
     po, pe = _norm(o["extracted_answer"]), _norm(e["extracted_answer"])
-    return {"single": (o["correct"] + e["correct"]) / 2, "pair": float(o["correct"] and e["correct"]),
-            "collapse": float(po is not None and po == pe and (o["correct"] or e["correct"])),
-            "any_right": float(o["correct"] or e["correct"])}
+    return {
+        "single": (o["correct"] + e["correct"]) / 2,
+        "pair": float(o["correct"] and e["correct"]),
+        "collapse": float(po is not None and po == pe and (o["correct"] or e["correct"])),
+        "any_right": float(o["correct"] or e["correct"]),
+    }
 
 
-def analyze_g12(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str, Dict[str, Any]]:
+def analyze_g12(runs: dict[str, Rows], g: dict[str, Any], **_: Any) -> tuple[str, dict[str, Any]]:
     """G12 (E011): whether pruning loses the edited detail on chart pairs while accuracy on single images looks
     fine."""
     full_name = g["full"]
     pruned = [c for c in g["pruned"] if c in runs]
-    md = ["## G12: does pruning lose the evidence when accuracy looks fine? (plan gate 2)", "",
-          "| condition | pairs | single-image acc % [CI] | pair acc % [CI] | collapse % [CI] | collapse given ≥ 1 right % "
-          "| hit cap % | mean tokens | visible visual frac | keep ratio |",
-          "|---|---|---|---|---|---|---|---|---|---|"]
-    out: Dict[str, Any] = {}
+    md = [
+        "## G12: does pruning lose the evidence when accuracy looks fine? (plan gate 2)",
+        "",
+        (
+            "| condition | pairs | single-image acc % [CI] | pair acc % [CI] | collapse % [CI] | collapse given ≥ 1 right % "
+            "| hit cap % | mean tokens | visible visual frac | keep ratio |"
+        ),
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    out: dict[str, Any] = {}
     P = {c: _pairs(rows) for c, rows in runs.items()}
     for c in [full_name] + pruned:
         if c not in P:
@@ -249,21 +302,35 @@ def analyze_g12(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str
         any_r = sum(m["any_right"] for m in ms)
         st = cond_stats(rows)
         kr = rows[0].get("keep_ratio") if rows else None
-        md.append(f"| {c} | {n} | {fmt_pct(k_img / len(rows))} {fmt_ci(*wilson(k_img, len(rows)))} "
-                  f"| {fmt_pct(k_pair / n)} {fmt_ci(*wilson(k_pair, n))} | {fmt_pct(k_col / n)} {fmt_ci(*wilson(k_col, n))} "
-                  f"| {fmt_pct(k_col / any_r) if any_r else 'n/a'} | {fmt_pct(st['hit_cap'])} | {st['mean_tokens']:.0f} "
-                  f"| {st['visible']:.3f} | {kr if kr is not None else ''} |")
-        out[f"{c}/single_acc"], out[f"{c}/pair_acc"], out[f"{c}/collapse_rate"] = k_img / len(rows), k_pair / n, k_col / n
+        md.append(
+            f"| {c} | {n} | {fmt_pct(k_img / len(rows))} {fmt_ci(*wilson(k_img, len(rows)))} "
+            f"| {fmt_pct(k_pair / n)} {fmt_ci(*wilson(k_pair, n))} | {fmt_pct(k_col / n)} {fmt_ci(*wilson(k_col, n))} "
+            f"| {fmt_pct(k_col / any_r) if any_r else 'n/a'} | {fmt_pct(st['hit_cap'])} | {st['mean_tokens']:.0f} "
+            f"| {st['visible']:.3f} | {kr if kr is not None else ''} |"
+        )
+        out[f"{c}/single_acc"], out[f"{c}/pair_acc"], out[f"{c}/collapse_rate"] = (
+            k_img / len(rows),
+            k_pair / n,
+            k_col / n,
+        )
         out[f"{c}/hit_cap_rate"], out[f"{c}/mean_visible_visual_frac"] = st["hit_cap"], st["visible"]
     md.append("")
     if full_name not in P or not pruned:
         out.update({"gate/verdict": "incomplete", "gate/pass": False})
         md.append("**Verdict: incomplete** (needs the full run and at least one pruned condition).")
         return "\n".join(md), out
-    md += ["Paired over pairs, against full (points, bootstrap 95 % CI): drop = full − condition, rise = condition − full.", "",
-           "| condition | single drop | pair drop | collapse rise | c1 single ≤ " + str(g["single_within_points"])
-           + " | c2 pair ≥ " + str(g["pair_drop_points"]) + " | c3 collapse ≥ " + str(g["collapse_rise_points"]) + " |",
-           "|---|---|---|---|---|---|---|"]
+    md += [
+        "Paired over pairs, against full (points, bootstrap 95 % CI): drop = full − condition, rise = condition − full.",
+        "",
+        "| condition | single drop | pair drop | collapse rise | c1 single ≤ "
+        + str(g["single_within_points"])
+        + " | c2 pair ≥ "
+        + str(g["pair_drop_points"])
+        + " | c3 collapse ≥ "
+        + str(g["collapse_rise_points"])
+        + " |",
+        "|---|---|---|---|---|---|---|",
+    ]
     hidden, gaps = [], []
     for c in pruned:
         ids = [i for i in P[full_name] if i in P[c]]
@@ -275,21 +342,41 @@ def analyze_g12(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str
         c1 = _r(100 * ds["diff"]) <= g["single_within_points"]
         c2 = _r(100 * dp["diff"]) >= g["pair_drop_points"]
         c3 = _r(100 * dcol["diff"]) >= g["collapse_rise_points"]
-        out.update({f"gate/{c}/single_drop_points": 100 * ds["diff"], f"gate/{c}/pair_drop_points": 100 * dp["diff"],
-                    f"gate/{c}/collapse_rise_points": 100 * dcol["diff"], f"gate/{c}/c1": c1, f"gate/{c}/c2": c2,
-                    f"gate/{c}/c3": c3})
+        out.update(
+            {
+                f"gate/{c}/single_drop_points": 100 * ds["diff"],
+                f"gate/{c}/pair_drop_points": 100 * dp["diff"],
+                f"gate/{c}/collapse_rise_points": 100 * dcol["diff"],
+                f"gate/{c}/c1": c1,
+                f"gate/{c}/c2": c2,
+                f"gate/{c}/c3": c3,
+            }
+        )
         if c1 and (c2 or c3):
             hidden.append(c)
         if c2 or c3:
             gaps.append(c)
-        md.append(f"| {c} | {100 * ds['diff']:+.1f} {fmt_ci(ds['lo'], ds['hi'])} | {100 * dp['diff']:+.1f} "
-                  f"{fmt_ci(dp['lo'], dp['hi'])} | {100 * dcol['diff']:+.1f} {fmt_ci(dcol['lo'], dcol['hi'])} "
-                  f"| {c1} | {c2} | {c3} |")
+        md.append(
+            f"| {c} | {100 * ds['diff']:+.1f} {fmt_ci(ds['lo'], ds['hi'])} | {100 * dp['diff']:+.1f} "
+            f"{fmt_ci(dp['lo'], dp['hi'])} | {100 * dcol['diff']:+.1f} {fmt_ci(dcol['lo'], dcol['hi'])} "
+            f"| {c1} | {c2} | {c3} |"
+        )
     verdict = "hidden_failure" if hidden else ("uniform_damage" if gaps else "no_gap")
-    out.update({"gate/hidden_failure_conditions": hidden, "gate/gap_conditions": gaps, "gate/verdict": verdict,
-                "gate/pass": bool(gaps)})
-    md += ["", f"**Verdict: {verdict}.** Problem confirmed (c1 and (c2 or c3)) for: {hidden or 'none'}. "
-           f"Pair or collapse gap (unlocks G13): {gaps or 'none'}."]
+    out.update(
+        {
+            "gate/hidden_failure_conditions": hidden,
+            "gate/gap_conditions": gaps,
+            "gate/verdict": verdict,
+            "gate/pass": bool(gaps),
+        }
+    )
+    md += [
+        "",
+        (
+            f"**Verdict: {verdict}.** Problem confirmed (c1 and (c2 or c3)) for: {hidden or 'none'}. "
+            f"Pair or collapse gap (unlocks G13): {gaps or 'none'}."
+        ),
+    ]
     d_name, m_name = g.get("dstp"), g.get("fastv_matched")
     if d_name in P and m_name in P:
         ids = [i for i in P[d_name] if i in P[m_name]]
@@ -298,19 +385,31 @@ def analyze_g12(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str
         ds = paired_diff([m["single"] for m in a], [m["single"] for m in b])
         dp = paired_diff([m["pair"] for m in a], [m["pair"] for m in b])
         budget = ds["lo"] <= 0 <= ds["hi"]
-        out.update({"gate/dstp_minus_matched_single_points": 100 * ds["diff"],
-                    "gate/dstp_minus_matched_pair_points": 100 * dp["diff"], "gate/dstp_gain_is_budget": budget})
-        md.append(f"DSTP − budget-matched FastV: single {100 * ds['diff']:+.1f} {fmt_ci(ds['lo'], ds['hi'])}, pair "
-                  f"{100 * dp['diff']:+.1f} {fmt_ci(dp['lo'], dp['hi'])}. "
-                  + ("The CI includes 0: DSTP's gain is explained by its larger budget." if budget
-                     else "The CI excludes 0: the trigger matters beyond the budget."))
+        out.update(
+            {
+                "gate/dstp_minus_matched_single_points": 100 * ds["diff"],
+                "gate/dstp_minus_matched_pair_points": 100 * dp["diff"],
+                "gate/dstp_gain_is_budget": budget,
+            }
+        )
+        md.append(
+            f"DSTP − budget-matched FastV: single {100 * ds['diff']:+.1f} {fmt_ci(ds['lo'], ds['hi'])}, pair "
+            f"{100 * dp['diff']:+.1f} {fmt_ci(dp['lo'], dp['hi'])}. "
+            + (
+                "The CI includes 0: DSTP's gain is explained by its larger budget."
+                if budget
+                else "The CI excludes 0: the trigger matters beyond the budget."
+            )
+        )
     examples = []
     for c in pruned:
         for pid in P[full_name]:
             if pid in P[c] and pair_metrics(P[full_name][pid])["pair"] and pair_metrics(P[c][pid])["collapse"]:
                 o, e = P[c][pid]["orig"], P[c][pid]["edit"]
-                examples.append(f"- {c} · {pid}: gold {o['gold']} → {e['gold']}; answered "
-                                f"{o['extracted_answer']!r} / {e['extracted_answer']!r} (full: both right)")
+                examples.append(
+                    f"- {c} · {pid}: gold {o['gold']} → {e['gold']}; answered "
+                    f"{o['extracted_answer']!r} / {e['extracted_answer']!r} (full: both right)"
+                )
     if examples:
         md += ["", "Collapses where full was right on both images (first 12):", *examples[:12]]
     return "\n".join(md), out
@@ -318,15 +417,20 @@ def analyze_g12(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str
 
 # ----------------------------------------------------------------------------- G13: evidence-mask timing
 
-def analyze_g13(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str, Dict[str, Any]]:
+
+def analyze_g13(runs: dict[str, Rows], g: dict[str, Any], **_: Any) -> tuple[str, dict[str, Any]]:
     """G13 (E012): how often the answer changes when the key region is hidden from different points of the trace,
     compared with a random region."""
-    md = ["## G13: when does the trace depend on the key region? (plan gate 3)", "",
-          "Answer changed = extracted answer differs from the G12 full run on the same image.", "",
-          "| condition | region | mask from | n | answer changed % [95% CI] | prefix intact % | hit cap % | mean tokens |",
-          "|---|---|---|---|---|---|---|---|"]
-    out: Dict[str, Any] = {}
-    rates: Dict[Tuple[str, float], Dict[str, Any]] = {}
+    md = [
+        "## G13: when does the trace depend on the key region? (plan gate 3)",
+        "",
+        "Answer changed = extracted answer differs from the G12 full run on the same image.",
+        "",
+        "| condition | region | mask from | n | answer changed % [95% CI] | prefix intact % | hit cap % | mean tokens |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    out: dict[str, Any] = {}
+    rates: dict[tuple[str, float], dict[str, Any]] = {}
     for c, rows in sorted(runs.items()):
         if not rows or rows[0].get("kind") != "region_mask":
             continue
@@ -338,15 +442,20 @@ def analyze_g13(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str
         rates[(reg, frac)] = {"rate": k / n, "by_id": {r["id"]: v for r, v in zip(rows, ch)}, "name": c}
         out[f"{reg}/f{frac:g}/changed_rate"] = k / n
         out[f"{reg}/f{frac:g}/prefix_intact_rate"] = pm
-        md.append(f"| {c} | {reg} | {frac:g} | {n} | {fmt_pct(k / n)} {fmt_ci(*wilson(k, n))} | {_pct_or_dash(pm)} "
-                  f"| {fmt_pct(st['hit_cap'])} | {st['mean_tokens']:.0f} |")
+        md.append(
+            f"| {c} | {reg} | {frac:g} | {n} | {fmt_pct(k / n)} {fmt_ci(*wilson(k, n))} | {_pct_or_dash(pm)} "
+            f"| {fmt_pct(st['hit_cap'])} | {st['mean_tokens']:.0f} |"
+        )
     full = runs.get(g.get("full", "full"))
     if full:
         same = sum(_norm(r["extracted_answer"]) == _norm(r["ref_answer"]) for r in full) / len(full)
         whole = _known_rate(full, "prefix_match")
         out.update({"gate/full_rerun_same_answer_rate": same, "gate/full_rerun_identical_trace_rate": whole})
-        md += ["", f"Full rerun vs the G12 full run: same answer {fmt_pct(same)} %, identical trace {_pct_or_dash(whole)} %"
-               + (" (the reference run's token ids were missing)." if whole is None else ".")]
+        md += [
+            "",
+            f"Full rerun vs the G12 full run: same answer {fmt_pct(same)} %, identical trace {_pct_or_dash(whole)} %"
+            + (" (the reference run's token ids were missing)." if whole is None else "."),
+        ]
     md.append("")
     if ("key", 0.0) not in rates or ("random", 0.0) not in rates:
         out.update({"gate/verdict": "incomplete", "gate/pass": False})
@@ -366,19 +475,36 @@ def analyze_g13(runs: Dict[str, Rows], g: Dict[str, Any], **_: Any) -> Tuple[str
     c0 = k0 > r0
     front = k0 > g["front_early_min"] and k_late < g["front_late_max"]
     spread = k_late > g["spread_late_min"]
-    verdict = ("mapping_or_task_wrong" if not c0 else "front_loaded" if front else "spread" if spread else "intermediate")
-    out.update({"gate/c0_key_beats_random_at_0": c0, "gate/key_changed_at_0": k0, "gate/random_changed_at_0": r0,
-                f"gate/key_changed_at_{late:g}": k_late, "gate/front_loaded": front, "gate/spread": spread,
-                "gate/verdict": verdict, "gate/pass": c0})
-    md += ["", f"Key region from 0: {fmt_pct(k0)} % changed vs random {fmt_pct(r0)} %. Key region from {late:g}: "
-           f"{fmt_pct(k_late)} %.",
-           f"Rules (pre-registered): key ≤ random at 0 → mapping or task wrong; key at 0 > {100 * g['front_early_min']:.0f} % "
-           f"and at {late:g} < {100 * g['front_late_max']:.0f} % → front-loaded; at {late:g} > {100 * g['spread_late_min']:.0f} % → "
-           f"spread across the trace. **Verdict: {verdict}.**"]
+    verdict = "mapping_or_task_wrong" if not c0 else "front_loaded" if front else "spread" if spread else "intermediate"
+    out.update(
+        {
+            "gate/c0_key_beats_random_at_0": c0,
+            "gate/key_changed_at_0": k0,
+            "gate/random_changed_at_0": r0,
+            f"gate/key_changed_at_{late:g}": k_late,
+            "gate/front_loaded": front,
+            "gate/spread": spread,
+            "gate/verdict": verdict,
+            "gate/pass": c0,
+        }
+    )
+    md += [
+        "",
+        (
+            f"Key region from 0: {fmt_pct(k0)} % changed vs random {fmt_pct(r0)} %. Key region from {late:g}: "
+            f"{fmt_pct(k_late)} %."
+        ),
+        (
+            f"Rules (pre-registered): key ≤ random at 0 → mapping or task wrong; key at 0 > {100 * g['front_early_min']:.0f} % "
+            f"and at {late:g} < {100 * g['front_late_max']:.0f} % → front-loaded; at {late:g} > {100 * g['spread_late_min']:.0f} % → "
+            f"spread across the trace. **Verdict: {verdict}.**"
+        ),
+    ]
     return "\n".join(md), out
 
 
 # ----------------------------------------------------------------------------- G14: image-cutoff timing
+
 
 def same_answer(a: Any, b: Any, rel_tol: float = 0.01) -> bool:
     """True when two extracted answers are the same. Numbers may differ by rel_tol of the second one (or by
@@ -399,7 +525,7 @@ def repeated_ngram_share(tokens: Sequence[int], n: int = 8, window: int = 1000) 
     w = list(tokens[-window:])
     seen, rep, total = set(), 0, 0
     for i in range(len(w) - n + 1):
-        gram = tuple(w[i:i + n])
+        gram = tuple(w[i : i + n])
         total += 1
         if gram in seen:
             rep += 1
@@ -408,18 +534,21 @@ def repeated_ngram_share(tokens: Sequence[int], n: int = 8, window: int = 1000) 
     return rep / total if total else float("nan")
 
 
-def loop_check(sources: Dict[str, Path], g: Dict[str, Any]) -> Tuple[List[str], Dict[str, Any], List[Dict[str, Any]]]:
+def loop_check(sources: dict[str, Path], g: dict[str, Any]) -> tuple[list[str], dict[str, Any], list[dict[str, Any]]]:
     """The repetition score of every trace that hit the cap, per run, with finished traces of the same length for
     reference. Needs tokens.jsonl.gz. The texts are optional."""
     from ..tracking.records import read_jsonl_gz
 
     n, win, cut = int(g.get("loop_ngram", 8)), int(g.get("loop_window", 1000)), float(g.get("loop_share_min", 0.5))
-    md = [f"### Loop check: capped traces (repeated {n}-grams in the last {win:,} tokens; loop if ≥ {cut:.0%})", "",
-          "| run | traces | hit cap | loops (share ≥ cut) | median share, capped | median share, finished ≥ window |",
-          "|---|---|---|---|---|---|"]
-    out: Dict[str, Any] = {}
-    details: List[Dict[str, Any]] = []
-    missing: List[str] = []
+    md = [
+        f"### Loop check: capped traces (repeated {n}-grams in the last {win:,} tokens; loop if ≥ {cut:.0%})",
+        "",
+        "| run | traces | hit cap | loops (share ≥ cut) | median share, capped | median share, finished ≥ window |",
+        "|---|---|---|---|---|---|",
+    ]
+    out: dict[str, Any] = {}
+    details: list[dict[str, Any]] = []
+    missing: list[str] = []
     for label, d in sources.items():
         tok_file = Path(d) / "tokens.jsonl.gz"
         if not (Path(d) / "results.jsonl").exists() or not tok_file.exists():
@@ -438,11 +567,22 @@ def loop_check(sources: Dict[str, Path], g: Dict[str, Any]) -> Tuple[List[str], 
             share = repeated_ngram_share(toks[i], n, win)
             if r["hit_cap"]:
                 capped.append(share)
-                details.append({"run": label, "id": i, "share": round(share, 4), "loop": share >= cut,
-                                "output_tokens": r["output_tokens"], "correct": r.get("correct"),
-                                **({"forced_answer": r.get("forced_answer"), "forced_correct": r.get("forced_correct")}
-                                   if r.get("forced") else {}),
-                                "tail": texts.get(i, "")[-300:]})
+                details.append(
+                    {
+                        "run": label,
+                        "id": i,
+                        "share": round(share, 4),
+                        "loop": share >= cut,
+                        "output_tokens": r["output_tokens"],
+                        "correct": r.get("correct"),
+                        **(
+                            {"forced_answer": r.get("forced_answer"), "forced_correct": r.get("forced_correct")}
+                            if r.get("forced")
+                            else {}
+                        ),
+                        "tail": texts.get(i, "")[-300:],
+                    }
+                )
             elif len(toks[i]) >= win:
                 finished.append(share)
         k = sum(x >= cut for x in capped)
@@ -450,9 +590,11 @@ def loop_check(sources: Dict[str, Path], g: Dict[str, Any]) -> Tuple[List[str], 
         out[f"loops/{label}/n_loop"] = k
         out[f"loops/{label}/median_share_capped"] = median(capped) if capped else None
         out[f"loops/{label}/median_share_finished"] = median(finished) if finished else None
-        fmt = (lambda v: f"{v:.2f}" if v is not None else "—")
-        md.append(f"| {label} | {len(rows)} | {len(capped)} | {k} | {fmt(median(capped) if capped else None)} "
-                  f"| {fmt(median(finished) if finished else None)} (n = {len(finished)}) |")
+        fmt = lambda v: f"{v:.2f}" if v is not None else "—"
+        md.append(
+            f"| {label} | {len(rows)} | {len(capped)} | {k} | {fmt(median(capped) if capped else None)} "
+            f"| {fmt(median(finished) if finished else None)} (n = {len(finished)}) |"
+        )
     out["loops/missing_token_ids"] = missing
     if missing:
         md += ["", f"No saved token ids for: {', '.join(missing)}; those runs are not in the loop check."]
@@ -460,28 +602,40 @@ def loop_check(sources: Dict[str, Path], g: Dict[str, Any]) -> Tuple[List[str], 
     return md, out, details
 
 
-def analyze_g14(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[str, Path]] = None,
-                **_: Any) -> Tuple[str, Dict[str, Any]]:
+def analyze_g14(
+    runs: dict[str, Rows], g: dict[str, Any], dirs: dict[str, Path] | None = None, **_: Any
+) -> tuple[str, dict[str, Any]]:
     """G14 (E013): answer changed vs G11's full answer when the whole image is hidden from f of the trace on."""
     tol = float(g.get("numeric_rel_tol", 0.01))
     by_name = {k.split("/")[-1]: v for k, v in runs.items()}
-    md = ["## G14: when does the reasoning need the image? (MathVerse image cutoff)", "",
-          "Answer changed = the extracted answer differs from G11's full answer on the same problem (numeric "
-          f"within {tol:.0%} of max(1, |G11's answer|), else the same string); a trace that hits the cap counts as "
-          "changed.", "",
-          "| condition | arm | mask from | n | changed % [95% CI] | changed, not capped | prefix intact % "
-          "| changed, prefix intact | accuracy % | hit cap % | mean / median tokens | mask reached % |",
-          "|---|---|---|---|---|---|---|---|---|---|---|---|"]
-    out: Dict[str, Any] = {}
+    md = [
+        "## G14: when does the reasoning need the image? (MathVerse image cutoff)",
+        "",
+        (
+            "Answer changed = the extracted answer differs from G11's full answer on the same problem (numeric "
+            f"within {tol:.0%} of max(1, |G11's answer|), else the same string); a trace that hits the cap counts as "
+            "changed."
+        ),
+        "",
+        (
+            "| condition | arm | mask from | n | changed % [95% CI] | changed, not capped | prefix intact % "
+            "| changed, prefix intact | accuracy % | hit cap % | mean / median tokens | mask reached % |"
+        ),
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    out: dict[str, Any] = {}
 
-    def changed(r: Dict[str, Any]) -> bool:
+    def changed(r: dict[str, Any]) -> bool:
         return bool(r["hit_cap"]) or not same_answer(r["extracted_answer"], r.get("ref_answer"), tol)
 
-    def rate(rows: Rows) -> Tuple[int, int]:
+    def rate(rows: Rows) -> tuple[int, int]:
         return sum(changed(r) for r in rows), len(rows)
 
-    order = [g.get("full", "full"), *[c for _, c in sorted((float(f), c) for f, c in (g.get("by_frac") or {}).items())],
-             g.get("vo_f0", "vo-img-f0")]
+    order = [
+        g.get("full", "full"),
+        *[c for _, c in sorted((float(f), c) for f, c in (g.get("by_frac") or {}).items())],
+        g.get("vo_f0", "vo-img-f0"),
+    ]
     order += sorted(c for c in by_name if c not in order)
     for c in order:
         rows = by_name.get(c)
@@ -507,11 +661,13 @@ def analyze_g14(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
         out[f"{c}/mean_output_tokens"] = st["mean_tokens"]
         out[f"{c}/median_output_tokens"] = st["median_tokens"]
         out[f"{c}/n"] = n
-        md.append(f"| {c} | {rows[0].get('arm', '')} | {frac} | {n} | {fmt_pct(k / n)} {fmt_ci(*wilson(k, n))} "
-                  f"| {fmt_pct(ku / nu) if nu else '—'} ({nu}) | {fmt_pct(len(intact) / len(pm)) if pm else '—'} "
-                  f"| {fmt_pct(ki / ni) if ni else '—'} ({ni}) | {fmt_pct(st['acc'])} | {fmt_pct(st['hit_cap'])} "
-                  f"| {st['mean_tokens']:.0f} / {st['median_tokens']:.0f} "
-                  f"| {fmt_pct(reached) if reached is not None else '—'} |")
+        md.append(
+            f"| {c} | {rows[0].get('arm', '')} | {frac} | {n} | {fmt_pct(k / n)} {fmt_ci(*wilson(k, n))} "
+            f"| {fmt_pct(ku / nu) if nu else '—'} ({nu}) | {fmt_pct(len(intact) / len(pm)) if pm else '—'} "
+            f"| {fmt_pct(ki / ni) if ni else '—'} ({ni}) | {fmt_pct(st['acc'])} | {fmt_pct(st['hit_cap'])} "
+            f"| {st['mean_tokens']:.0f} / {st['median_tokens']:.0f} "
+            f"| {fmt_pct(reached) if reached is not None else '—'} |"
+        )
 
     full = by_name.get(g.get("full", "full"))
     if full:
@@ -520,9 +676,15 @@ def analyze_g14(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
         flag_above = g.get("noise_flag_above", 0.05)
         out["gate/flag_noise"] = _r(noise) > flag_above
         lim = f"{100 * flag_above:g} %"
-        md += ["", f"The full rerun changes {fmt_pct(noise)} % of G11's answers: that is run-to-run noise. "
-               + (f"**Flag: above {lim}, so a {lim} threshold is within the noise (human).**"
-                  if out["gate/flag_noise"] else f"Not above {lim}.")]
+        md += [
+            "",
+            f"The full rerun changes {fmt_pct(noise)} % of G11's answers: that is run-to-run noise. "
+            + (
+                f"**Flag: above {lim}, so a {lim} threshold is within the noise (human).**"
+                if out["gate/flag_noise"]
+                else f"Not above {lim}."
+            ),
+        ]
 
     by_frac = {float(f): c for f, c in (g.get("by_frac") or {}).items()}
     late = float(g["late_frac"])
@@ -538,18 +700,32 @@ def analyze_g14(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
         spread = fl > g["spread_late_min"]
         verdict = "front_loaded" if front else "spread" if spread else "intermediate"
         needs_vo = f0 < g.get("vo_followup_below", 0.20)
-        out.update({"gate/changed_at_0": f0, f"gate/changed_at_{late:g}": fl, "gate/front_loaded": front,
-                    "gate/spread": spread, "gate/verdict": verdict, "gate/needs_vo_f0": needs_vo,
-                    "gate/pass": not needs_vo})
-        md += [f"Image hidden from 0: {fmt_pct(f0)} % of answers changed; from {late:g}: {fmt_pct(fl)} %.",
-               f"Rules (pre-registered): from 0 > {100 * g['front_early_min']:.0f} % and from {late:g} < "
-               f"{100 * g['front_late_max']:.0f} % → front-loaded; from {late:g} > {100 * g['spread_late_min']:.0f} % → "
-               f"spread; otherwise intermediate. **Verdict: {verdict}.**"]
+        out.update(
+            {
+                "gate/changed_at_0": f0,
+                f"gate/changed_at_{late:g}": fl,
+                "gate/front_loaded": front,
+                "gate/spread": spread,
+                "gate/verdict": verdict,
+                "gate/needs_vo_f0": needs_vo,
+                "gate/pass": not needs_vo,
+            }
+        )
+        md += [
+            f"Image hidden from 0: {fmt_pct(f0)} % of answers changed; from {late:g}: {fmt_pct(fl)} %.",
+            (
+                f"Rules (pre-registered): from 0 > {100 * g['front_early_min']:.0f} % and from {late:g} < "
+                f"{100 * g['front_late_max']:.0f} % → front-loaded; from {late:g} > {100 * g['spread_late_min']:.0f} % → "
+                f"spread; otherwise intermediate. **Verdict: {verdict}.**"
+            ),
+        ]
         vo = by_name.get(g.get("vo_f0", "vo-img-f0"))
         if needs_vo:
-            md.append(f"From 0 changes fewer than {100 * g.get('vo_followup_below', 0.2):.0f} %: **read the Vision Only "
-                      "result before interpreting** (pre-registered)."
-                      + ("" if vo else " It has not run yet: `./ck run E013 --only vo-img-f0`."))
+            md.append(
+                f"From 0 changes fewer than {100 * g.get('vo_followup_below', 0.2):.0f} %: **read the Vision Only "
+                "result before interpreting** (pre-registered)."
+                + ("" if vo else " It has not run yet: `./ck run E013 --only vo-img-f0`.")
+            )
         if vo:
             kv = rate(vo)[0] / len(vo)
             out["gate/vo_changed_at_0"] = kv
@@ -561,11 +737,12 @@ def analyze_g14(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
         md += fmd
         out.update(fout)
 
-    sources: Dict[str, Path] = {}
+    sources: dict[str, Path] = {}
     for k, d in sorted((dirs or {}).items()):
         sources[f"E013 {k}"] = Path(d)
     for d in g.get("loop_check_runs") or []:
         from ..tracking import resolve_path
+
         p = resolve_path(d)
         key = run_key(p) if p.exists() else None
         sources[f"G11 {key or Path(d).name}"] = p
@@ -578,25 +755,34 @@ def analyze_g14(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
     return "\n".join(md), out
 
 
-def forced_readout(by_name: Dict[str, Rows], order: Sequence[str], g: Dict[str, Any], primary: Optional[str],
-                   tol: float) -> Tuple[List[str], Dict[str, Any]]:
+def forced_readout(
+    by_name: dict[str, Rows], order: Sequence[str], g: dict[str, Any], primary: str | None, tol: float
+) -> tuple[list[str], dict[str, Any]]:
     """A second reading for E013 that does not decide the gate. Traces that hit the cap were closed with Qwen's
     stop phrase and then answered. Per condition it counts forced and finished answers that match or differ from
     G11's full answer, and applies the gate's rule to that reading."""
-    md = ["### Secondary readout: forced close of capped traces (amendment 2026-12-08; not deciding)", "",
-          "Capped traces were closed with Qwen's thinking-budget phrase and answered (1,024-token budget, the "
-          "condition still active). Changed (forced) = a finished trace changed, or a forced answer differs.", "",
-          "| condition | finished, same | finished, changed | forced, same | forced, changed | forced parsed % "
-          "| forced hit budget | forced correct | changed % (forced readout) [95% CI] |",
-          "|---|---|---|---|---|---|---|---|---|"]
-    out: Dict[str, Any] = {}
+    md = [
+        "### Secondary readout: forced close of capped traces (amendment 2026-12-08; not deciding)",
+        "",
+        (
+            "Capped traces were closed with Qwen's thinking-budget phrase and answered (1,024-token budget, the "
+            "condition still active). Changed (forced) = a finished trace changed, or a forced answer differs."
+        ),
+        "",
+        (
+            "| condition | finished, same | finished, changed | forced, same | forced, changed | forced parsed % "
+            "| forced hit budget | forced correct | changed % (forced readout) [95% CI] |"
+        ),
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+    out: dict[str, Any] = {}
 
-    def changed_forced(r: Dict[str, Any]) -> bool:
+    def changed_forced(r: dict[str, Any]) -> bool:
         if not r["hit_cap"]:
             return not same_answer(r["extracted_answer"], r.get("ref_answer"), tol)
         return not (r.get("forced") and same_answer(r.get("forced_answer"), r.get("ref_answer"), tol))
 
-    rates: Dict[str, float] = {}
+    rates: dict[str, float] = {}
     for c in order:
         rows = by_name.get(c)
         if not rows:
@@ -611,13 +797,22 @@ def forced_readout(by_name: Dict[str, Rows], order: Sequence[str], g: Dict[str, 
         k = sum(changed_forced(r) for r in rows)
         n = len(rows)
         rates[c] = k / n
-        out.update({f"forced/{c}/finished_same": fs, f"forced/{c}/finished_changed": len(fin) - fs,
-                    f"forced/{c}/forced_same": cs, f"forced/{c}/forced_changed": len(frc) - cs,
-                    f"forced/{c}/parsed_rate": parsed / len(frc) if frc else None,
-                    f"forced/{c}/forced_correct": right, f"forced/{c}/changed_rate": k / n})
-        md.append(f"| {c} | {fs} | {len(fin) - fs} | {cs} | {len(frc) - cs} "
-                  f"| {fmt_pct(parsed / len(frc)) if frc else '—'} | {hit} / {len(frc)} | {right} / {len(frc)} "
-                  f"| {fmt_pct(k / n)} {fmt_ci(*wilson(k, n))} |")
+        out.update(
+            {
+                f"forced/{c}/finished_same": fs,
+                f"forced/{c}/finished_changed": len(fin) - fs,
+                f"forced/{c}/forced_same": cs,
+                f"forced/{c}/forced_changed": len(frc) - cs,
+                f"forced/{c}/parsed_rate": parsed / len(frc) if frc else None,
+                f"forced/{c}/forced_correct": right,
+                f"forced/{c}/changed_rate": k / n,
+            }
+        )
+        md.append(
+            f"| {c} | {fs} | {len(fin) - fs} | {cs} | {len(frc) - cs} "
+            f"| {fmt_pct(parsed / len(frc)) if frc else '—'} | {hit} / {len(frc)} | {right} / {len(frc)} "
+            f"| {fmt_pct(k / n)} {fmt_ci(*wilson(k, n))} |"
+        )
     by_frac = {float(f): c for f, c in (g.get("by_frac") or {}).items()}
     late = float(g["late_frac"])
     md.append("")
@@ -627,26 +822,37 @@ def forced_readout(by_name: Dict[str, Rows], order: Sequence[str], g: Dict[str, 
         spread = fl > g["spread_late_min"]
         verdict = "front_loaded" if front else "spread" if spread else "intermediate"
         out.update({"forced/changed_at_0": f0, f"forced/changed_at_{late:g}": fl, "forced/verdict": verdict})
-        md.append(f"Same rule on the forced readout: from 0 {fmt_pct(f0)} %, from {late:g} {fmt_pct(fl)} % → "
-                  f"**{verdict}** (primary: {primary}).")
+        md.append(
+            f"Same rule on the forced readout: from 0 {fmt_pct(f0)} %, from {late:g} {fmt_pct(fl)} % → "
+            f"**{verdict}** (primary: {primary})."
+        )
         if primary == "spread" and verdict == "front_loaded":
             out["forced/reading"] = "late_dependence_is_failure_to_conclude"
             md.append("Pre-registered reading: late dependence shows as failure to conclude, not as a changed answer.")
-    md += ["Forced answers come from traces that did not choose to stop, so their accuracy is a lower bound; they "
-           "are compared with full's answer.", ""]
+    md += [
+        (
+            "Forced answers come from traces that did not choose to stop, so their accuracy is a lower bound; they "
+            "are compared with full's answer."
+        ),
+        "",
+    ]
     return md, out
 
 
-def forced_by_loop(details: List[Dict[str, Any]], out: Dict[str, Any]) -> List[str]:
+def forced_by_loop(details: list[dict[str, Any]], out: dict[str, Any]) -> list[str]:
     """Capped traces of this experiment by loop label, with how often the forced answer is right (Q20)."""
-    groups: Dict[Tuple[str, bool], List[Dict[str, Any]]] = {}
+    groups: dict[tuple[str, bool], list[dict[str, Any]]] = {}
     for x in details:
         if "forced_correct" in x:
             groups.setdefault((x["run"], x["loop"]), []).append(x)
     if not groups:
         return []
-    md = ["### Capped traces: forced answers by loop label", "",
-          "| run | loop label | capped | forced answer correct |", "|---|---|---|---|"]
+    md = [
+        "### Capped traces: forced answers by loop label",
+        "",
+        "| run | loop label | capped | forced answer correct |",
+        "|---|---|---|---|",
+    ]
     for (run, loop), xs in sorted(groups.items()):
         k = sum(bool(x["forced_correct"]) for x in xs)
         lab = "loop" if loop else "ongoing"
@@ -658,7 +864,8 @@ def forced_by_loop(details: List[Dict[str, Any]], out: Dict[str, Any]) -> List[s
 
 # ----------------------------------------------------------------------------- G15: DSTP's detector under evidence removal
 
-def g15_verdict(a: float, lo: float, hi: float, g: Dict[str, Any]) -> str:
+
+def g15_verdict(a: float, lo: float, hi: float, g: dict[str, Any]) -> str:
     """The pre-registered rule for one signal: how well it separates the masked from the unmasked response
     (AUROC), and the confidence interval of the paired difference of means (masked minus unmasked)."""
     if a != a:
@@ -673,17 +880,18 @@ def g15_verdict(a: float, lo: float, hi: float, g: Dict[str, Any]) -> str:
     return "weak"
 
 
-def _signal_order(name: str) -> Tuple[int, int]:
+def _signal_order(name: str) -> tuple[int, int]:
     kind, _, layer = name.partition("/")
     return ({"rvis_cos": 0, "key_mass": 1, "entropy": 2}.get(kind, 3), int(layer) if layer.isdigit() else 0)
 
 
-def _fmt(x: Optional[float], nd: int = 3) -> str:
+def _fmt(x: float | None, nd: int = 3) -> str:
     return "—" if x is None or x != x else f"{x:.{nd}f}"
 
 
-def analyze_g15(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[str, Path]] = None,
-                **_: Any) -> Tuple[str, Dict[str, Any]]:
+def analyze_g15(
+    runs: dict[str, Rows], g: dict[str, Any], dirs: dict[str, Path] | None = None, **_: Any
+) -> tuple[str, dict[str, Any]]:
     """G15 (E014): does DSTP's detection score react within a trace when the image is hidden? Each unit is one
     problem at one mask fraction. It compares the masked trace with E013's unmasked rerun at the same step."""
     import numpy as np
@@ -695,32 +903,45 @@ def analyze_g15(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
     units = [r for r in rows if r.get("eligible")]
     primary, dirn = g["primary"], g["direction"]
     n_boot, seed = int(g.get("n_boot", 2000)), int(g.get("seed", 0))
-    st = units[0] if units else {}              # the summariser's settings, stored on every unit row
+    st = units[0] if units else {}  # the summariser's settings, stored on every unit row
     w, tau, L = st.get("window"), st.get("tau"), st.get("dstp_window")
-    out: Dict[str, Any] = {"gate/n_units": len(units), "gate/n_problems": len({u["id"] for u in units}),
-                           "gate/units_not_used": dict(sorted(Counter(str(r.get("why")) for r in rows
-                                                                      if not r.get("eligible")).items()))}
-    md = ["## G15: does DSTP's detection score react when the image is hidden? (E013's step logs)", "",
-          f"Unit = one problem at one mask fraction (0.25, 0.5, 0.75): the trace with the image hidden from step t, "
-          f"and E013's unmasked rerun (`full`) at the same t. Response = direction × (mean over [t, t+{w}) − mean "
-          f"over [t−{w}, t)), within each trace; direction −1 for the RVIS score (DSTP fires when it falls), +1 for "
-          "the attention mass on the image and for entropy. AUROC = P(masked response > unmasked response) over all "
-          f"pairs of units; CIs resample problems ({n_boot:,} times).", "",
-          f"Units used: {len(units)} on {out['gate/n_problems']} problems; not used: "
-          + (", ".join(f"{k} {v}" for k, v in out["gate/units_not_used"].items()) or "none") + ".", "",
-          "| signal | n | AUROC [95% CI] | mean response, masked | unmasked | paired difference [95% CI] | reading |",
-          "|---|---|---|---|---|---|---|"]
+    out: dict[str, Any] = {
+        "gate/n_units": len(units),
+        "gate/n_problems": len({u["id"] for u in units}),
+        "gate/units_not_used": dict(sorted(Counter(str(r.get("why")) for r in rows if not r.get("eligible")).items())),
+    }
+    md = [
+        "## G15: does DSTP's detection score react when the image is hidden? (E013's step logs)",
+        "",
+        (
+            f"Unit = one problem at one mask fraction (0.25, 0.5, 0.75): the trace with the image hidden from step t, "
+            f"and E013's unmasked rerun (`full`) at the same t. Response = direction × (mean over [t, t+{w}) − mean "
+            f"over [t−{w}, t)), within each trace; direction −1 for the RVIS score (DSTP fires when it falls), +1 for "
+            "the attention mass on the image and for entropy. AUROC = P(masked response > unmasked response) over all "
+            f"pairs of units; CIs resample problems ({n_boot:,} times)."
+        ),
+        "",
+        f"Units used: {len(units)} on {out['gate/n_problems']} problems; not used: "
+        + (", ".join(f"{k} {v}" for k, v in out["gate/units_not_used"].items()) or "none")
+        + ".",
+        "",
+        "| signal | n | AUROC [95% CI] | mean response, masked | unmasked | paired difference [95% CI] | reading |",
+        "|---|---|---|---|---|---|---|",
+    ]
 
     def side(u, sig, which):
         d = u["signals"][sig][which]
         return None if d.get("before") is None or d.get("after") is None else d["after"] - d["before"]
 
-    per: Dict[str, Dict[str, Any]] = {}
+    per: dict[str, dict[str, Any]] = {}
     sigs = sorted({s for u in units for s in u["signals"]}, key=_signal_order)
     for sig in sigs:
         sgn = float(dirn[sig.split("/")[0]])
-        us = [u for u in units if sig in u["signals"] and side(u, sig, "mask") is not None
-              and side(u, sig, "null") is not None]
+        us = [
+            u
+            for u in units
+            if sig in u["signals"] and side(u, sig, "mask") is not None and side(u, sig, "null") is not None
+        ]
         if not us:
             continue
         rm = np.array([sgn * side(u, sig, "mask") for u in us])
@@ -730,11 +951,23 @@ def analyze_g15(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
         a_lo, a_hi = cluster_bootstrap(cl, lambda ix: auroc(rm[ix], rn[ix]), n_boot, seed)
         e_lo, e_hi = cluster_bootstrap(cl, lambda ix: float((rm[ix] - rn[ix]).mean()), n_boot, seed)
         v = g15_verdict(a, e_lo, e_hi, g)
-        per[sig] = {"n": len(us), "auroc": a, "auroc_ci": [a_lo, a_hi], "mean_masked": float(rm.mean()),
-                    "mean_null": float(rn.mean()), "effect": float((rm - rn).mean()), "effect_ci": [e_lo, e_hi],
-                    "reading": v, "units": us, "rm": rm, "rn": rn}
-        md.append(f"| {sig}{' (primary)' if sig == primary else ''} | {len(us)} | {a:.3f} [{a_lo:.3f}, {a_hi:.3f}] "
-                  f"| {rm.mean():+.4f} | {rn.mean():+.4f} | {(rm - rn).mean():+.4f} [{e_lo:+.4f}, {e_hi:+.4f}] | {v} |")
+        per[sig] = {
+            "n": len(us),
+            "auroc": a,
+            "auroc_ci": [a_lo, a_hi],
+            "mean_masked": float(rm.mean()),
+            "mean_null": float(rn.mean()),
+            "effect": float((rm - rn).mean()),
+            "effect_ci": [e_lo, e_hi],
+            "reading": v,
+            "units": us,
+            "rm": rm,
+            "rn": rn,
+        }
+        md.append(
+            f"| {sig}{' (primary)' if sig == primary else ''} | {len(us)} | {a:.3f} [{a_lo:.3f}, {a_hi:.3f}] "
+            f"| {rm.mean():+.4f} | {rn.mean():+.4f} | {(rm - rn).mean():+.4f} [{e_lo:+.4f}, {e_hi:+.4f}] | {v} |"
+        )
         out[f"signal/{sig}/auroc"] = a
         out[f"signal/{sig}/auroc_ci"] = [a_lo, a_hi]
         out[f"signal/{sig}/effect"] = float((rm - rn).mean())
@@ -745,18 +978,36 @@ def analyze_g15(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
     p = per.get(primary)
     if p is None or p["n"] < int(g["min_units"]):
         out.update({"gate/verdict": "incomplete", "gate/pass": False})
-        md += ["", f"**Verdict: incomplete** ({primary}: {p['n'] if p else 0} usable units; at least {g['min_units']} "
-               "are needed)."]
+        md += [
+            "",
+            (
+                f"**Verdict: incomplete** ({primary}: {p['n'] if p else 0} usable units; at least {g['min_units']} "
+                "are needed)."
+            ),
+        ]
         return "\n".join(md), out
     verdict = p["reading"]
-    out.update({"gate/primary": primary, "gate/primary_auroc": p["auroc"], "gate/primary_auroc_ci": p["auroc_ci"],
-                "gate/primary_effect": p["effect"], "gate/primary_effect_ci": p["effect_ci"],
-                "gate/verdict": verdict, "gate/pass": verdict == "reacts",
-                "gate/readings": {s: v["reading"] for s, v in per.items()}})
-    md += ["", f"Rule (pre-registered, on {primary}): AUROC ≥ {g['reacts_auroc_min']} and the paired difference's CI "
-           f"above 0 → reacts; AUROC ≤ {g['opposite_auroc_max']} and the CI below 0 → reacts_opposite; "
-           f"|AUROC − 0.5| < {g['no_reaction_band']} → no_reaction; otherwise weak. **Verdict: {verdict}** "
-           f"(AUROC {p['auroc']:.3f}). `gate/pass` = reacts. The other rows are reported, not deciding."]
+    out.update(
+        {
+            "gate/primary": primary,
+            "gate/primary_auroc": p["auroc"],
+            "gate/primary_auroc_ci": p["auroc_ci"],
+            "gate/primary_effect": p["effect"],
+            "gate/primary_effect_ci": p["effect_ci"],
+            "gate/verdict": verdict,
+            "gate/pass": verdict == "reacts",
+            "gate/readings": {s: v["reading"] for s, v in per.items()},
+        }
+    )
+    md += [
+        "",
+        (
+            f"Rule (pre-registered, on {primary}): AUROC ≥ {g['reacts_auroc_min']} and the paired difference's CI "
+            f"above 0 → reacts; AUROC ≤ {g['opposite_auroc_max']} and the CI below 0 → reacts_opposite; "
+            f"|AUROC − 0.5| < {g['no_reaction_band']} → no_reaction; otherwise weak. **Verdict: {verdict}** "
+            f"(AUROC {p['auroc']:.3f}). `gate/pass` = reacts. The other rows are reported, not deciding."
+        ),
+    ]
 
     # Secondary (reported): DSTP's simulated trigger in [t, t + W), masked (hit) vs unmasked (false alarm)
     us, cl = p["units"], [u["id"] for u in p["units"]]
@@ -764,17 +1015,34 @@ def analyze_g15(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
         hit = np.array([float(u["signals"][primary]["mask"]["trig_after"] > 0) for u in us])
         fa = np.array([float(u["signals"][primary]["null"]["trig_after"] > 0) for u in us])
         lo, hi = cluster_bootstrap(cl, lambda ix: float(hit[ix].mean() - fa[ix].mean()), n_boot, seed)
-        below = {k: np.array([(u["signals"][primary][k]["below_after"] or 0) - (u["signals"][primary][k]["below_before"]
-                                                                               or 0) for u in us]) for k in ("mask", "null")}
-        out.update({"secondary/hit_rate": float(hit.mean()), "secondary/false_alarm_rate": float(fa.mean()),
-                    "secondary/hit_minus_false_alarm": float(hit.mean() - fa.mean()),
-                    "secondary/hit_minus_false_alarm_ci": [lo, hi],
-                    "secondary/below_tau_change_masked": float(below["mask"].mean()),
-                    "secondary/below_tau_change_null": float(below["null"].mean())})
-        md += ["", f"**Secondary (reported):** DSTP's trigger simulated on {primary} (τ {tau}, L {L}) fires in "
-               f"[t, t+{w}) in {fmt_pct(hit.mean())} % of masked traces (hits) and {fmt_pct(fa.mean())} % of "
-               f"unmasked ones (false alarms): difference {100 * (hit.mean() - fa.mean()):+.1f} points {fmt_ci(lo, hi)}. Share of steps below τ, after − before: masked "
-               f"{100 * below['mask'].mean():+.1f} points, unmasked {100 * below['null'].mean():+.1f}."]
+        below = {
+            k: np.array(
+                [
+                    (u["signals"][primary][k]["below_after"] or 0) - (u["signals"][primary][k]["below_before"] or 0)
+                    for u in us
+                ]
+            )
+            for k in ("mask", "null")
+        }
+        out.update(
+            {
+                "secondary/hit_rate": float(hit.mean()),
+                "secondary/false_alarm_rate": float(fa.mean()),
+                "secondary/hit_minus_false_alarm": float(hit.mean() - fa.mean()),
+                "secondary/hit_minus_false_alarm_ci": [lo, hi],
+                "secondary/below_tau_change_masked": float(below["mask"].mean()),
+                "secondary/below_tau_change_null": float(below["null"].mean()),
+            }
+        )
+        md += [
+            "",
+            (
+                f"**Secondary (reported):** DSTP's trigger simulated on {primary} (τ {tau}, L {L}) fires in "
+                f"[t, t+{w}) in {fmt_pct(hit.mean())} % of masked traces (hits) and {fmt_pct(fa.mean())} % of "
+                f"unmasked ones (false alarms): difference {100 * (hit.mean() - fa.mean()):+.1f} points {fmt_ci(lo, hi)}. Share of steps below τ, after − before: masked "
+                f"{100 * below['mask'].mean():+.1f} points, unmasked {100 * below['null'].mean():+.1f}."
+            ),
+        ]
 
     # By mask fraction, and inside thinking only (reported)
     md += ["", "| subset | n | AUROC (primary) |", "|---|---|---|"]
@@ -784,9 +1052,15 @@ def analyze_g15(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
         out[f"by_frac/{frac:g}/auroc"] = a
         out[f"by_frac/{frac:g}/n"] = len(ix)
         md.append(f"| mask from {frac:g} | {len(ix)} | {_fmt(a)} |")
-    if us[0].get("think_close_known"):         # think_end None: no </think> in the trace, so all of it is thinking
-        ix = np.array([i for i, u in enumerate(us) if all(e is None or u["t"] + w <= e for e in
-                                                          (u.get("think_end_mask"), u.get("think_end_null")))], dtype=int)
+    if us[0].get("think_close_known"):  # think_end None: no </think> in the trace, so all of it is thinking
+        ix = np.array(
+            [
+                i
+                for i, u in enumerate(us)
+                if all(e is None or u["t"] + w <= e for e in (u.get("think_end_mask"), u.get("think_end_null")))
+            ],
+            dtype=int,
+        )
         a = auroc(p["rm"][ix], p["rn"][ix]) if len(ix) else float("nan")
         out["thinking_only/auroc"], out["thinking_only/n"] = a, len(ix)
         md.append(f"| both windows inside thinking (before `</think>`) | {len(ix)} | {_fmt(a)} |")
@@ -794,29 +1068,46 @@ def analyze_g15(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
         md.append("| both windows inside thinking | — | not computed (no tokenizer on the server) |")
 
     # Profile around t (reported): the primary signal's mean in bins, masked vs unmasked
-    prof = [(u["signals"][primary]["mask"].get("profile") or [], u["signals"][primary]["null"].get("profile") or [])
-            for u in us]
+    prof = [
+        (u["signals"][primary]["mask"].get("profile") or [], u["signals"][primary]["null"].get("profile") or [])
+        for u in us
+    ]
     nb = max((len(a) for a, _ in prof), default=0)
     span, bin_ = st.get("profile_span"), st.get("profile_bin")
     if nb and span and bin_:
-        md += ["", f"Profile of {primary} around t (mean over units; bins of {bin_} steps):", "",
-               "| steps from t | masked | unmasked | n |", "|---|---|---|---|"]
+        md += [
+            "",
+            f"Profile of {primary} around t (mean over units; bins of {bin_} steps):",
+            "",
+            "| steps from t | masked | unmasked | n |",
+            "|---|---|---|---|",
+        ]
         for k in range(nb):
             mv = [a[k] for a, _ in prof if k < len(a) and a[k] is not None]
             nv = [b[k] for _, b in prof if k < len(b) and b[k] is not None]
             lo_ = -span + k * bin_
-            md.append(f"| [{lo_:+d}, {lo_ + bin_:+d}) | {_fmt(float(np.mean(mv)) if mv else None, 4)} "
-                      f"| {_fmt(float(np.mean(nv)) if nv else None, 4)} | {min(len(mv), len(nv))} |")
+            md.append(
+                f"| [{lo_:+d}, {lo_ + bin_:+d}) | {_fmt(float(np.mean(mv)) if mv else None, 4)} "
+                f"| {_fmt(float(np.mean(nv)) if nv else None, 4)} | {min(len(mv), len(nv))} |"
+            )
 
     # Selectivity (reported): DSTP's simulated trigger rate per trace, by condition (traces.jsonl)
     tr_file = Path(dirs[name]) / "traces.jsonl" if dirs and name in dirs else None
     if tr_file is not None and tr_file.exists():
         traces = [json.loads(line) for line in tr_file.read_text().splitlines() if line.strip()]
-        md += ["", f"**Selectivity (reported):** DSTP's trigger simulated on {primary} over whole traces. G11's DSTP "
-               "(score over FastV's retained tokens) fired 15 times per 1,000 tokens on Vision Dominant (median).", "",
-               "| condition | traces | triggers per 1,000 steps, median | steps below τ, median % "
-               "| traces with a trigger % |",
-               "|---|---|---|---|---|"]
+        md += [
+            "",
+            (
+                f"**Selectivity (reported):** DSTP's trigger simulated on {primary} over whole traces. G11's DSTP "
+                "(score over FastV's retained tokens) fired 15 times per 1,000 tokens on Vision Dominant (median)."
+            ),
+            "",
+            (
+                "| condition | traces | triggers per 1,000 steps, median | steps below τ, median % "
+                "| traces with a trigger % |"
+            ),
+            "|---|---|---|---|---|",
+        ]
         for c in dict.fromkeys(t["condition"] for t in traces):
             ds = [t["dstp"][primary] for t in traces if t["condition"] == c and primary in (t.get("dstp") or {})]
             if not ds:
@@ -829,27 +1120,39 @@ def analyze_g15(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
             out[f"selectivity/{c}/any_trigger_rate"] = anyt
             md.append(f"| {c} | {len(ds)} | {rate:.1f} | {fmt_pct(bel)} | {fmt_pct(anyt)} |")
         f0 = {t["id"]: t["changed"] for t in traces if t["condition"] == g.get("f0", "img-f0")}
-        full = {t["id"]: t["dstp"][primary]["per_1000"] for t in traces
-                if t["condition"] == st.get("null_condition", "full") and primary in (t.get("dstp") or {})}
+        full = {
+            t["id"]: t["dstp"][primary]["per_1000"]
+            for t in traces
+            if t["condition"] == st.get("null_condition", "full") and primary in (t.get("dstp") or {})
+        }
         pos = [full[i] for i in full if f0.get(i) is True]
         neg = [full[i] for i in full if f0.get(i) is False]
         if pos and neg:
             a = auroc(pos, neg)
             out["selectivity/item_auroc_f0_changed"] = a
-            md += ["", f"Per problem: the unmasked trace's trigger rate separates the problems whose answer the image "
-                   f"cut from 0 changes ({len(pos)}) from the rest ({len(neg)}) with AUROC {a:.3f} (0.5 = chance)."]
+            md += [
+                "",
+                (
+                    f"Per problem: the unmasked trace's trigger rate separates the problems whose answer the image "
+                    f"cut from 0 changes ({len(pos)}) from the rest ({len(neg)}) with AUROC {a:.3f} (0.5 = chance)."
+                ),
+            ]
         lens = [t for t in traces if t.get("steps_len") is not None and t["steps_len"] != t["T"]]
         out["gate/flag_steps_length_mismatch"] = len(lens)
         if lens:
-            md += ["", f"**Flag:** {len(lens)} traces have a step log whose length differs from the trace length "
-                   "(windows use the shorter)."]
+            md += [
+                "",
+                (
+                    f"**Flag:** {len(lens)} traces have a step log whose length differs from the trace length "
+                    "(windows use the shorter)."
+                ),
+            ]
     return "\n".join(md), out
 
 
-
-def _passes_by_problem(rows: Rows) -> Dict[str, Dict[str, Dict[str, Any]]]:
+def _passes_by_problem(rows: Rows) -> dict[str, dict[str, dict[str, Any]]]:
     """{problem id: {pass name: pass summary, plus '_row': the problem row}} over eligible rows (last row per id)."""
-    out: Dict[str, Dict[str, Dict[str, Any]]] = {}
+    out: dict[str, dict[str, dict[str, Any]]] = {}
     for r in rows:
         if r.get("eligible"):
             d = {p["pass"]: p for p in r.get("passes", [])}
@@ -858,8 +1161,9 @@ def _passes_by_problem(rows: Rows) -> Dict[str, Dict[str, Dict[str, Any]]]:
     return out
 
 
-def analyze_g16(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[str, Path]] = None,
-                **_: Any) -> Tuple[str, Dict[str, Any]]:
+def analyze_g16(
+    runs: dict[str, Rows], g: dict[str, Any], dirs: dict[str, Path] | None = None, **_: Any
+) -> tuple[str, dict[str, Any]]:
     """G16 (E015): teacher-forced passes over E013's unmasked traces. A: when (decode step) and where (layers) hiding
     the image still moves the reasoning's next-token predictions, against never having it. B: where DSTP's repair of
     FastV comes from."""
@@ -872,13 +1176,19 @@ def analyze_g16(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
     neg, margin = float(g["negligible_ratio"]), float(g["margin"])
     mp = _passes_by_problem(runs.get(g.get("map", "map"), []))
     dp = _passes_by_problem(runs.get(g.get("dstp", "dstp"), []))
-    out: Dict[str, Any] = {}
-    md = ["## G16: when and where the thinking model needs the image; where DSTP's repair comes from (E015)", "",
-          "Teacher-forced passes over E013's unmasked traces: every pass reads the same text, so a masked pass differs "
-          "from the unmasked one only by its mask. Per decode step, KL(unmasked ‖ masked) of the next-token "
-          f"distribution. Ratios are Σ over problems; CIs resample problems ({n_boot:,} times).", ""]
+    out: dict[str, Any] = {}
+    md = [
+        "## G16: when and where the thinking model needs the image; where DSTP's repair comes from (E015)",
+        "",
+        (
+            "Teacher-forced passes over E013's unmasked traces: every pass reads the same text, so a masked pass differs "
+            "from the unmasked one only by its mask. Per decode step, KL(unmasked ‖ masked) of the next-token "
+            f"distribution. Ratios are Σ over problems; CIs resample problems ({n_boot:,} times)."
+        ),
+        "",
+    ]
 
-    def boot(ids: List[str], stat) -> Tuple[float, float]:
+    def boot(ids: list[str], stat) -> tuple[float, float]:
         return cluster_bootstrap(ids, lambda ix: stat(np.asarray(ix)), n_boot=n_boot, seed=seed)
 
     # ---------------- A: the map
@@ -891,7 +1201,9 @@ def analyze_g16(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
     ref = "img@0/all"
     rows_m = [d["_row"] for d in mp.values()]
     out["gate/n_map"] = len(mp)
-    out["gate/argmax_agreement_mean"] = round(float(np.mean([r["argmax_agreement"] for r in rows_m])), 4) if rows_m else None
+    out["gate/argmax_agreement_mean"] = (
+        round(float(np.mean([r["argmax_agreement"] for r in rows_m])), 4) if rows_m else None
+    )
     again = [d["unmasked-again"]["kl_all"] for d in mp.values() if "unmasked-again" in d]
     out["gate/flag_nondeterministic"] = bool(again and max(again) > 0)
     st_m = next((d["_row"].get("settings") for d in mp.values() if d["_row"].get("settings")), None) or g
@@ -902,10 +1214,10 @@ def analyze_g16(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
     def cell(t: str, ls: str) -> str:
         return f"img@{t}/{ls}"
 
-    def den_at(i: str, t: str) -> Optional[float]:
+    def den_at(i: str, t: str) -> float | None:
         return ((mp[i].get(ref) or {}).get("kl_from") or {}).get(t)
 
-    def ratio(pairs: List[Tuple[str, float, float]]) -> Tuple[float, Tuple[float, float], int]:
+    def ratio(pairs: list[tuple[str, float, float]]) -> tuple[float, tuple[float, float], int]:
         if not pairs:
             return float("nan"), (float("nan"), float("nan")), 0
         ids = [x[0] for x in pairs]
@@ -914,77 +1226,120 @@ def analyze_g16(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
 
     def think_ratio(t: str, ls: str):
         name = cell(t, ls)
-        return ratio([(i, mp[i][name]["kl_think_after"], den_at(i, t)) for i in mp
-                      if name in mp[i] and mp[i][name].get("kl_think_after") is not None and den_at(i, t) is not None])
+        return ratio(
+            [
+                (i, mp[i][name]["kl_think_after"], den_at(i, t))
+                for i in mp
+                if name in mp[i] and mp[i][name].get("kl_think_after") is not None and den_at(i, t) is not None
+            ]
+        )
 
     def floor_at(t: str) -> float:
         pairs = [(i, ((mp[i].get("null") or {}).get("kl_from") or {}).get(t), den_at(i, t)) for i in mp]
         pairs = [x for x in pairs if x[1] is not None and x[2] is not None]
-        return ratio_of_sums(np.array([x[1] for x in pairs]), np.array([x[2] for x in pairs])) if pairs else float("nan")
+        return (
+            ratio_of_sums(np.array([x[1] for x in pairs]), np.array([x[2] for x in pairs])) if pairs else float("nan")
+        )
 
     floors = {t: floor_at(t) for t in times}
     used_floor = [v for t, v in floors.items() if int(t) <= int(g["gradual_by"])]
     out["gate/floor_ratio"] = {t: (round(v, 5) if v == v else None) for t, v in floors.items()}
     out["gate/flag_floor"] = bool(not used_floor or any(v != v or v > float(g["floor_max"]) for v in used_floor))
-    md += [f"### A. The map ({len(mp)} traces)", "",
-           "Cell (t, layers): the image hidden from decode step t on, in those layers only (the prompt still reads it). "
-           "**Ratio** = Σ over problems of the mean KL over thinking steps [t, end) in that cell ÷ Σ of the same steps' mean "
-           "KL with the image hidden from step 0 in every layer. 0: what the image gave those steps is already in the text "
-           "written before t; 1: they lose as much as if the image had never been there.", "",
-           f"Round-off floor: the null pass (nothing hidden, the masked kernel path) on the same steps, as a ratio; flag "
-           f"above {g['floor_max']} for t ≤ {g['gradual_by']}: {'**raised**' if out['gate/flag_floor'] else 'not raised'}. "
-           "A floor can only raise ratios (make the image look more needed), so it is reported, not blocking. "
-           f"Second unmasked pass: {'**differs**' if out['gate/flag_nondeterministic'] else 'identical'}. "
-           f"Argmax of the unmasked pass = the trace's token on {_fmt(out['gate/argmax_agreement_mean'])} of steps.", "",
-           "| t \\ layers | " + " | ".join(sets) + " | floor | n |", "|---|" + "---|" * (len(sets) + 2)]
-    grid: Dict[str, Dict[str, Any]] = {}
+    md += [
+        f"### A. The map ({len(mp)} traces)",
+        "",
+        (
+            "Cell (t, layers): the image hidden from decode step t on, in those layers only (the prompt still reads it). "
+            "**Ratio** = Σ over problems of the mean KL over thinking steps [t, end) in that cell ÷ Σ of the same steps' mean "
+            "KL with the image hidden from step 0 in every layer. 0: what the image gave those steps is already in the text "
+            "written before t; 1: they lose as much as if the image had never been there."
+        ),
+        "",
+        (
+            f"Round-off floor: the null pass (nothing hidden, the masked kernel path) on the same steps, as a ratio; flag "
+            f"above {g['floor_max']} for t ≤ {g['gradual_by']}: {'**raised**' if out['gate/flag_floor'] else 'not raised'}. "
+            "A floor can only raise ratios (make the image look more needed), so it is reported, not blocking. "
+            f"Second unmasked pass: {'**differs**' if out['gate/flag_nondeterministic'] else 'identical'}. "
+            f"Argmax of the unmasked pass = the trace's token on {_fmt(out['gate/argmax_agreement_mean'])} of steps."
+        ),
+        "",
+        "| t \\ layers | " + " | ".join(sets) + " | floor | n |",
+        "|---|" + "---|" * (len(sets) + 2),
+    ]
+    grid: dict[str, dict[str, Any]] = {}
     for t in times:
         cells, n_t = [], 0
         for ls in sets:
             r, ci, n = think_ratio(t, ls)
-            grid.setdefault(t, {})[ls] = {"ratio": None if r != r else round(r, 4),
-                                          "ci": [round(c, 4) for c in ci] if ci[0] == ci[0] else None, "n": n}
+            grid.setdefault(t, {})[ls] = {
+                "ratio": None if r != r else round(r, 4),
+                "ci": [round(c, 4) for c in ci] if ci[0] == ci[0] else None,
+                "n": n,
+            }
             cells.append(f"{_fmt(r)} [{_fmt(ci[0], 2)}, {_fmt(ci[1], 2)}]" if r == r else "—")
             n_t = max(n_t, n)
         md.append(f"| {t} | " + " | ".join(cells) + f" | {_fmt(floors[t], 4)} | {n_t} |")
     out["gate/think_ratio"] = grid
     tr = {int(t): grid[t]["all"]["ratio"] for t in times if grid.get(t, {}).get("all", {}).get("ratio") is not None}
     enough = len(mp) >= int(g["min_problems"])
-    out["gate/time_verdict"] = time_verdict(tr, int(g["early_by"]), int(g["gradual_by"]), neg) if enough else "incomplete"
+    out["gate/time_verdict"] = (
+        time_verdict(tr, int(g["early_by"]), int(g["gradual_by"]), neg) if enough else "incomplete"
+    )
     loose = float(g.get("loose_ratio", 0.25))
     out["gate/first_t_at_loose_ratio"] = next((t for t in sorted(tr) if tr[t] <= loose), None)
-    top_order = [s for s in g.get("top_sets", []) if s in sets]          # most layers first
+    top_order = [s for s in g.get("top_sets", []) if s in sets]  # most layers first
 
-    def at0(s: str) -> Optional[float]:
+    def at0(s: str) -> float | None:
         return grid.get("0", {}).get(s, {}).get("ratio")
 
-    out["gate/layers_givable_from_0"] = next((s for s in top_order if at0(s) is not None and at0(s) <= neg), None) \
-        if enough else None
+    out["gate/layers_givable_from_0"] = (
+        next((s for s in top_order if at0(s) is not None and at0(s) <= neg), None) if enough else None
+    )
     bands = [s for s in g.get("bands", []) if s in sets]
     band_r = {s: at0(s) for s in bands}
     out["gate/reading_band"] = max((s for s in bands if band_r[s] is not None), key=lambda s: band_r[s], default=None)
-    md += ["", f"- **A1, time:** `{out['gate/time_verdict']}`: the first t whose all-layer ratio is ≤ {neg} "
-               f"(early: by step {g['early_by']}; gradual: by {g['gradual_by']}; late: not by then). The first t at ≤ "
-               f"{loose}: {out['gate/first_t_at_loose_ratio']}.",
-           f"- **A2, layers:** from step 0, the largest top set the image can be hidden from at ≤ {neg}: "
-           f"`{out['gate/layers_givable_from_0']}` (checked in order {', '.join(top_order)}).",
-           "- **A3, depth bands** (from step 0): " + ", ".join(f"{s} {_fmt(band_r[s])}" for s in bands)
-           + f"; the band whose loss costs most: `{out['gate/reading_band']}`. Band effects need not add up."]
+    md += [
+        "",
+        (
+            f"- **A1, time:** `{out['gate/time_verdict']}`: the first t whose all-layer ratio is ≤ {neg} "
+            f"(early: by step {g['early_by']}; gradual: by {g['gradual_by']}; late: not by then). The first t at ≤ "
+            f"{loose}: {out['gate/first_t_at_loose_ratio']}."
+        ),
+        (
+            f"- **A2, layers:** from step 0, the largest top set the image can be hidden from at ≤ {neg}: "
+            f"`{out['gate/layers_givable_from_0']}` (checked in order {', '.join(top_order)})."
+        ),
+        "- **A3, depth bands** (from step 0): "
+        + ", ".join(f"{s} {_fmt(band_r[s])}" for s in bands)
+        + f"; the band whose loss costs most: `{out['gate/reading_band']}`. Band effects need not add up.",
+    ]
 
     # secondary: the answer (finished traces with a closed </think>)
     ans_ids = [i for i, d in mp.items() if d["_row"].get("finished") and (d.get(ref) or {}).get("kl_ans") is not None]
     out["gate/n_map_answer"] = len(ans_ids)
 
     def ans_ratio(name: str):
-        return ratio([(i, mp[i][name]["kl_ans"], mp[i][ref]["kl_ans"]) for i in ans_ids
-                      if name in mp[i] and mp[i][name].get("kl_ans") is not None
-                      and mp[i][name]["t"] <= (mp[i]["_row"]["think_end"] or 0) + 1])
+        return ratio(
+            [
+                (i, mp[i][name]["kl_ans"], mp[i][ref]["kl_ans"])
+                for i in ans_ids
+                if name in mp[i]
+                and mp[i][name].get("kl_ans") is not None
+                and mp[i][name]["t"] <= (mp[i]["_row"]["think_end"] or 0) + 1
+            ]
+        )
 
-    md += ["", f"Secondary, the answer ({len(ans_ids)} finished traces): Σ answer KL of the cell ÷ Σ answer KL hiding from "
-               "step 0 in every layer. Mean answer KL hiding from step 0: "
-               + _fmt(float(np.mean([mp[i][ref]["kl_ans"] for i in ans_ids])) if ans_ids else float("nan"), 4)
-               + " nats per answer token.", "", "| t | " + " | ".join(sets) + " | n |", "|---|" + "---|" * (len(sets) + 1)]
-    agrid: Dict[str, Dict[str, Any]] = {}
+    md += [
+        "",
+        f"Secondary, the answer ({len(ans_ids)} finished traces): Σ answer KL of the cell ÷ Σ answer KL hiding from "
+        "step 0 in every layer. Mean answer KL hiding from step 0: "
+        + _fmt(float(np.mean([mp[i][ref]["kl_ans"] for i in ans_ids])) if ans_ids else float("nan"), 4)
+        + " nats per answer token.",
+        "",
+        "| t | " + " | ".join(sets) + " | n |",
+        "|---|" + "---|" * (len(sets) + 1),
+    ]
+    agrid: dict[str, dict[str, Any]] = {}
     for t in times + ["answer"]:
         cells, n_t = [], 0
         for ls in sets:
@@ -996,17 +1351,28 @@ def analyze_g16(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
     out["gate/answer_ratio"] = agrid
 
     # ---------------- B: DSTP's repair of FastV
-    md += ["", f"### B. Where DSTP's repair comes from ({len(dp)} traces)", "",
-           "Repair = 1 − Σ KL(condition) / Σ KL(FastV 33 %), over every decode step (1: back to the full model; 0: no "
-           "better than FastV). dstp-random: DSTP's window count at random steps, averaged over seeds per problem. "
-           "fastv-matched: FastV at DSTP's own budget on each problem.", "",
-           "| condition | repair, all steps [95% CI] | repair, answer | visible image share | KL by thinking segment: "
-           "0-64 / 64-256 / 256-1024 / 1024-end |", "|---|---|---|---|---|"]
+    md += [
+        "",
+        f"### B. Where DSTP's repair comes from ({len(dp)} traces)",
+        "",
+        (
+            "Repair = 1 − Σ KL(condition) / Σ KL(FastV 33 %), over every decode step (1: back to the full model; 0: no "
+            "better than FastV). dstp-random: DSTP's window count at random steps, averaged over seeds per problem. "
+            "fastv-matched: FastV at DSTP's own budget on each problem."
+        ),
+        "",
+        (
+            "| condition | repair, all steps [95% CI] | repair, answer | visible image share | KL by thinking segment: "
+            "0-64 / 64-256 / 256-1024 / 1024-end |"
+        ),
+        "|---|---|---|---|---|",
+    ]
     ids_b = sorted(dp)
-    names = ["fastv33", "dstp", "dstp-early", "dstp-late", "dstp-random", "fastv-matched"] + \
-            [f"sched{n}" for n in st_d.get("schedule", [])]
+    names = ["fastv33", "dstp", "dstp-early", "dstp-late", "dstp-random", "fastv-matched"] + [
+        f"sched{n}" for n in st_d.get("schedule", [])
+    ]
 
-    def val(i: str, name: str, key: str) -> Optional[float]:
+    def val(i: str, name: str, key: str) -> float | None:
         if name == "dstp-random":
             xs = [p.get(key) for k, p in dp[i].items() if k.startswith("dstp-random") and isinstance(p, dict)]
             xs = [x for x in xs if x is not None]
@@ -1014,10 +1380,10 @@ def analyze_g16(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
         p = dp[i].get(name)
         return None if p is None else p.get(key)
 
-    def arr(name: str, key: str, ids: List[str]) -> np.ndarray:
+    def arr(name: str, key: str, ids: list[str]) -> np.ndarray:
         return np.array([val(i, name, key) for i in ids], dtype=float)
 
-    rep: Dict[str, Any] = {}
+    rep: dict[str, Any] = {}
     base_all = arr("fastv33", "kl_all", ids_b) if ids_b else np.array([])
     ans_b = [i for i in ids_b if val(i, "fastv33", "kl_ans") is not None]
     base_ans = arr("fastv33", "kl_ans", ans_b) if ans_b else np.array([])
@@ -1029,25 +1395,37 @@ def analyze_g16(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
         r = repair(c, base_all)
         ci = boot(ids_b, lambda ix, c=c: repair(c, base_all, ix))
         ra = repair(arr(name, "kl_ans", ans_b), base_ans) if ans_b else float("nan")
-        vis = float(np.mean([val(i, name, "vis") for i in ids_b])) if name != "dstp-random" else \
-            float(np.mean([val(i, "dstp-random", "vis") for i in ids_b]))
+        vis = (
+            float(np.mean([val(i, name, "vis") for i in ids_b]))
+            if name != "dstp-random"
+            else float(np.mean([val(i, "dstp-random", "vis") for i in ids_b]))
+        )
         segs = []
         for sk in ("0-64", "64-256", "256-1024", "1024-end"):
             xs = []
             for i in ids_b:
-                ps = [p for k, p in dp[i].items() if isinstance(p, dict) and k.startswith("dstp-random")] \
-                    if name == "dstp-random" else [dp[i].get(name) or {}]
+                ps = (
+                    [p for k, p in dp[i].items() if isinstance(p, dict) and k.startswith("dstp-random")]
+                    if name == "dstp-random"
+                    else [dp[i].get(name) or {}]
+                )
                 v = [(p.get("kl_seg") or {}).get(sk) for p in ps]
                 v = [x for x in v if x is not None]
                 if v:
                     xs.append(float(np.mean(v)))
             segs.append(_fmt(float(np.mean(xs)), 4) if xs else "—")
-        rep[name] = {"repair": round(r, 4), "ci": [round(ci[0], 4), round(ci[1], 4)],
-                     "repair_answer": None if ra != ra else round(ra, 4), "visible": round(vis, 4)}
-        md.append(f"| {name} | {_fmt(r)} [{_fmt(ci[0], 2)}, {_fmt(ci[1], 2)}] | {_fmt(ra)} | {_fmt(vis)} | {' / '.join(segs)} |")
+        rep[name] = {
+            "repair": round(r, 4),
+            "ci": [round(ci[0], 4), round(ci[1], 4)],
+            "repair_answer": None if ra != ra else round(ra, 4),
+            "visible": round(vis, 4),
+        }
+        md.append(
+            f"| {name} | {_fmt(r)} [{_fmt(ci[0], 2)}, {_fmt(ci[1], 2)}] | {_fmt(ra)} | {_fmt(vis)} | {' / '.join(segs)} |"
+        )
     out["gate/repair"] = rep
 
-    def delta(a: str, b: str) -> Tuple[float, Tuple[float, float]]:
+    def delta(a: str, b: str) -> tuple[float, tuple[float, float]]:
         if a not in rep or b not in rep:
             return float("nan"), (float("nan"), float("nan"))
         ca, cb = arr(a, "kl_all", ids_b), arr(b, "kl_all", ids_b)
@@ -1061,10 +1439,16 @@ def analyze_g16(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
     d_b, ci_b = delta("dstp", "fastv-matched")
     timing = {"above": "informative", "same": "no_better_than_random", "below": "worse_than_random"}
     budget = {"above": "beats_budget", "same": "budget", "below": "below_budget"}
-    out["gate/timing_verdict"] = timing.get(band_verdict(d_t, ci_t, margin), "unclear") if readable else \
-        ("incomplete" if not enough_b else "no_repair")
-    out["gate/budget_verdict"] = budget.get(band_verdict(d_b, ci_b, margin), "unclear") if readable else \
-        ("incomplete" if not enough_b else "no_repair")
+    out["gate/timing_verdict"] = (
+        timing.get(band_verdict(d_t, ci_t, margin), "unclear")
+        if readable
+        else ("incomplete" if not enough_b else "no_repair")
+    )
+    out["gate/budget_verdict"] = (
+        budget.get(band_verdict(d_b, ci_b, margin), "unclear")
+        if readable
+        else ("incomplete" if not enough_b else "no_repair")
+    )
     out["gate/timing_delta"], out["gate/timing_delta_ci"] = round(d_t, 4) if d_t == d_t else None, list(ci_t)
     out["gate/budget_delta"], out["gate/budget_delta_ci"] = round(d_b, 4) if d_b == d_b else None, list(ci_b)
     share_e = rep.get("dstp-early", {}).get("repair", float("nan")) / r_dstp if readable else float("nan")
@@ -1072,55 +1456,82 @@ def analyze_g16(runs: Dict[str, Rows], g: Dict[str, Any], dirs: Optional[Dict[st
     es = float(g["early_share"])
     out["gate/early_share"] = None if share_e != share_e else round(share_e, 4)
     out["gate/late_share"] = None if share_l != share_l else round(share_l, 4)
-    out["gate/early_late_verdict"] = ("incomplete" if not enough_b else "no_repair") if not readable else \
-        ("early" if share_e >= es else "late" if share_l >= es else "both")
+    out["gate/early_late_verdict"] = (
+        ("incomplete" if not enough_b else "no_repair")
+        if not readable
+        else ("early" if share_e >= es else "late" if share_l >= es else "both")
+    )
     sname = f"sched{g['schedule_for_pass']}"
     d_s, ci_s = delta(sname, "dstp")
     out["gate/schedule_delta"], out["gate/schedule_delta_ci"] = (round(d_s, 4) if d_s == d_s else None), list(ci_s)
     out["gate/schedule_matches"] = bool(d_s == d_s and d_s > -margin) if enough_b else None
-    md += ["", f"- **B1, trigger timing:** DSTP − random timing = {_fmt(d_t)} [{_fmt(ci_t[0])}, {_fmt(ci_t[1])}] → "
-               f"`{out['gate/timing_verdict']}` (margin {margin}).",
-           f"- **B2, budget:** DSTP − FastV at DSTP's budget = {_fmt(d_b)} [{_fmt(ci_b[0])}, {_fmt(ci_b[1])}] → "
-           f"`{out['gate/budget_verdict']}`.",
-           f"- **B3, early vs late:** DSTP's windows before step {st_d.get('split', '?')} keep {_fmt(share_e)} of its repair, "
-           f"those after {_fmt(share_l)} → `{out['gate/early_late_verdict']}` (at ≥ {es}).",
-           f"- **B4, schedule:** {sname} − DSTP = {_fmt(d_s)} [{_fmt(ci_s[0])}, {_fmt(ci_s[1])}]; matches DSTP (above "
-           f"−{margin}): {out['gate/schedule_matches']}. Compare the visible image shares: the schedule's budget is "
-           "not DSTP's."]
+    md += [
+        "",
+        (
+            f"- **B1, trigger timing:** DSTP − random timing = {_fmt(d_t)} [{_fmt(ci_t[0])}, {_fmt(ci_t[1])}] → "
+            f"`{out['gate/timing_verdict']}` (margin {margin})."
+        ),
+        (
+            f"- **B2, budget:** DSTP − FastV at DSTP's budget = {_fmt(d_b)} [{_fmt(ci_b[0])}, {_fmt(ci_b[1])}] → "
+            f"`{out['gate/budget_verdict']}`."
+        ),
+        (
+            f"- **B3, early vs late:** DSTP's windows before step {st_d.get('split', '?')} keep {_fmt(share_e)} of its repair, "
+            f"those after {_fmt(share_l)} → `{out['gate/early_late_verdict']}` (at ≥ {es})."
+        ),
+        (
+            f"- **B4, schedule:** {sname} − DSTP = {_fmt(d_s)} [{_fmt(ci_s[0])}, {_fmt(ci_s[1])}]; matches DSTP (above "
+            f"−{margin}): {out['gate/schedule_matches']}. Compare the visible image shares: the schedule's budget is "
+            "not DSTP's."
+        ),
+    ]
 
     ok = enough and out["gate/time_verdict"] in ("early", "gradual") and bool(out["gate/schedule_matches"])
     out["gate/pass"] = bool(ok)
-    md += ["", f"**gate/pass: {out['gate/pass']}** (needs: ≥ {g['min_problems']} traces, A1 early or gradual, and B4 "
-               "schedule matching DSTP). Pass unlocks the free-generation test "
-               "of the schedule against DSTP and FastV (main tier); otherwise the human decides."]
+    md += [
+        "",
+        (
+            f"**gate/pass: {out['gate/pass']}** (needs: ≥ {g['min_problems']} traces, A1 early or gradual, and B4 "
+            "schedule matching DSTP). Pass unlocks the free-generation test "
+            "of the schedule against DSTP and FastV (main tier); otherwise the human decides."
+        ),
+    ]
     return "\n".join(md), out
 
-ANALYZERS = {"G11": analyze_g11, "G12": analyze_g12, "G13": analyze_g13, "G14": analyze_g14, "G15": analyze_g15, "G16": analyze_g16}
 
-from .wherewhat_analysis import ANALYZERS as _WHERE_WHAT  # noqa: E402  (G17 to G21 for E016 to E020)
+ANALYZERS = {
+    "G11": analyze_g11,
+    "G12": analyze_g12,
+    "G13": analyze_g13,
+    "G14": analyze_g14,
+    "G15": analyze_g15,
+    "G16": analyze_g16,
+}
+
+from .wherewhat_analysis import ANALYZERS as _WHERE_WHAT
 
 ANALYZERS.update(_WHERE_WHAT)
 
-from .followup_analysis import ANALYZERS as _FOLLOWUP  # noqa: E402  (G22, G23: E021, E022)
+from .followup_analysis import ANALYZERS as _FOLLOWUP
 
 ANALYZERS.update(_FOLLOWUP)
 
-from .schedule_analysis import ANALYZERS as _SCHEDULE  # noqa: E402  (G25-G27: E024-E026)
+from .schedule_analysis import ANALYZERS as _SCHEDULE
 
 ANALYZERS.update(_SCHEDULE)
 
-from .positions_analysis import ANALYZERS as _POSITIONS  # noqa: E402  (E027, a finding study)
+from .positions_analysis import ANALYZERS as _POSITIONS
 
 ANALYZERS.update(_POSITIONS)
 
-from .frozen_analysis import ANALYZERS as _FROZEN  # noqa: E402  (G28: E028)
+from .frozen_analysis import ANALYZERS as _FROZEN
 
 ANALYZERS.update(_FROZEN)
 
-from .visionpulse_analysis import ANALYZERS as _VISIONPULSE  # noqa: E402  (G29, G30: E029, E030)
+from .visionpulse_analysis import ANALYZERS as _VISIONPULSE
 
 ANALYZERS.update(_VISIONPULSE)
 
-from .schedule_design_analysis import ANALYZERS as _SCHEDULE_DESIGN  # noqa: E402  (G31: E031)
+from .schedule_design_analysis import ANALYZERS as _SCHEDULE_DESIGN
 
 ANALYZERS.update(_SCHEDULE_DESIGN)

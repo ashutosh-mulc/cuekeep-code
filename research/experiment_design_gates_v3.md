@@ -64,7 +64,7 @@ G12 runs whatever G11 shows. G13 runs only if G12 shows a pair-accuracy or colla
 - **Output schema.** One line per example in `results.jsonl`, plus `run_config.json` per run (see
   `conditions/runner.py`).
 - **Parallel launch.** `./ck run E0xx` (`jobs` in the config; since 2026-12-08; it was `scripts/run_conditions.py`).
-- **Analysis.** `./ck analyze E0xx` (or `scripts/analyze_gates.py <config>`) gives:
+- **Analysis.** `./ck analyze E0xx` gives:
   - accuracy with Wilson CIs, and paired differences with bootstrap CIs;
   - discordant counts and exact McNemar p;
   - truncation and `</think>` rates, and output length;

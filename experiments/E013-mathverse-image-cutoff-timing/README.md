@@ -241,12 +241,8 @@ the texts as well; identical, see below.)
   - `./ck report` packs every file it finds, so they are missing from the workstation's copy of the runs.
   - The runs were made on the job host (`<job-host>`, under `/group-volume/...`), where the analysis
     found them on 2026-12-08.
-- **No `_smoke` folder in the copy either.** Whether `./ck smoke` ran is still unknown; it no longer matters,
-  because the forced answers of the real run parsed.
-- **The workstation checkout:** commit `4f99348`, empty `git diff`, and only the untracked `output.txt`.
 - **Checks on the texts:**
-  - Re-scoring the 583 traces and 61 forced answers reproduces every extracted answer and correctness flag in
-    `results.jsonl`.
+  - Re-scoring the 583 traces and 61 forced answers reproduces every extracted answer and correctness flag in `results.jsonl`.
   - Retokenizing the texts and rerunning the loop check reproduces the server's 61 E013 labels and shares
     exactly.
   - Prompt and image token counts agree across conditions on every problem.

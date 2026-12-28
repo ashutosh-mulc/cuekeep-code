@@ -16,13 +16,15 @@ Prompts (config key prompt):
         under absolute pixels.
 
 Boxes are returned as (x, y, w, h) in the units of bbox_units."""
+
 from __future__ import annotations
 
 import glob
 import json
 import os
 import re
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
+from typing import Any
 
 from . import take_usable
 
@@ -30,15 +32,17 @@ _QUESTION_KEYS = ("instruction", "question", "prompt", "query", "caption")
 _ANSWER_KEYS = ("answer", "response", "label", "target_description", "description")
 _BBOX_KEYS = ("bbox", "target_bbox", "bbox_xywh", "bounding_box", "box", "target_box", "coordinates")
 
-BBox = Tuple[float, float, float, float]   # x, y, w, h
+BBox = tuple[float, float, float, float]  # x, y, w, h
 
-GUI_SYSTEM = ("You are a GUI agent. You are given a task and a screenshot of the screen. "
-              "The answer format is `pyautogui.click(x=?, y=?), x and y is necessary`")
+GUI_SYSTEM = (
+    "You are a GUI agent. You are given a task and a screenshot of the screen. "
+    "The answer format is `pyautogui.click(x=?, y=?), x and y is necessary`"
+)
 GUI_USER = "Please complete the following tasks by clicking using `pyautogui.click`:\n{instruction}"
 _CLICK = re.compile(r"x\s*=\s*([\d.]+)\s*,\s*y\s*=\s*([\d.]+)")
 
 
-def build_prompt(instruction: str, style: str = "gui_click") -> Tuple[Optional[str], str]:
+def build_prompt(instruction: str, style: str = "gui_click") -> tuple[str | None, str]:
     """(system, user) prompt for one instruction."""
     if style == "bare":
         return None, instruction
@@ -47,12 +51,12 @@ def build_prompt(instruction: str, style: str = "gui_click") -> Tuple[Optional[s
     raise ValueError(f"unknown ScreenSpot-Pro prompt style {style!r} (bare | gui_click)")
 
 
-def score_click(text: str, bbox_xywh: BBox, img_size: Tuple[int, int]) -> Dict[str, Any]:
+def score_click(text: str, bbox_xywh: BBox, img_size: tuple[int, int]) -> dict[str, Any]:
     """Read the last x=, y= after </think> and test it against the pixel box, under both Qwen3-VL's 0 to 1000 scale
     (hit_rel1000) and absolute pixels (hit_pixels). Edges count as inside."""
     answer = text.split("</think>")[-1]
     found = _CLICK.findall(answer) or _CLICK.findall(text)
-    out: Dict[str, Any] = {"parsed": bool(found), "point": None, "hit_rel1000": False, "hit_pixels": False}
+    out: dict[str, Any] = {"parsed": bool(found), "point": None, "hit_rel1000": False, "hit_pixels": False}
     if not found:
         return out
     x, y = (float(v) for v in found[-1])
@@ -66,7 +70,7 @@ def score_click(text: str, bbox_xywh: BBox, img_size: Tuple[int, int]) -> Dict[s
     return out
 
 
-def _text(sample: Dict[str, Any], keys: Sequence[str]) -> Optional[str]:
+def _text(sample: dict[str, Any], keys: Sequence[str]) -> str | None:
     for k in keys:
         v = sample.get(k)
         if isinstance(v, str) and v.strip():
@@ -74,7 +78,7 @@ def _text(sample: Dict[str, Any], keys: Sequence[str]) -> Optional[str]:
     return None
 
 
-def parse_bbox(value: Any, bbox_format: Optional[str]) -> Optional[BBox]:
+def parse_bbox(value: Any, bbox_format: str | None) -> BBox | None:
     """A box as (x, y, w, h). Dictionary boxes name their fields, list boxes need bbox_format."""
     if isinstance(value, dict):
         x = value.get("x", value.get("x1", value.get("left")))
@@ -110,13 +114,13 @@ class LocalScreenSpotPro:
         files = sorted(glob.glob(os.path.join(annotations_dir, "*.json")))
         if not files:
             raise FileNotFoundError(f"no *.json annotation files in {annotations_dir}")
-        self.entries: List[Dict[str, Any]] = [e for f in files for e in json.load(open(f))]
+        self.entries: list[dict[str, Any]] = [e for f in files for e in json.load(open(f))]
         self.images_dir = images_dir
 
     def __len__(self) -> int:
         return len(self.entries)
 
-    def __getitem__(self, i: int) -> Dict[str, Any]:
+    def __getitem__(self, i: int) -> dict[str, Any]:
         """The annotation of entry `i` with its image opened."""
         from PIL import Image
 
@@ -128,14 +132,14 @@ class LocalScreenSpotPro:
         return e
 
 
-def make_normalizer(cfg: Dict[str, Any]):
+def make_normalizer(cfg: dict[str, Any]):
     """A function that turns one raw row into a sample, using the configured field names."""
     fmt = cfg.get("bbox_format")
     bbox_keys = [cfg["bbox_field"]] if cfg.get("bbox_field") else list(_BBOX_KEYS)
     q_keys = [cfg["question_field"]] if cfg.get("question_field") else list(_QUESTION_KEYS)
     style = cfg.get("prompt", "bare")
 
-    def normalize(s: Dict[str, Any], i: int) -> Optional[Dict[str, Any]]:
+    def normalize(s: dict[str, Any], i: int) -> dict[str, Any] | None:
         """One row as a sample, or None when the image, instruction or box is missing."""
         image = s.get("image") or s.get("screenshot")
         instruction = _text(s, q_keys)
@@ -145,27 +149,48 @@ def make_normalizer(cfg: Dict[str, Any]):
         system, question = build_prompt(instruction, style)
         image = image.convert("RGB")
         return {
-            "id": f"sspro-{i}", "image": image, "question": question, "system": system,
-            "answer": _text(s, _ANSWER_KEYS), "bbox": bb,
-            "meta": {"index": i, "instruction": instruction, "bbox_units": cfg.get("bbox_units"),
-                     "img_size": tuple(s.get("img_size") or image.size), "prompt": style,
-                     **{k: s[k] for k in ("id", "application", "platform", "group", "ui_type") if k in s}},
+            "id": f"sspro-{i}",
+            "image": image,
+            "question": question,
+            "system": system,
+            "answer": _text(s, _ANSWER_KEYS),
+            "bbox": bb,
+            "meta": {
+                "index": i,
+                "instruction": instruction,
+                "bbox_units": cfg.get("bbox_units"),
+                "img_size": tuple(s.get("img_size") or image.size),
+                "prompt": style,
+                **{k: s[k] for k in ("id", "application", "platform", "group", "ui_type") if k in s},
+            },
         }
 
     return normalize
 
 
-def load_screenspot_pro(cfg: Dict[str, Any]) -> List[Dict[str, Any]]:
+def load_screenspot_pro(cfg: dict[str, Any]) -> list[dict[str, Any]]:
     """The ScreenSpot-Pro samples, from local annotation files or from the hub."""
     if cfg.get("source_annotations") == "local":
         ds = LocalScreenSpotPro(cfg["annotations_dir"], cfg["images_dir"])
-        cfg = {"question_field": "instruction", "bbox_field": "bbox", "bbox_format": "xyxy",
-               "bbox_units": "pixels", **cfg}
+        cfg = {
+            "question_field": "instruction",
+            "bbox_field": "bbox",
+            "bbox_format": "xyxy",
+            "bbox_units": "pixels",
+            **cfg,
+        }
     else:
         from datasets import load_dataset
+
         ds = load_dataset(cfg.get("hf_id", "Voxel51/ScreenSpot-Pro"), split=cfg.get("split", "train"))
-    rows, skipped = take_usable(ds, cfg.get("seed", 0), cfg.get("limit"), make_normalizer(cfg),
-                                role=cfg.get("role", "all"), dev_size=cfg.get("dev_size", 0))
+    rows, skipped = take_usable(
+        ds,
+        cfg.get("seed", 0),
+        cfg.get("limit"),
+        make_normalizer(cfg),
+        role=cfg.get("role", "all"),
+        dev_size=cfg.get("dev_size", 0),
+    )
     if not rows:
         raise RuntimeError(
             f"ScreenSpot-Pro yielded no usable samples (skipped {skipped}). Columns present: "

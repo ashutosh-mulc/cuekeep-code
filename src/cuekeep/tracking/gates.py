@@ -9,11 +9,13 @@ Rules enforced here:
   gates that are not runs.
 - `waived` can only be set by the human, with a note saying why.
 """
+
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any
 
 import yaml
 
@@ -22,16 +24,16 @@ from .config import REPO_ROOT
 GATES_FILE = REPO_ROOT / "experiments" / "gates.yaml"
 STATUSES = ("pending", "passed", "failed", "waived")
 _HEADER = (
-    "# Gate ledger. Edit with `python scripts/gate.py set ...`, not by hand.\n"
+    "# Gate ledger. Edit with `./ck gate set ...`, not by hand.\n"
     "# Design, thresholds and on-fail actions: research/experiment_design.md\n"
 )
 
 
-def load_gates(path: Path = GATES_FILE) -> Dict[str, Dict[str, Any]]:
+def load_gates(path: Path = GATES_FILE) -> dict[str, dict[str, Any]]:
     return (yaml.safe_load(Path(path).read_text()) or {}).get("gates", {})
 
 
-def check_gates(required: Iterable[str], gates: Dict[str, Dict[str, Any]]) -> List[str]:
+def check_gates(required: Iterable[str], gates: dict[str, dict[str, Any]]) -> list[str]:
     """Return one message per required gate that does not allow the run to proceed (empty = clear)."""
     blocking = []
     for g in required or []:
@@ -42,8 +44,15 @@ def check_gates(required: Iterable[str], gates: Dict[str, Dict[str, Any]]) -> Li
     return blocking
 
 
-def set_gate(gate_id: str, status: str, evidence: Optional[str] = None, note: str = "",
-             decided_by: str = "agent", path: Path = GATES_FILE, today: Optional[str] = None) -> Dict[str, Any]:
+def set_gate(
+    gate_id: str,
+    status: str,
+    evidence: str | None = None,
+    note: str = "",
+    decided_by: str = "agent",
+    path: Path = GATES_FILE,
+    today: str | None = None,
+) -> dict[str, Any]:
     """Record a gate's status in the ledger. Passed and failed need evidence, and only the human can waive a gate."""
     if status not in STATUSES:
         raise ValueError(f"status must be one of {STATUSES}")
@@ -55,7 +64,8 @@ def set_gate(gate_id: str, status: str, evidence: Optional[str] = None, note: st
     if status == "waived" and (decided_by != "human" or not note.strip()):
         raise ValueError("only the human can waive a gate, and a waiver needs a note saying why")
     g = gates[gate_id]
-    g.update(status=status, evidence=evidence, note=note, decided_by=decided_by,
-             decided=today or date.today().isoformat())
+    g.update(
+        status=status, evidence=evidence, note=note, decided_by=decided_by, decided=today or date.today().isoformat()
+    )
     Path(path).write_text(_HEADER + yaml.safe_dump({"gates": gates}, sort_keys=False, allow_unicode=True, width=100))
     return g

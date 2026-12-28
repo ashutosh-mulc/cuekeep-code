@@ -6,6 +6,7 @@ grouped key heads, and shrinks only the sizes. The weights are random.
     python -m cuekeep.testing.tiny_glm4v <out_dir> [--source zai-org/GLM-4.1V-9B-Thinking]
 
 It needs the source model's config and processor files (a few MB, no weights)."""
+
 from __future__ import annotations
 
 import argparse
@@ -16,9 +17,14 @@ SOURCE = "zai-org/GLM-4.1V-9B-Thinking"
 REVISION = "3c1471e51dc811b589d4d12b1c1c7c1c941267c2"
 
 # head_dim is 128 / 4 = 32 and half of it is rotated (partial_rotary_factor 0.5), so the sections sum to 8.
-TEXT = dict(hidden_size=128, intermediate_size=128, num_hidden_layers=4, num_attention_heads=4,
-            num_key_value_heads=2)
-VISION = dict(depth=2, hidden_size=32, intermediate_size=64, num_heads=2, out_hidden_size=128)
+TEXT = {
+    "hidden_size": 128,
+    "intermediate_size": 128,
+    "num_hidden_layers": 4,
+    "num_attention_heads": 4,
+    "num_key_value_heads": 2,
+}
+VISION = {"depth": 2, "hidden_size": 32, "intermediate_size": 64, "num_heads": 2, "out_hidden_size": 128}
 MROPE_SECTION = [2, 3, 3]
 
 

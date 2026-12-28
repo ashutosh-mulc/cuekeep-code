@@ -8,6 +8,7 @@ captured tensors are consistent, not what the model says.
     python -m cuekeep.testing.tiny_qwen3vl <out_dir> [--source Qwen/Qwen3-VL-4B-Thinking]
 
 It needs the source model's config and processor files (a few MB, no weights)."""
+
 from __future__ import annotations
 
 import argparse
@@ -16,11 +17,23 @@ from pathlib import Path
 
 SOURCE = "Qwen/Qwen3-VL-4B-Thinking"
 
-TEXT = dict(hidden_size=64, intermediate_size=128, num_hidden_layers=4, num_attention_heads=4,
-            num_key_value_heads=2, head_dim=16)
-VISION = dict(depth=2, hidden_size=32, intermediate_size=64, num_heads=2, out_hidden_size=64,
-              deepstack_visual_indexes=[0])
-MROPE_SECTION = [2, 3, 3]          # must sum to head_dim / 2
+TEXT = {
+    "hidden_size": 64,
+    "intermediate_size": 128,
+    "num_hidden_layers": 4,
+    "num_attention_heads": 4,
+    "num_key_value_heads": 2,
+    "head_dim": 16,
+}
+VISION = {
+    "depth": 2,
+    "hidden_size": 32,
+    "intermediate_size": 64,
+    "num_heads": 2,
+    "out_hidden_size": 64,
+    "deepstack_visual_indexes": [0],
+}
+MROPE_SECTION = [2, 3, 3]  # must sum to head_dim / 2
 
 
 def _set_mrope(text_cfg) -> None:

@@ -61,9 +61,11 @@ Policies
 A policy normally hides the same tokens from every row of a call. When the rows of one call differ (a teacher
 forced pass, or a prefill that crosses the change), it returns one mask per row. Tests check that both forms
 give the same result."""
+
 from __future__ import annotations
 
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from collections.abc import Iterable, Sequence
+from typing import Self
 
 import torch
 import torch.nn.functional as F
@@ -74,7 +76,7 @@ from ..analysis.capture import _text_attention_modules
 # What a policy asks to hide in one attention call: (first affected row position, hidden tokens, first
 # position of a hidden token). The hidden tokens are a boolean vector over all keys, or a
 # [rows, image tokens] matrix with one row per query row.
-HiddenSpec = Tuple[int, Tensor, int]
+HiddenSpec = tuple[int, Tensor, int]
 
 
 def head_logits(q: Tensor, k: Tensor, scale: float) -> Tensor:
@@ -105,8 +107,8 @@ def multi_head_softmax(q: Tensor, k: Tensor, scale: float) -> Tensor:
     return torch.softmax(logits.reshape(H, m, n), dim=-1)
 
 
-RESELECT = ("per_set", "joint")           # how DSTP scores the visual tokens when its trigger fires
-APPLY_FROM = ("next", "same")             # DSTP: first step that sees the re-selected set, l+1 (Fig. 6b) or l itself
+RESELECT = ("per_set", "joint")  # how DSTP scores the visual tokens when its trigger fires
+APPLY_FROM = ("next", "same")  # DSTP: first step that sees the re-selected set, l+1 (Fig. 6b) or l itself
 
 
 def reselect_scores(q: Tensor, k: Tensor, keep: Tensor, scale: float, reselect: str = "per_set") -> Tensor:
@@ -139,10 +141,11 @@ def _scale(module, query: Tensor) -> float:
 
 class MaskPolicy:
     """Base class: hides nothing. Subclasses override `observe`, `hidden` and `visible_fraction`."""
-    name = "full"
-    count_layer = 0                     # the layer at which each decode step's visible fraction is recorded
 
-    def __init__(self, visual: Tuple[int, int], prompt_len: int):
+    name = "full"
+    count_layer = 0  # the layer at which each decode step's visible fraction is recorded
+
+    def __init__(self, visual: tuple[int, int], prompt_len: int):
         """`visual` is the image's [start, end) positions in the prompt and `prompt_len` is the length of the
         prompt."""
         self.vs, self.ve = int(visual[0]), int(visual[1])
@@ -150,14 +153,13 @@ class MaskPolicy:
         self.n_vis = self.ve - self.vs
         if self.n_vis <= 0 or self.ve > self.P:
             raise ValueError(f"visual span {visual} must be non-empty and inside the prompt (P={prompt_len})")
-        self.visible: List[float] = []   # per decode step, fraction of visual tokens visible where the policy masks
-        self._buf: Optional[Tensor] = None
+        self.visible: list[float] = []  # per decode step, fraction of visual tokens visible where the policy masks
+        self._buf: Tensor | None = None
 
     def observe(self, layer: int, module, query: Tensor, key: Tensor, pos0: int) -> None:
         """Called for every attention layer with its queries and keys. pos0 is the position of the first query."""
-        pass
 
-    def hidden(self, layer: int, pos0: int, n: int, L: int, device) -> Optional[HiddenSpec]:
+    def hidden(self, layer: int, pos0: int, n: int, L: int, device) -> HiddenSpec | None:
         """What this layer call must hide, as a HiddenSpec, or None to run the model's own attention unchanged."""
         return None
 
@@ -165,7 +167,7 @@ class MaskPolicy:
         """The share of image tokens that decode step `step` can see in the masked layers. Used for logging."""
         return 1.0
 
-    def summary(self) -> Dict[str, object]:
+    def summary(self) -> dict[str, object]:
         v = self.visible
         return {"visible_visual_frac": (sum(v) / len(v)) if v else 1.0, "steps_recorded": len(v)}
 
@@ -174,17 +176,25 @@ class MaskPolicy:
         if self._buf is None or self._buf.numel() < L or self._buf.device != torch.device(device):
             size = max(L, 2 * (self._buf.numel() if self._buf is not None else self.P))
             self._buf = torch.zeros(size, dtype=torch.bool, device=device)
-        self._buf[self.vs:self.ve] = visual_hidden
+        self._buf[self.vs : self.ve] = visual_hidden
         return self._buf[:L]
 
 
 class FastV(MaskPolicy):
     """Keep the image tokens the last prompt token attends to most, and hide the others from layer k_layer on.
     With from_step=N the prompt and the first N steps still see the whole image."""
+
     name = "fastv"
 
-    def __init__(self, visual: Tuple[int, int], prompt_len: int, keep_ratio: float, k_layer: int = 2,
-                 from_step: Optional[int] = None, rank_layer: Optional[int] = None):
+    def __init__(
+        self,
+        visual: tuple[int, int],
+        prompt_len: int,
+        keep_ratio: float,
+        k_layer: int = 2,
+        from_step: int | None = None,
+        rank_layer: int | None = None,
+    ):
         """`keep_ratio` is the share of image tokens that FastV keeps and `k_layer` the first layer it prunes.
         `from_step` delays pruning, so that the prompt and the first `from_step` decode steps see the whole
         image. `rank_layer` is the layer whose attention ranks the tokens. It is K-1 by default, as in the official
@@ -205,13 +215,13 @@ class FastV(MaskPolicy):
             raise ValueError("rank_layer must lie in [0, k_layer], so that the set exists when layer K is masked")
         self.keep_n = min(self.n_vis, max(1, round(self.keep_ratio * self.n_vis)))
         self.count_layer = self.k_layer
-        self.keep: Optional[Tensor] = None           # bool [n_vis], set during prefill
-        self._first_hidden: Optional[int] = None
+        self.keep: Tensor | None = None  # bool [n_vis], set during prefill
+        self._first_hidden: int | None = None
 
     def _rank(self, module, query: Tensor, key: Tensor) -> None:
         """Choose the kept set from the last prompt token's attention in this layer."""
-        a = head_softmax(query[0, :, self.P - 1], key[0, :, :self.P], _scale(module, query))   # [H, P]
-        score = a.mean(0)[self.vs:self.ve]
+        a = head_softmax(query[0, :, self.P - 1], key[0, :, : self.P], _scale(module, query))  # [H, P]
+        score = a.mean(0)[self.vs : self.ve]
         keep = torch.zeros(self.n_vis, dtype=torch.bool, device=score.device)
         keep[torch.topk(score, self.keep_n).indices] = True
         self.keep = keep
@@ -221,10 +231,10 @@ class FastV(MaskPolicy):
         """Make `active` (a boolean vector over the image tokens) the set visible from now on."""
         self._active = active
         dropped = torch.nonzero(~active)
-        self._first_hidden = self.vs + int(dropped[0]) if dropped.numel() else None   # one sync per change
+        self._first_hidden = self.vs + int(dropped[0]) if dropped.numel() else None  # one sync per change
 
     def observe(self, layer, module, query, key, pos0):
-        if layer == self.rank_layer and pos0 == 0 and query.shape[2] >= self.P:        # prefill (or teacher forcing)
+        if layer == self.rank_layer and pos0 == 0 and query.shape[2] >= self.P:  # prefill (or teacher forcing)
             self._rank(module, query, key)
 
     def active(self) -> Tensor:
@@ -249,11 +259,21 @@ class FastV(MaskPolicy):
 class DSTP(FastV):
     """FastV that adds tokens back for a while when the attention over the kept tokens drifts from the prompt's.
     See the module docstring for the rule."""
+
     name = "dstp"
 
-    def __init__(self, visual: Tuple[int, int], prompt_len: int, keep_ratio: float, k_layer: int = 2,
-                 tau: float = 0.75, window: int = 20, signal_layer: Optional[int] = None,
-                 reselect: str = "per_set", apply_from: str = "next"):
+    def __init__(
+        self,
+        visual: tuple[int, int],
+        prompt_len: int,
+        keep_ratio: float,
+        k_layer: int = 2,
+        tau: float = 0.75,
+        window: int = 20,
+        signal_layer: int | None = None,
+        reselect: str = "per_set",
+        apply_from: str = "next",
+    ):
         """`tau` is the score below which DSTP brings tokens back and `window` (L) is the number of steps they stay.
         `reselect` chooses how those tokens are ranked and `apply_from` from which step they count."""
         super().__init__(visual, prompt_len, keep_ratio, k_layer)
@@ -264,16 +284,16 @@ class DSTP(FastV):
         if apply_from not in APPLY_FROM:
             raise ValueError(f"apply_from must be one of {APPLY_FROM}, got {apply_from!r}")
         self.tau, self.window, self.reselect, self.apply_from = float(tau), int(window), reselect, apply_from
-        self._pending: Optional[Tensor] = None       # "next": the set the following step switches to
+        self._pending: Tensor | None = None  # "next": the set the following step switches to
         self.signal_layer = self.k_layer - 1 if signal_layer is None else int(signal_layer)
         if self.signal_layer >= self.k_layer:
             raise ValueError("the signal layer must be below K: a masked signal would depend on DSTP's own set")
         self.remain = 0
-        self._q_anchor: Optional[Tensor] = None
-        self._anchor: Optional[Tensor] = None
-        self.scores: List[Tuple[int, float]] = []    # (step, s) at every step where detection ran
-        self.triggers: List[int] = []                # steps at which a window opened
-        self.readmitted: List[int] = []              # how many tokens each trigger added
+        self._q_anchor: Tensor | None = None
+        self._anchor: Tensor | None = None
+        self.scores: list[tuple[int, float]] = []  # (step, s) at every step where detection ran
+        self.triggers: list[int] = []  # steps at which a window opened
+        self.readmitted: list[int] = []  # how many tokens each trigger added
 
     def observe(self, layer, module, query, key, pos0):
         """Run DSTP on one attention call. The prefill stores the query of the last prompt position as the anchor.
@@ -294,29 +314,29 @@ class DSTP(FastV):
         if keep is None:
             raise RuntimeError("DSTP: no prefill ranking (signal_layer must not come before the prefill call)")
         scale = _scale(module, query)
-        kv = key[0, :, self.vs:self.ve]
+        kv = key[0, :, self.vs : self.ve]
         step = pos0 - (self.P - 1)
         if self._pending is not None:
             self._set_active(self._pending)
             self._pending = None
         if self._anchor is None:
-            self._anchor = head_softmax(self._q_anchor, kv[:, keep], scale).mean(0)             # Eq. 4, t0
+            self._anchor = head_softmax(self._q_anchor, kv[:, keep], scale).mean(0)  # Eq. 4, t0
         if self.remain == 0:
-            a = head_softmax(query[0, :, 0], kv[:, keep], scale).mean(0)                        # Eq. 4
-            s = float(F.cosine_similarity(a, self._anchor, dim=0))                              # Eq. 5
+            a = head_softmax(query[0, :, 0], kv[:, keep], scale).mean(0)  # Eq. 4
+            s = float(F.cosine_similarity(a, self._anchor, dim=0))  # Eq. 5
             self.scores.append((step, s))
             if s < self.tau:
-                full = reselect_scores(query[0, :, 0], kv, keep, scale, self.reselect)          # Eq. 6
+                full = reselect_scores(query[0, :, 0], kv, keep, scale, self.reselect)  # Eq. 6
                 new = torch.zeros_like(keep)
                 new[torch.topk(full, self.keep_n).indices] = True
-                self._switch(keep | new)                                                        # Eq. 7
+                self._switch(keep | new)  # Eq. 7
                 self.remain = self.window
                 self.triggers.append(step)
                 self.readmitted.append(int((new & ~keep).sum()))
         else:
             self.remain -= 1
             if self.remain == 0:
-                self._switch(keep)                                                              # revert
+                self._switch(keep)  # revert
 
     def _switch(self, active: Tensor) -> None:
         """Change the visible set, either now or at the next step, depending on apply_from."""
@@ -329,10 +349,15 @@ class DSTP(FastV):
         """The policy's summary, with DSTP's settings, trigger steps, readmitted tokens and scores."""
         out = super().summary()
         ss = [s for _, s in self.scores]
-        out.update(dstp_reselect=self.reselect, dstp_apply_from=self.apply_from,
-                   dstp_triggers=len(self.triggers), dstp_trigger_steps=self.triggers[:200],
-                   dstp_readmitted_mean=(sum(self.readmitted) / len(self.readmitted)) if self.readmitted else 0.0,
-                   dstp_score_min=min(ss) if ss else None, dstp_score_mean=(sum(ss) / len(ss)) if ss else None)
+        out.update(
+            dstp_reselect=self.reselect,
+            dstp_apply_from=self.apply_from,
+            dstp_triggers=len(self.triggers),
+            dstp_trigger_steps=self.triggers[:200],
+            dstp_readmitted_mean=(sum(self.readmitted) / len(self.readmitted)) if self.readmitted else 0.0,
+            dstp_score_min=min(ss) if ss else None,
+            dstp_score_mean=(sum(ss) / len(ss)) if ss else None,
+        )
         return out
 
 
@@ -345,10 +370,19 @@ class VisionPulse(MaskPolicy):
     removed from the KV cache, so the next step chooses from all image tokens again. The anchor layer's own
     queries and keys are computed from unmasked layers below it, so the scores equal those of a full pass over
     the same tokens."""
+
     name = "visionpulse"
 
-    def __init__(self, visual: Tuple[int, int], prompt_len: int, anchor_layer: int = 17, tau: float = 0.4,
-                 keep_min: float = 0.05, keep_max: float = 0.10, start_layer: Optional[int] = None):
+    def __init__(
+        self,
+        visual: tuple[int, int],
+        prompt_len: int,
+        anchor_layer: int = 17,
+        tau: float = 0.4,
+        keep_min: float = 0.05,
+        keep_max: float = 0.10,
+        start_layer: int | None = None,
+    ):
         """`anchor_layer` (l_a) gives the scores and is the first masked layer unless `start_layer` says otherwise.
         `tau` is the temperature of equation 6. `keep_min` and `keep_max` clamp the number of kept tokens, as
         shares of the image tokens (Section 5.2 of the paper). Layers are counted from 0."""
@@ -367,12 +401,12 @@ class VisionPulse(MaskPolicy):
         self.k_lo = min(self.n_vis, max(1, round(self.keep_min * self.n_vis)))
         self.k_hi = min(self.n_vis, max(self.k_lo, round(self.keep_max * self.n_vis)))
         self.count_layer = self.start_layer
-        self.counts: List[int] = []          # kept tokens at decode steps 1, 2, ...
-        self.masses: List[float] = []        # the temperature scaled visual attention mass at those steps
-        self.record_sets = False             # tests set this to keep the chosen set of every step
-        self.sets: List[Tensor] = []
+        self.counts: list[int] = []  # kept tokens at decode steps 1, 2, ...
+        self.masses: list[float] = []  # the temperature scaled visual attention mass at those steps
+        self.record_sets = False  # tests set this to keep the chosen set of every step
+        self.sets: list[Tensor] = []
         self._k = self.n_vis
-        self._vis_hidden: Optional[Tensor] = None
+        self._vis_hidden: Tensor | None = None
 
     def observe(self, layer, module, query, key, pos0):
         """At the anchor layer of a decode step, choose this step's image tokens. The prefill chooses nothing."""
@@ -385,12 +419,12 @@ class VisionPulse(MaskPolicy):
             return
         if n != 1:
             raise ValueError(f"VisionPulse expects one query per decode call, got {n}")
-        z = head_logits(query[0, :, 0], key[0], _scale(module, query))                  # [H, L]
-        score = torch.softmax(z, dim=-1)[:, self.vs:self.ve].mean(0)                    # Eq. 2
-        mass = float(torch.softmax(z / self.tau, dim=-1)[:, self.vs:self.ve].sum(-1).max())   # Eqs. 5 to 7
+        z = head_logits(query[0, :, 0], key[0], _scale(module, query))  # [H, L]
+        score = torch.softmax(z, dim=-1)[:, self.vs : self.ve].mean(0)  # Eq. 2
+        mass = float(torch.softmax(z / self.tau, dim=-1)[:, self.vs : self.ve].sum(-1).max())  # Eqs. 5 to 7
         k = min(max(round(mass * self.n_vis), self.k_lo), self.k_hi)
         keep = torch.zeros(self.n_vis, dtype=torch.bool, device=score.device)
-        top = torch.topk(score, k).indices                                              # Eq. 3
+        top = torch.topk(score, k).indices  # Eq. 3
         keep[top] = True
         self._k, self._vis_hidden = k, ~keep
         self.counts.append(k)
@@ -411,19 +445,26 @@ class VisionPulse(MaskPolicy):
         """The policy's summary, with VisionPulse's settings and the mean share it kept over the pruned steps."""
         out = super().summary()
         steps = len(self.counts)
-        out.update(vp_anchor_layer=self.anchor_layer, vp_start_layer=self.start_layer, vp_tau=self.tau,
-                   vp_keep_min=self.keep_min, vp_keep_max=self.keep_max, vp_steps=steps,
-                   vp_share=round(sum(self.counts) / steps / self.n_vis, 6) if steps else None,
-                   vp_mass_mean=round(sum(self.masses) / steps, 5) if steps else None)
+        out.update(
+            vp_anchor_layer=self.anchor_layer,
+            vp_start_layer=self.start_layer,
+            vp_tau=self.tau,
+            vp_keep_min=self.keep_min,
+            vp_keep_max=self.keep_max,
+            vp_steps=steps,
+            vp_share=round(sum(self.counts) / steps / self.n_vis, 6) if steps else None,
+            vp_mass_mean=round(sum(self.masses) / steps, 5) if steps else None,
+        )
         return out
 
 
 class ImageOff(MaskPolicy):
     """Hide the whole image from layer from_layer on, from decode step from_step on. With from_step=1 the prompt
     sees the image, so this is VisionPulse with a budget of zero (E030)."""
+
     name = "image_off"
 
-    def __init__(self, visual: Tuple[int, int], prompt_len: int, from_layer: int, from_step: int = 1):
+    def __init__(self, visual: tuple[int, int], prompt_len: int, from_layer: int, from_step: int = 1):
         super().__init__(visual, prompt_len)
         if int(from_layer) < 0 or int(from_step) < 0:
             raise ValueError("from_layer and from_step must be >= 0")
@@ -443,15 +484,22 @@ class ImageOff(MaskPolicy):
 
 class RegionMask(MaskPolicy):
     """Hide the given image token positions from every step at or after from_step."""
+
     name = "region_mask"
     count_layer = 0
 
-    def __init__(self, visual: Tuple[int, int], prompt_len: int, positions: Iterable[int], from_step: int,
-                 layers: Optional[Iterable[int]] = None):
+    def __init__(
+        self,
+        visual: tuple[int, int],
+        prompt_len: int,
+        positions: Iterable[int],
+        from_step: int,
+        layers: Iterable[int] | None = None,
+    ):
         """Hide the image tokens at `positions` (positions in the prompt) from decode step `from_step` on. `layers`
         limits this to some layers, and None means all of them."""
         super().__init__(visual, prompt_len)
-        self.layers = None if layers is None else frozenset(int(l) for l in layers)   # None: every layer
+        self.layers = None if layers is None else frozenset(int(l) for l in layers)  # None: every layer
         pos = sorted({int(p) for p in positions})
         if not pos:
             raise ValueError("RegionMask needs at least one token position")
@@ -462,7 +510,7 @@ class RegionMask(MaskPolicy):
         self.positions = pos
         self.from_step = int(from_step)
         self.row_from = self.P - 1 + self.from_step
-        self._vis_hidden: Optional[Tensor] = None
+        self._vis_hidden: Tensor | None = None
 
     def hidden(self, layer, pos0, n, L, device):
         """What to hide in `layer` for the queries at positions pos0 to pos0+n-1. Returns None when nothing is
@@ -490,7 +538,7 @@ def random_keep(n_vis: int, keep_n: int, seed: int) -> Tensor:
     """A uniformly random set of `keep_n` of `n_vis` visual tokens, fixed by `seed` (bool [n_vis], on CPU)."""
     g = torch.Generator().manual_seed(int(seed))
     keep = torch.zeros(int(n_vis), dtype=torch.bool)
-    keep[torch.randperm(int(n_vis), generator=g)[:int(keep_n)]] = True
+    keep[torch.randperm(int(n_vis), generator=g)[: int(keep_n)]] = True
     return keep
 
 
@@ -509,13 +557,13 @@ def divprune_keep(features: Tensor, keep_n: int) -> Tensor:
     keep_n = int(keep_n)
     if not 1 <= keep_n <= n:
         raise ValueError(f"keep_n must be in [1, {n}], got {keep_n}")
-    d = 1.0 - x @ x.T                                                   # [n, n]
+    d = 1.0 - x @ x.T  # [n, n]
     d.fill_diagonal_(float("inf"))
     first = int(torch.argmax(d.min(dim=1).values))
     d.fill_diagonal_(0.0)
     keep = torch.zeros(n, dtype=torch.bool, device=x.device)
     keep[first] = True
-    to_set = d[:, first].clone()                                        # distance of each token to the kept set
+    to_set = d[:, first].clone()  # distance of each token to the kept set
     for _ in range(keep_n - 1):
         cand = to_set.masked_fill(keep, float("-inf"))
         k = int(torch.argmax(cand))
@@ -530,9 +578,10 @@ class KeepSet(FastV):
     The masked layers, the masked rows and the number of kept tokens are the same as FastV's at that ratio, so
     only the choice of tokens differs. k_layer=0 hides the dropped tokens in every layer, which is where
     DivPrune itself removes them (before the language model)."""
+
     name = "keep_set"
 
-    def __init__(self, visual: Tuple[int, int], prompt_len: int, keep: Tensor, k_layer: int = 2):
+    def __init__(self, visual: tuple[int, int], prompt_len: int, keep: Tensor, k_layer: int = 2):
         """`keep` is a bool mask over the image tokens that is chosen before generation (at random or by DivPrune).
         It applies from layer `k_layer` on, as FastV's set does."""
         keep = torch.as_tensor(keep, dtype=torch.bool).flatten()
@@ -560,25 +609,30 @@ class KeepSet(FastV):
 class NullMask(MaskPolicy):
     """Hides nothing, but recomputes the rows from step `from_step` on through the boolean-mask kernel, as a
     masked pass does. Its difference from the unmasked pass is the kernel's round-off: the floor of E015's KL."""
+
     name = "null_mask"
 
-    def __init__(self, visual: Tuple[int, int], prompt_len: int, from_step: int = 0):
+    def __init__(self, visual: tuple[int, int], prompt_len: int, from_step: int = 0):
         super().__init__(visual, prompt_len)
         self.row_from = self.P - 1 + int(from_step)
 
     def hidden(self, layer, pos0, n, L, device):
         if pos0 + n - 1 < self.row_from:
             return None
-        return self.row_from, self._hidden_vector(L, device, torch.zeros(self.n_vis, dtype=torch.bool,
-                                                                          device=device)), self.vs
+        return (
+            self.row_from,
+            self._hidden_vector(L, device, torch.zeros(self.n_vis, dtype=torch.bool, device=device)),
+            self.vs,
+        )
 
 
 class FastVCutoff(FastV):
     """FastV, and from decode step cut_step on the whole image is hidden from every step in every layer (E022).
     Before the cut it behaves exactly like FastV."""
+
     name = "fastv_cutoff"
 
-    def __init__(self, visual: Tuple[int, int], prompt_len: int, keep_ratio: float, cut_step: int, k_layer: int = 2):
+    def __init__(self, visual: tuple[int, int], prompt_len: int, keep_ratio: float, cut_step: int, k_layer: int = 2):
         super().__init__(visual, prompt_len, keep_ratio, k_layer)
         if int(cut_step) < 0:
             raise ValueError("cut_step must be >= 0")
@@ -588,16 +642,16 @@ class FastVCutoff(FastV):
     def hidden(self, layer, pos0, n, L, device):
         """FastV's set for the rows before the cut step, and the whole image hidden from the cut step on."""
         last = pos0 + n - 1
-        if last < self.row_cut:                                   # every row of this call comes before the cut
+        if last < self.row_cut:  # every row of this call comes before the cut
             return super().hidden(layer, pos0, n, L, device)
         every = torch.ones(self.n_vis, dtype=torch.bool, device=device)
-        if layer < self.k_layer or pos0 >= self.row_cut:          # FastV hides nothing here, or all rows are past it
+        if layer < self.k_layer or pos0 >= self.row_cut:  # FastV hides nothing here, or all rows are past it
             return self.row_cut, self._hidden_vector(L, device, every), self.vs
         # a call that spans the cut in a pruned layer (a prefill when the cut is step 0, a forced close's prefill, a
         # teacher-forced pass): FastV's set for the rows before the cut, the whole image from the cut on
         act = self.active().to(device)
         hid = (~act)[None, :].repeat(last - self.row_from + 1, 1)
-        hid[self.row_cut - self.row_from:] = True
+        hid[self.row_cut - self.row_from :] = True
         return self.row_from, hid, self.vs
 
     def visible_fraction(self, step: int) -> float:
@@ -610,10 +664,18 @@ class FastVCutoff(FastV):
 class RegionWindow(RegionMask):
     """RegionMask for decode steps [from_step, to_step) only: the rows from `to_step` on see the region again
     (E015 Amendment 2). In every layer, or only in `layers`."""
+
     name = "region_window"
 
-    def __init__(self, visual: Tuple[int, int], prompt_len: int, positions: Iterable[int], from_step: int,
-                 to_step: int, layers: Optional[Iterable[int]] = None):
+    def __init__(
+        self,
+        visual: tuple[int, int],
+        prompt_len: int,
+        positions: Iterable[int],
+        from_step: int,
+        to_step: int,
+        layers: Iterable[int] | None = None,
+    ):
         super().__init__(visual, prompt_len, positions, from_step, layers)
         if int(to_step) <= int(from_step):
             raise ValueError("to_step must be after from_step")
@@ -622,15 +684,15 @@ class RegionWindow(RegionMask):
 
     def hidden(self, layer, pos0, n, L, device):
         """The region mask, but only for the rows before the window ends at `row_to`."""
-        if pos0 >= self.row_to:                                   # every row of this call is past the window
+        if pos0 >= self.row_to:  # every row of this call is past the window
             return None
         spec = super().hidden(layer, pos0, n, L, device)
         last = pos0 + n - 1
         if spec is None or last < self.row_to:
             return spec
-        row_from, _, first = spec                                 # the call spans the window's end: per row
+        row_from, _, first = spec  # the call spans the window's end: per row
         hid = self._vis_hidden[None, :].repeat(last - row_from + 1, 1)
-        hid[self.row_to - row_from:] = False
+        hid[self.row_to - row_from :] = False
         return row_from, hid, first
 
     def visible_fraction(self, step: int) -> float:
@@ -642,9 +704,10 @@ class QuestionBlock(MaskPolicy):
 
     The question and the chat template then cannot pass on anything they read from the image. Decode steps still
     see the image unless from_step is set, in which case it is hidden from that step on (E015 Amendment 2)."""
+
     name = "question_block"
 
-    def __init__(self, visual: Tuple[int, int], prompt_len: int, from_step: Optional[int] = None):
+    def __init__(self, visual: tuple[int, int], prompt_len: int, from_step: int | None = None):
         """With `from_step` None only the prompt text after the image is blocked from reading it. A step number also
         blocks every decode query from that step on."""
         super().__init__(visual, prompt_len)
@@ -663,16 +726,19 @@ class QuestionBlock(MaskPolicy):
         if last < start:
             return None
         r = torch.arange(start, last + 1, device=device)
-        rows = r < self.P - 1                                     # the prompt text after the image
+        rows = r < self.P - 1  # the prompt text after the image
         if self.row_cut is not None:
             rows |= r >= self.row_cut
         idx = torch.nonzero(rows)
         if idx.numel() == 0:
             return None
         k = int(idx[0])
-        if bool(rows[k:].all()):                                  # hidden from row start + k to the end of the call
-            return start + k, self._hidden_vector(L, device, torch.ones(self.n_vis, dtype=torch.bool,
-                                                                         device=device)), self.vs
+        if bool(rows[k:].all()):  # hidden from row start + k to the end of the call
+            return (
+                start + k,
+                self._hidden_vector(L, device, torch.ones(self.n_vis, dtype=torch.bool, device=device)),
+                self.vs,
+            )
         return start + k, rows[k:, None].expand(-1, self.n_vis).clone(), self.vs
 
     def visible_fraction(self, step: int) -> float:
@@ -682,7 +748,7 @@ class QuestionBlock(MaskPolicy):
         return {**super().summary(), "question_block": True, "from_step": self.from_step}
 
 
-def random_windows(n_windows: int, n_steps: int, window: int, gen: torch.Generator, first: int = 1) -> List[int]:
+def random_windows(n_windows: int, n_steps: int, window: int, gen: torch.Generator, first: int = 1) -> list[int]:
     """Pick up to n_windows window starts in [first, n_steps) at random, at least window + 1 steps apart.
 
     That is the spacing of DSTP's own triggers, because detection resumes window + 1 steps after a trigger.
@@ -707,12 +773,25 @@ class TeacherForcedDSTP(FastV):
         "late"    only the windows that start at step `split` or later.
         "random"  as many windows as DSTP opened, at random starts seeded by `seed`. Each one still adds the top
                   tokens of its own step's attention, so only the timing is random."""
+
     name = "dstp_tf"
 
-    def __init__(self, visual: Tuple[int, int], prompt_len: int, keep_ratio: float, k_layer: int = 2,
-                 tau: float = 0.75, window: int = 20, signal_layer: Optional[int] = None, windows: str = "all",
-                 split: Optional[int] = None, seed: int = 0, chunk: int = 512, reselect: str = "per_set",
-                 apply_from: str = "next"):
+    def __init__(
+        self,
+        visual: tuple[int, int],
+        prompt_len: int,
+        keep_ratio: float,
+        k_layer: int = 2,
+        tau: float = 0.75,
+        window: int = 20,
+        signal_layer: int | None = None,
+        windows: str = "all",
+        split: int | None = None,
+        seed: int = 0,
+        chunk: int = 512,
+        reselect: str = "per_set",
+        apply_from: str = "next",
+    ):
         """`windows` chooses which of DSTP's windows to apply: all of them, only those before `split`, only those
         from `split` on, or the same number at random steps drawn with `seed`. `chunk` is the number of steps
         scored at once."""
@@ -733,12 +812,12 @@ class TeacherForcedDSTP(FastV):
         if self.signal_layer >= self.k_layer:
             raise ValueError("the signal layer must be below K: the schedule is read before any masking")
         self.windows, self.split, self.seed, self.chunk = windows, split, int(seed), int(chunk)
-        self.scores: List[float] = []                # per step (step 0 is the anchor, score 1)
-        self.dstp_triggers: List[int] = []           # DSTP's own trigger steps on this trace
-        self.triggers: List[int] = []                # the window starts this variant applies
-        self.readmitted: List[int] = []
-        self._rows_hidden: Optional[Tensor] = None   # bool [n_rows, n_vis], row r = query position r
-        self._first_vis_hidden: Optional[int] = None
+        self.scores: list[float] = []  # per step (step 0 is the anchor, score 1)
+        self.dstp_triggers: list[int] = []  # DSTP's own trigger steps on this trace
+        self.triggers: list[int] = []  # the window starts this variant applies
+        self.readmitted: list[int] = []
+        self._rows_hidden: Tensor | None = None  # bool [n_rows, n_vis], row r = query position r
+        self._first_vis_hidden: int | None = None
         self._T = 0
 
     def observe(self, layer, module, query, key, pos0):
@@ -756,15 +835,15 @@ class TeacherForcedDSTP(FastV):
 
         T = n - self.P + 1
         scale = _scale(module, query)
-        kv = key[0, :, self.vs:self.ve]
+        kv = key[0, :, self.vs : self.ve]
         keep = self.keep
         kept = []
-        for a in range(0, T, self.chunk):                            # Eq. 4 for every step, in chunks
-            q = query[0, :, self.P - 1 + a:self.P - 1 + min(T, a + self.chunk)]
+        for a in range(0, T, self.chunk):  # Eq. 4 for every step, in chunks
+            q = query[0, :, self.P - 1 + a : self.P - 1 + min(T, a + self.chunk)]
             kept.append(multi_head_softmax(q, kv[:, keep], scale).mean(0))
-        att = torch.cat(kept)                                        # [T, n_keep]
+        att = torch.cat(kept)  # [T, n_keep]
         anchor = att[0]
-        sc = F.cosine_similarity(att, anchor[None], dim=1)           # Eq. 5
+        sc = F.cosine_similarity(att, anchor[None], dim=1)  # Eq. 5
         self.scores = [float(v) for v in sc.cpu()]
         self.dstp_triggers = dstp_triggers(self.scores, self.tau, self.window, first=1)
         if self.windows == "all":
@@ -776,13 +855,13 @@ class TeacherForcedDSTP(FastV):
         else:
             gen = torch.Generator().manual_seed(self.seed)
             starts = random_windows(len(self.dstp_triggers), T, self.window, gen)
-        active = keep[None, :].repeat(n, 1)                          # rows before step 0: the prefill set
-        for s in starts:                                             # Eq. 1/6/7 at each window start
-            full = reselect_scores(query[0, :, self.P - 1 + s], kv, keep, scale, self.reselect)   # Eq. 6
+        active = keep[None, :].repeat(n, 1)  # rows before step 0: the prefill set
+        for s in starts:  # Eq. 1/6/7 at each window start
+            full = reselect_scores(query[0, :, self.P - 1 + s], kv, keep, scale, self.reselect)  # Eq. 6
             new = torch.zeros_like(keep)
             new[torch.topk(full, self.keep_n).indices] = True
             r0 = self.P - 1 + s + (1 if self.apply_from == "next" else 0)
-            active[r0:min(n, r0 + self.window)] |= new
+            active[r0 : min(n, r0 + self.window)] |= new
             self.readmitted.append(int((new & ~keep).sum()))
         self.triggers = starts
         self._T = T
@@ -809,11 +888,15 @@ class TeacherForcedDSTP(FastV):
     def summary(self):
         """The policy's summary, with DSTP's trigger count and the windows that were applied."""
         out = super().summary()
-        out.update(dstp_reselect=self.reselect, dstp_apply_from=self.apply_from,
-                   dstp_triggers=len(self.dstp_triggers), windows=self.windows,
-                   windows_applied=len(self.triggers),
-                   window_starts=self.triggers[:200],
-                   dstp_readmitted_mean=(sum(self.readmitted) / len(self.readmitted)) if self.readmitted else 0.0)
+        out.update(
+            dstp_reselect=self.reselect,
+            dstp_apply_from=self.apply_from,
+            dstp_triggers=len(self.dstp_triggers),
+            windows=self.windows,
+            windows_applied=len(self.triggers),
+            window_starts=self.triggers[:200],
+            dstp_readmitted_mean=(sum(self.readmitted) / len(self.readmitted)) if self.readmitted else 0.0,
+        )
         return out
 
 
@@ -828,20 +911,26 @@ class StepProbe:
     seen_mass the share of the step's attention that falls on the image tokens it can see (E027), recorded with
               record_seen=True. Under FastV the pruned tokens are taken out from layer K on, as the mask does."""
 
-    def __init__(self, visual: Tuple[int, int], prompt_len: int, layers: Sequence[int],
-                 key_positions: Optional[Sequence[int]] = None, policy: Optional["FastV"] = None,
-                 record_seen: bool = False):
+    def __init__(
+        self,
+        visual: tuple[int, int],
+        prompt_len: int,
+        layers: Sequence[int],
+        key_positions: Sequence[int] | None = None,
+        policy: FastV | None = None,
+        record_seen: bool = False,
+    ):
         """`layers` are the layers to record. `key_positions` is an optional region whose share of the attention is
         recorded too. `policy` is the FastV policy in force, if any, for seen_mass."""
         self.vs, self.ve, self.P = int(visual[0]), int(visual[1]), int(prompt_len)
         self.layers = sorted({int(l) for l in layers})
         self.key = sorted({int(p) for p in key_positions}) if key_positions else []
-        self._anchor: Dict[int, Tensor] = {}
-        self._cos: Dict[int, List[Tensor]] = {l: [] for l in self.layers}
-        self._mass: Dict[int, List[Tensor]] = {l: [] for l in self.layers}
-        self._key_idx: Optional[Tensor] = None
+        self._anchor: dict[int, Tensor] = {}
+        self._cos: dict[int, list[Tensor]] = {l: [] for l in self.layers}
+        self._mass: dict[int, list[Tensor]] = {l: [] for l in self.layers}
+        self._key_idx: Tensor | None = None
         self.policy, self.record_seen = policy, bool(record_seen)
-        self._seen: Dict[int, List[Tensor]] = {l: [] for l in self.layers}
+        self._seen: dict[int, list[Tensor]] = {l: [] for l in self.layers}
 
     def observe(self, layer, module, query, key, pos0):
         """At every decode step, record how similar the attention over the image is to that of the last prompt
@@ -854,13 +943,13 @@ class StepProbe:
             self._key_idx = torch.tensor(self.key, device=key.device)
         for p in range(max(pos0, self.P - 1), pos0 + n):
             q = query[0, :, p - pos0]
-            vis = head_softmax(q, key[0, :, self.vs:self.ve], scale).mean(0)
+            vis = head_softmax(q, key[0, :, self.vs : self.ve], scale).mean(0)
             if p == self.P - 1:
                 self._anchor[layer] = vis
             self._cos[layer].append(F.cosine_similarity(vis, self._anchor[layer], dim=0))
             if self._key_idx is None and not self.record_seen:
                 continue
-            heads = head_softmax(q, key[0, :, :p + 1], scale)                        # [H, p+1]
+            heads = head_softmax(q, key[0, :, : p + 1], scale)  # [H, p+1]
             if self._key_idx is not None:
                 self._mass[layer].append(heads.mean(0)[self._key_idx].sum())
             if self.record_seen:
@@ -869,7 +958,7 @@ class StepProbe:
     def _seen_share(self, layer: int, heads: Tensor) -> Tensor:
         """Per head, the share of attention on visible image tokens. Removing keys from a softmax is the same as
         dividing by the weight that is left."""
-        image = heads[:, self.vs:self.ve]
+        image = heads[:, self.vs : self.ve]
         pol = self.policy
         if pol is None or layer < pol.k_layer:
             return image.sum(-1)
@@ -877,11 +966,14 @@ class StepProbe:
         hidden = (image * ~act).sum(-1)
         return (image * act).sum(-1) / (heads.sum(-1) - hidden).clamp_min(1e-12)
 
-    def result(self) -> Dict[str, Dict[str, List[float]]]:
-        def to_list(xs: List[Tensor]) -> List[float]:
+    def result(self) -> dict[str, dict[str, list[float]]]:
+        def to_list(xs: list[Tensor]) -> list[float]:
             return [round(float(v), 5) for v in torch.stack(xs).cpu()] if xs else []
-        out = {"rvis_cos": {str(l): to_list(v) for l, v in self._cos.items()},
-               "key_mass": {str(l): to_list(v) for l, v in self._mass.items()} if self.key else {}}
+
+        out = {
+            "rvis_cos": {str(l): to_list(v) for l, v in self._cos.items()},
+            "key_mass": {str(l): to_list(v) for l, v in self._mass.items()} if self.key else {},
+        }
         if self.record_seen:
             out["seen_mass"] = {str(l): to_list(v) for l, v in self._seen.items()}
         return out
@@ -890,7 +982,7 @@ class StepProbe:
 class VisualKeyMasking:
     """Context manager that applies a `MaskPolicy` (and read-only observers) inside a Qwen3-VL forward."""
 
-    def __init__(self, model, policy: Optional[MaskPolicy] = None, observers: Sequence = (), chunk: int = 256):
+    def __init__(self, model, policy: MaskPolicy | None = None, observers: Sequence = (), chunk: int = 256):
         """`policy` decides what to hide, `observers` only record, and `chunk` is the number of masked query rows in
         one kernel call."""
         mods = _text_attention_modules(model)
@@ -903,7 +995,7 @@ class VisualKeyMasking:
         self.masked_calls = 0
         self._registry = None
 
-    def __enter__(self) -> "VisualKeyMasking":
+    def __enter__(self) -> Self:
         """Replace the model's attention function with one that applies the mask. Leaving the block puts the old one
         back."""
         from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
@@ -932,7 +1024,7 @@ class VisualKeyMasking:
         """The replacement attention function: show the call to observers and the policy, then mask only the rows
         that need it."""
         layer = self.layer_of.get(id(module))
-        if layer is None:                                              # vision tower
+        if layer is None:  # vision tower
             return base(module, query, key, value, attention_mask, **kwargs)
         if query.shape[0] != 1:
             raise ValueError("VisualKeyMasking supports batch size 1")
@@ -951,12 +1043,12 @@ class VisualKeyMasking:
         if spec is None:
             return base(module, query, key, value, attention_mask, **kwargs)
         row_from, hidden, first_hidden = spec
-        a0 = max(0, max(int(row_from), int(first_hidden)) - pos0)      # rows that can see a hidden key
+        a0 = max(0, max(int(row_from), int(first_hidden)) - pos0)  # rows that can see a hidden key
         if a0 >= n:
             return base(module, query, key, value, attention_mask, **kwargs)
-        out, weights = (base(module, query, key, value, attention_mask, **kwargs) if a0 > 0 else (None, None))
+        out, weights = base(module, query, key, value, attention_mask, **kwargs) if a0 > 0 else (None, None)
         kpos = torch.arange(L, device=key.device)
-        per_row = hidden.dim() == 2           # [rows, n_vis]: row r is query position row_from + r (TeacherForcedDSTP)
+        per_row = hidden.dim() == 2  # [rows, n_vis]: row r is query position row_from + r (TeacherForcedDSTP)
         if per_row and pos0 + n - int(row_from) > hidden.shape[0]:
             raise ValueError(f"per-row hidden set covers {hidden.shape[0]} rows, the call needs {pos0 + n - row_from}")
         parts = []
@@ -965,7 +1057,7 @@ class VisualKeyMasking:
             qpos = pos0 + torch.arange(a, b, device=key.device)
             if per_row:
                 hid = torch.zeros(b - a, L, dtype=torch.bool, device=key.device)
-                hid[:, pol.vs:pol.ve] = hidden[(qpos - int(row_from)).to(hidden.device)].to(key.device)
+                hid[:, pol.vs : pol.ve] = hidden[(qpos - int(row_from)).to(hidden.device)].to(key.device)
                 allowed = (kpos[None, :] <= qpos[:, None]) & ~hid
             else:
                 allowed = (kpos[None, :] <= qpos[:, None]) & ~hidden[None, :]

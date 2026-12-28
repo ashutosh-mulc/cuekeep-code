@@ -18,9 +18,10 @@ Modes
                 separates the effect of moving the text from that of renumbering the image.
 
 Moving the text shifts every later position by one constant, both in the prompt and in the generated tokens."""
+
 from __future__ import annotations
 
-from typing import Dict, Tuple
+from typing import Self
 
 import torch
 from torch import Tensor
@@ -30,7 +31,7 @@ from ..analysis.capture import _text_attention_modules
 MODES = ("renum_seq", "renum_grid", "shift_only")
 
 
-def renumbered(keep: Tensor, grid_h: int, grid_w: int, mode: str) -> Tuple[Tensor, int, Dict[str, int]]:
+def renumbered(keep: Tensor, grid_h: int, grid_w: int, mode: str) -> tuple[Tensor, int, dict[str, int]]:
     """The new ids of the kept image tokens, how far the text after the image moves, and facts for the log.
 
     keep is a boolean vector over the grid_h * grid_w image tokens. The ids have shape [3, k], as (t, h, w)
@@ -44,7 +45,7 @@ def renumbered(keep: Tensor, grid_h: int, grid_w: int, mode: str) -> Tuple[Tenso
     k = idx.numel()
     row, col = idx // grid_w, idx % grid_w
     side = max(grid_h, grid_w)
-    info: Dict[str, int] = {}
+    info: dict[str, int] = {}
     zero = torch.zeros(k, dtype=torch.long)
     if mode == "renum_seq":
         j = torch.arange(k)
@@ -53,7 +54,7 @@ def renumbered(keep: Tensor, grid_h: int, grid_w: int, mode: str) -> Tuple[Tenso
         rel, text_start = torch.stack([zero, row, col]), k
     else:
         rows, h, counts = torch.unique_consecutive(row, return_inverse=True, return_counts=True)
-        first = counts.cumsum(0) - counts                       # index of each row's first kept token
+        first = counts.cumsum(0) - counts  # index of each row's first kept token
         w = torch.arange(k) - first[h]
         rel = torch.stack([zero, h, w])
         info = {"packed_rows": rows.numel(), "packed_cols": int(counts.max())}
@@ -79,11 +80,11 @@ class Repositioner:
         if len(rotary) != 1:
             raise ValueError(f"expected one text rotary embedding, found {len(rotary)}")
         self.rotary = rotary[0]
-        self.info: Dict[str, int] = {}
+        self.info: dict[str, int] = {}
         self._handles = []
         self._ids = self._rotation = self._rel = None
 
-    def __enter__(self) -> "Repositioner":
+    def __enter__(self) -> Self:
         self._handles = [self.rotary.register_forward_pre_hook(self._note_ids, with_kwargs=True)]
         self._handles += [m.register_forward_pre_hook(self._swap, with_kwargs=True) for m in self.layers.values()]
         return self
@@ -134,10 +135,14 @@ class Repositioner:
         s = ids[0, 0, self.vs]
         i = torch.arange(self.grid_h * self.grid_w, device=dev)
         expected = torch.stack([torch.zeros_like(i), i // self.grid_w, i % self.grid_w]) + s
-        if not (torch.equal(ids[:, 0, self.vs:self.ve], expected.to(ids.dtype))
-                and bool((ids[:, 0, self.ve] == s + max(self.grid_h, self.grid_w)).all())):
-            raise ValueError("this model does not number the image tokens as the renumbering assumes (t = s, "
-                             "h = s + row, w = s + column, text resuming at s + max(H, W))")
+        if not (
+            torch.equal(ids[:, 0, self.vs : self.ve], expected.to(ids.dtype))
+            and bool((ids[:, 0, self.ve] == s + max(self.grid_h, self.grid_w)).all())
+        ):
+            raise ValueError(
+                "this model does not number the image tokens as the renumbering assumes (t = s, "
+                "h = s + row, w = s + column, text resuming at s + max(H, W))"
+            )
         if self.policy.keep is None:
             raise RuntimeError("renumbering: FastV has not ranked the image tokens yet (from_layer must be >= k_layer)")
         self._rel, _, self.info = renumbered(self.policy.keep, self.grid_h, self.grid_w, self.mode)

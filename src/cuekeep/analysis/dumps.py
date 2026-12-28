@@ -18,17 +18,19 @@ A dump is a folder of .pt files or a single file. Each file holds one unit dicti
 
 One unit takes about 4 KB per image token in bf16 for Qwen3-VL-4B, plus about 16 KB per sampled step. 8,000
 image tokens and 64 steps come to about 34 MB."""
+
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Dict, Iterator, Union
+from typing import Any
 
 import torch
 
 from ..cache.pooling import summarize_other
 
 
-def iter_dump(path: Union[str, Path]) -> Iterator[Dict[str, Any]]:
+def iter_dump(path: str | Path) -> Iterator[dict[str, Any]]:
     """Yield raw unit dicts from a dump directory (files in name order) or a single file, one file at a time."""
     path = Path(path)
     files = sorted(path.glob("*.pt")) if path.is_dir() else [path]
@@ -36,11 +38,10 @@ def iter_dump(path: Union[str, Path]) -> Iterator[Dict[str, Any]]:
         raise FileNotFoundError(f"no .pt files under {path}")
     for f in files:
         data = torch.load(f, map_location="cpu")
-        for u in (data if isinstance(data, list) else [data]):
-            yield u
+        yield from (data if isinstance(data, list) else [data])
 
 
-def to_unit(u: Dict[str, Any], device: Union[str, torch.device] = "cpu") -> Dict[str, Any]:
+def to_unit(u: dict[str, Any], device: str | torch.device = "cpu") -> dict[str, Any]:
     """Turn a raw unit into the grouped form the experiments use: k and v [kvh, n, d], q [kvh, Q, d], other_lse and
     other_out (or None), grid, the number of decode steps S, the stride between samples, kind and name.
 
@@ -50,11 +51,11 @@ def to_unit(u: Dict[str, Any], device: Union[str, torch.device] = "cpu") -> Dict
     k, v = u["k"].to(device).float(), u["v"].to(device).float()
     kvh, _, d = k.shape
     q = u["q"].to(device).float()
-    scale = d ** -0.5
-    if u.get("text_k") is not None:                      # synthetic / legacy: text KV given, q grouped
+    scale = d**-0.5
+    if u.get("text_k") is not None:  # synthetic / legacy: text KV given, q grouped
         lse, out = summarize_other(q, u["text_k"].to(device), u["text_v"].to(device), scale)
         steps = int(u.get("steps_per_group", q.shape[1]))
-    elif u.get("other_lse") is not None:                 # dump: per-head, per-step summaries
+    elif u.get("other_lse") is not None:  # dump: per-head, per-step summaries
         heads, S, _ = q.shape
         if heads % kvh:
             raise ValueError(f"{heads} query heads do not divide into {kvh} KV heads")
@@ -62,14 +63,27 @@ def to_unit(u: Dict[str, Any], device: Union[str, torch.device] = "cpu") -> Dict
         lse = u["other_lse"].to(device).float().reshape(kvh, -1)
         out = u["other_out"].to(device).float().reshape(kvh, -1, u["other_out"].shape[-1])
         steps = S
-    else:                                                # visual-only unit
+    else:  # visual-only unit
         lse = out = None
         steps = int(u.get("steps_per_group", q.shape[1]))
     st = u.get("steps")
     stride = int(torch.as_tensor(st).diff().float().median()) if st is not None and len(st) > 1 else None
-    kind = u.get("kind") or ("dense" if stride == 1 else "spread")   # dumps store kind, older units imply it
-    name = u.get("name") or (f"{u.get('dataset', '?')}/{u.get('sample_id', '?')}/L{u.get('layer', '?')}"
-                             f"/{u.get('rope', 'post')}/{kind}")
-    return {"k": k, "v": v, "q": q, "other_lse": lse, "other_out": out, "grid": tuple(u["grid"]),
-            "steps": steps, "stride": stride, "kind": kind, "name": name, "layer": u.get("layer"), "dataset": u.get("dataset"),
-            "sample_id": u.get("sample_id")}
+    kind = u.get("kind") or ("dense" if stride == 1 else "spread")  # dumps store kind, older units imply it
+    name = u.get("name") or (
+        f"{u.get('dataset', '?')}/{u.get('sample_id', '?')}/L{u.get('layer', '?')}/{u.get('rope', 'post')}/{kind}"
+    )
+    return {
+        "k": k,
+        "v": v,
+        "q": q,
+        "other_lse": lse,
+        "other_out": out,
+        "grid": tuple(u["grid"]),
+        "steps": steps,
+        "stride": stride,
+        "kind": kind,
+        "name": name,
+        "layer": u.get("layer"),
+        "dataset": u.get("dataset"),
+        "sample_id": u.get("sample_id"),
+    }

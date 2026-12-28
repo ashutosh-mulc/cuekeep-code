@@ -7,16 +7,18 @@ For each decode step of a trace the runner logs:
     entropy           entropy of the step's next token distribution, in nats
 Signals are named rvis_cos/<layer>, key_mass/<layer> and entropy. Everything here is plain numpy and runs
 without a model."""
+
 from __future__ import annotations
 
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from collections.abc import Iterable, Sequence
+from typing import Any
 
 import numpy as np
 
-Series = Dict[str, np.ndarray]
+Series = dict[str, np.ndarray]
 
 
-def signals_of(record: Dict[str, Any], wanted: Iterable[str]) -> Series:
+def signals_of(record: dict[str, Any], wanted: Iterable[str]) -> Series:
     """The wanted signals present in one step record, as float arrays (missing ones are left out)."""
     out: Series = {}
     for name in wanted:
@@ -31,12 +33,12 @@ def signals_of(record: Dict[str, Any], wanted: Iterable[str]) -> Series:
     return out
 
 
-def dstp_triggers(scores: Sequence[float], tau: float, window: int, first: int = 1) -> List[int]:
+def dstp_triggers(scores: Sequence[float], tau: float, window: int, first: int = 1) -> list[int]:
     """The steps at which DSTP's trigger would fire on a series of scores, following the schedule in masking.DSTP.
 
     Detection runs from step `first` while no window is open. A score below tau fires and opens a window of
     `window` steps. Detection resumes `window` + 1 steps after the trigger."""
-    trig: List[int] = []
+    trig: list[int] = []
     remain = 0
     for s in range(first, len(scores)):
         if remain == 0:
@@ -48,14 +50,14 @@ def dstp_triggers(scores: Sequence[float], tau: float, window: int, first: int =
     return trig
 
 
-def window_mean(x: np.ndarray, a: int, b: int) -> Optional[float]:
+def window_mean(x: np.ndarray, a: int, b: int) -> float | None:
     """Mean of x[a:b], or None if the window is empty or not wholly inside x."""
     if a < 0 or b > len(x) or b <= a:
         return None
     return float(x[a:b].mean())
 
 
-def profile(x: np.ndarray, t: int, span: int, bin_: int) -> List[Optional[float]]:
+def profile(x: np.ndarray, t: int, span: int, bin_: int) -> list[float | None]:
     """The mean of x in bins of `bin_` steps from `span` steps before t to `span` steps after it. A bin that is not
     fully inside the trace is None."""
     starts = range(t - span, t + span, bin_)
@@ -63,7 +65,7 @@ def profile(x: np.ndarray, t: int, span: int, bin_: int) -> List[Optional[float]
     return [None if v is None else round(v, 5) for v in vals]
 
 
-def _r6(v: Optional[float]) -> Optional[float]:
+def _r6(v: float | None) -> float | None:
     """Stored means keep 6 decimals (the logged signals have 5), so the files `./ck report` sends stay small."""
     return None if v is None else round(v, 6)
 
@@ -83,8 +85,9 @@ def auroc(pos: Sequence[float], neg: Sequence[float]) -> float:
     return float((lo + 0.5 * (hi - lo)).sum() / (p.size * n.size))
 
 
-def cluster_bootstrap(clusters: Sequence[str], stat, n_boot: int = 2000, seed: int = 0,
-                      alpha: float = 0.05) -> Tuple[float, float]:
+def cluster_bootstrap(
+    clusters: Sequence[str], stat, n_boot: int = 2000, seed: int = 0, alpha: float = 0.05
+) -> tuple[float, float]:
     """Bootstrap confidence interval that resamples whole problems, not single units.
 
     clusters[i] is the problem of unit i. `stat` takes an array of unit indices, which may repeat."""
@@ -106,11 +109,12 @@ def cluster_bootstrap(clusters: Sequence[str], stat, n_boot: int = 2000, seed: i
     return float(lo), float(hi)
 
 
-def trace_summary(sig: Series, T: int, tau: float, window: int, rvis: Iterable[str],
-                  split: Optional[int] = None) -> Dict[str, Any]:
+def trace_summary(
+    sig: Series, T: int, tau: float, window: int, rvis: Iterable[str], split: int | None = None
+) -> dict[str, Any]:
     """The average of each signal over a trace (step 0 excluded) and how often DSTP's trigger would fire. With
     `split` (a mask step) the averages are also given before and after it."""
-    out: Dict[str, Any] = {"levels": {}, "dstp": {}}
+    out: dict[str, Any] = {"levels": {}, "dstp": {}}
     for name, x in sig.items():
         n = min(T, len(x))
         out["levels"][name] = _r6(window_mean(x, 1, n))
@@ -123,26 +127,36 @@ def trace_summary(sig: Series, T: int, tau: float, window: int, rvis: Iterable[s
             continue
         n = min(T, len(x))
         trig = dstp_triggers(x[:n], tau, window)
-        out["dstp"][name] = {"triggers": len(trig), "per_1000": _r6(1000 * len(trig) / max(1, n - 1)),
-                             "below_tau_share": _r6(float((x[1:n] < tau).mean())) if n > 1 else None,
-                             "first_trigger": trig[0] if trig else None}
+        out["dstp"][name] = {
+            "triggers": len(trig),
+            "per_1000": _r6(1000 * len(trig) / max(1, n - 1)),
+            "below_tau_share": _r6(float((x[1:n] < tau).mean())) if n > 1 else None,
+            "first_trigger": trig[0] if trig else None,
+        }
     return out
 
 
-def window_stats(sig: Series, T: int, t: int, w: int, tau: float, window: int, rvis: Iterable[str],
-                 span: int, bin_: int) -> Dict[str, Dict[str, Any]]:
+def window_stats(
+    sig: Series, T: int, t: int, w: int, tau: float, window: int, rvis: Iterable[str], span: int, bin_: int
+) -> dict[str, dict[str, Any]]:
     """For each signal: its mean in the w steps before t and in the w steps from t on, and its profile around t.
     For attention similarity signals it also reports the DSTP triggers and the share of steps below tau."""
-    out: Dict[str, Dict[str, Any]] = {}
+    out: dict[str, dict[str, Any]] = {}
     rvis = set(rvis)
     for name, x in sig.items():
         x = x[:T]
-        d: Dict[str, Any] = {"before": _r6(window_mean(x, t - w, t)), "after": _r6(window_mean(x, t, t + w)),
-                             "profile": profile(x, t, span, bin_)}
+        d: dict[str, Any] = {
+            "before": _r6(window_mean(x, t - w, t)),
+            "after": _r6(window_mean(x, t, t + w)),
+            "profile": profile(x, t, span, bin_),
+        }
         if name in rvis:
             trig = dstp_triggers(x, tau, window)
-            d.update(trig_before=count_in(trig, t - w, t), trig_after=count_in(trig, t, t + w),
-                     below_before=_r6(window_mean((x < tau).astype(float), max(1, t - w), t)),
-                     below_after=_r6(window_mean((x < tau).astype(float), t, t + w)))
+            d.update(
+                trig_before=count_in(trig, t - w, t),
+                trig_after=count_in(trig, t, t + w),
+                below_before=_r6(window_mean((x < tau).astype(float), max(1, t - w), t)),
+                below_after=_r6(window_mean((x < tau).astype(float), t, t + w)),
+            )
         out[name] = d
     return out

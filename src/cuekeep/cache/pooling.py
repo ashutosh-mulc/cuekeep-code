@@ -14,11 +14,12 @@ keys, values : [..., n, d]      ... = any leading dims (e.g. batch, kv_heads)
 queries      : [..., nq, d]
 region_ids   : [n] (long), region index of each visual token, in 0..R-1
 """
+
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Optional, Sequence
 
 import torch
 from torch import Tensor
@@ -61,11 +62,14 @@ def region_ids_for_spans(grids: Sequence[tuple], g: int, device=None) -> Tensor:
 @dataclass
 class PooledRegions:
     """The stand-in of each region: mean key and value, token count and optionally a covariance factor."""
-    keys: Tensor                         # [..., R, d] mean key per region (input dtype)
-    values: Tensor                       # [..., R, d] mean value per region (input dtype)
-    counts: Tensor                       # [R] tokens per region (m)
-    log_m: Tensor                        # [R] log m (accumulation dtype): the logit bias of each stand-in
-    cov_basis: Optional[Tensor] = None   # [..., R, d, r]: the covariance factor B, so q' cov q is about the squared length of B' q
+
+    keys: Tensor  # [..., R, d] mean key per region (input dtype)
+    values: Tensor  # [..., R, d] mean value per region (input dtype)
+    counts: Tensor  # [R] tokens per region (m)
+    log_m: Tensor  # [R] log m (accumulation dtype): the logit bias of each stand-in
+    cov_basis: Tensor | None = (
+        None  # [..., R, d, r]: the covariance factor B, so q' cov q is about the squared length of B' q
+    )
 
     @property
     def num_regions(self) -> int:
@@ -82,7 +86,7 @@ def pool_regions(
     keys: Tensor,
     values: Tensor,
     region_ids: Tensor,
-    num_regions: Optional[int] = None,
+    num_regions: int | None = None,
     cov_rank: int = 0,
 ) -> PooledRegions:
     """The mean key and value of each region, summed in at least float32. Optionally also a low rank factor of the
@@ -113,24 +117,25 @@ def _low_rank_covariance(keys32: Tensor, k_bar32: Tensor, region_ids: Tensor, co
     lead = keys32.shape[:-2]
     d = keys32.shape[-1]
     R = counts.shape[0]
-    flat = keys32.reshape(-1, keys32.shape[-2], d)               # [L, n, d]
-    kb = k_bar32.reshape(-1, R, d)                               # [L, R, d]
+    flat = keys32.reshape(-1, keys32.shape[-2], d)  # [L, n, d]
+    kb = k_bar32.reshape(-1, R, d)  # [L, R, d]
     out = flat.new_zeros(flat.shape[0], R, d, rank)
-    order = torch.argsort(region_ids, stable=True)               # tokens grouped by region
+    order = torch.argsort(region_ids, stable=True)  # tokens grouped by region
     starts = torch.cumsum(counts, 0) - counts
     for m in torch.unique(counts).tolist():
-        regs = (counts == m).nonzero(as_tuple=True)[0]                          # [G]
-        tok = order[starts[regs][:, None] + torch.arange(m, device=counts.device)]   # [G, m]
-        x = (flat[:, tok, :] - kb[:, regs, None, :]) / math.sqrt(m)             # [L, G, m, d]
-        gram = x @ x.transpose(-1, -2)                                          # [L, G, m, m]
-        _, u = torch.linalg.eigh(gram)                                          # ascending eigenvalues
+        regs = (counts == m).nonzero(as_tuple=True)[0]  # [G]
+        tok = order[starts[regs][:, None] + torch.arange(m, device=counts.device)]  # [G, m]
+        x = (flat[:, tok, :] - kb[:, regs, None, :]) / math.sqrt(m)  # [L, G, m, d]
+        gram = x @ x.transpose(-1, -2)  # [L, G, m, m]
+        _, u = torch.linalg.eigh(gram)  # ascending eigenvalues
         k = min(rank, m)
-        u_top = u[..., -k:].flip(-1)                                            # [L, G, m, k], largest first
-        out[:, regs, :, :k] = x.transpose(-1, -2) @ u_top                       # [L, G, d, k]
+        u_top = u[..., -k:].flip(-1)  # [L, G, m, k], largest first
+        out[:, regs, :, :k] = x.transpose(-1, -2) @ u_top  # [L, G, d, k]
     return out.reshape(*lead, R, d, rank)
 
 
 # ----------------------------------------------------------------------------- scores
+
 
 def pooled_logits(q: Tensor, pooled: PooledRegions, scale: float, use_log_m: bool = True) -> Tensor:
     """The attention logit of each stand-in, scale x q.mean_key (+ log of the region size). Shape [..., nq, R]."""
@@ -156,7 +161,7 @@ def demand_scores(q: Tensor, pooled: PooledRegions, scale: float, cov_mode: str 
     if pooled.cov_basis is None or cov_mode == "none":
         return s
     proj = torch.einsum("...qd,...rdk->...qrk", _acc(q).to(s.dtype), pooled.cov_basis.to(s.dtype))
-    t2 = scale**2 * proj.pow(2).sum(-1)                                   # scale² qᵀΣq
+    t2 = scale**2 * proj.pow(2).sum(-1)  # scale² qᵀΣq
     corr = 0.5 * t2
     if cov_mode == "capped":
         cap = (pooled.counts.to(t2) - 1).clamp_min(0).sqrt() * t2.sqrt()
@@ -164,7 +169,7 @@ def demand_scores(q: Tensor, pooled: PooledRegions, scale: float, cov_mode: str 
     return s + corr
 
 
-def region_log_shares(scores: Tensor, other_lse: Optional[Tensor] = None) -> Tensor:
+def region_log_shares(scores: Tensor, other_lse: Tensor | None = None) -> Tensor:
     """Turn per-head region log-mass estimates into per-head log attention shares.
 
     scores    : [..., nq, R] from demand_scores
@@ -183,7 +188,7 @@ def region_log_shares(scores: Tensor, other_lse: Optional[Tensor] = None) -> Ten
 
 def exact_region_log_mass(q: Tensor, keys: Tensor, region_ids: Tensor, num_regions: int, scale: float) -> Tensor:
     """The exact value that demand_scores estimates. Shape [..., nq, R]."""
-    logits = scale * (_acc(q) @ _acc(keys).transpose(-1, -2))            # [..., nq, n]
+    logits = scale * (_acc(q) @ _acc(keys).transpose(-1, -2))  # [..., nq, n]
     idx = region_ids.to(logits.device).expand_as(logits)
     mx = logits.new_full((*logits.shape[:-1], num_regions), float("-inf"))
     mx = mx.scatter_reduce(-1, idx, logits, reduce="amax", include_self=True)
@@ -193,6 +198,7 @@ def exact_region_log_mass(q: Tensor, keys: Tensor, region_ids: Tensor, num_regio
 
 
 # ----------------------------------------------------------------------------- attention
+
 
 def summarize_other(q: Tensor, other_k: Tensor, other_v: Tensor, scale: float):
     """Summary of the non-visual keys for each query: (lse [..., nq], out [..., nq, d]).
@@ -206,7 +212,7 @@ def summarize_other(q: Tensor, other_k: Tensor, other_v: Tensor, scale: float):
     return torch.logsumexp(logits, dim=-1), torch.softmax(logits, dim=-1) @ _acc(other_v).to(logits.dtype)
 
 
-def _combine(logits: Tensor, values: Tensor, other_lse: Optional[Tensor], other_out: Optional[Tensor]) -> Tensor:
+def _combine(logits: Tensor, values: Tensor, other_lse: Tensor | None, other_out: Tensor | None) -> Tensor:
     """Attention output over `logits`/`values`, plus an optional summarised group of other keys."""
     if other_lse is None:
         return torch.softmax(logits, dim=-1) @ values
@@ -217,8 +223,8 @@ def _combine(logits: Tensor, values: Tensor, other_lse: Optional[Tensor], other_
 
 def attend_mixed(
     q: Tensor,
-    dense_k: Optional[Tensor],
-    dense_v: Optional[Tensor],
+    dense_k: Tensor | None,
+    dense_v: Tensor | None,
     region_k: Tensor,
     region_v: Tensor,
     region_ids: Tensor,
@@ -227,8 +233,8 @@ def attend_mixed(
     scale: float,
     use_log_m: bool = True,
     standins: bool = True,
-    other_lse: Optional[Tensor] = None,
-    other_out: Optional[Tensor] = None,
+    other_lse: Tensor | None = None,
+    other_out: Tensor | None = None,
 ) -> Tensor:
     """Reference attention over dense tokens, stand-ins of the regions that are not resident and exact tokens of
     the regions that are.
@@ -253,10 +259,10 @@ def attend_mixed(
 
     tok_resident = resident[..., region_ids]
     if tok_resident.any():
-        if tok_resident.dim() == 1:                       # shared set: attend only over the resident tokens
+        if tok_resident.dim() == 1:  # shared set: attend only over the resident tokens
             parts_logit.append(scale * (qf @ region_k[..., tok_resident, :].to(dt).transpose(-1, -2)))
             parts_v.append(region_v[..., tok_resident, :].to(dt))
-        else:                                             # per-query sets: mask the non-resident tokens
+        else:  # per-query sets: mask the non-resident tokens
             tl = scale * (qf @ region_k.to(dt).transpose(-1, -2))
             parts_logit.append(tl.masked_fill(~tok_resident, float("-inf")))
             parts_v.append(region_v.to(dt))
@@ -265,7 +271,8 @@ def attend_mixed(
     return out.to(region_v.dtype)
 
 
-def attend_full(q: Tensor, k: Tensor, v: Tensor, scale: float,
-                other_lse: Optional[Tensor] = None, other_out: Optional[Tensor] = None) -> Tensor:
+def attend_full(
+    q: Tensor, k: Tensor, v: Tensor, scale: float, other_lse: Tensor | None = None, other_out: Tensor | None = None
+) -> Tensor:
     logits = scale * (_acc(q) @ _acc(k).to(_acc(q).dtype).transpose(-1, -2))
     return _combine(logits, v.to(logits.dtype), other_lse, other_out).to(v.dtype)

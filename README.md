@@ -35,7 +35,7 @@ ViMoD, VisionPulse, SparseVILA and ShadowKV is set out in [research/related_work
 | [src/cuekeep/](src/cuekeep/) | The library: `cache/` (the paged cache and pooling math), `analysis/` (dump format, attention-shift metrics), `models/`, `data/`, `baselines/`, `eval/`, `tracking/` (runs, configs, gates) |
 | [paper/](paper/) | ARS `academic-pipeline` workspace: one folder per stage (research → draft → integrity → review → revision → final), the Material Passport, figures |
 | [ck](ck) | **The command for running experiments** (`./ck check / run / status / log / stop / report`); see [RUNNING.md](RUNNING.md) |
-| [scripts/](scripts/) | `new_experiment.py`, `run.py` (single-run experiments), `gate.py`, `launch.sh` / `slurm_template.sbatch`, `setup_server.sh`, `env_check.py`, `export_provenance.py`, `build_corpus.sh`, `make_pairs.py` (G12), `analyze_gates.py` (= `./ck analyze`) |
+| [scripts/](scripts/) | `run.py` (single-run experiments), `launch.sh`, `setup_server.sh`, `env_check.py`, `make_pairs.py` (G12), `audit_wherewhat.py` |
 | [tests/](tests/) | Unit tests; the pooling-math tests run on CPU |
 | [third_party/](third_party/) | External codebases we borrow from: provenance, licenses, pinned commits |
 | [legacy/](legacy/) | Code from the earlier pruning direction, kept for reference and outside the gated pipeline: [vlm2_gate0/](legacy/vlm2_gate0/) (unpruned Qwen2.5-VL baselines on VLM²-Bench, and that direction's notes) |
@@ -56,9 +56,9 @@ uv sync                                     # .venv from uv.lock: CUDA torch (cu
 Anywhere:
 
 ```bash
-python scripts/new_experiment.py "region size sweep"     # scaffolds experiments/E00N-region-size-sweep/
+./ck new "region size sweep"              # scaffolds experiments/E00N-region-size-sweep/
 python scripts/run.py experiments/E001-pooled-attention-fidelity/config.synthetic.yaml sweep.top_b=4 --tag quick   # CPU code check
-python scripts/gate.py list                 # which gates have passed; a held experiment will not start
+./ck gate list                            # which gates have passed; a held experiment will not start
 pytest -q                                   # CPU tests (needs torch + pyyaml)
 ```
 

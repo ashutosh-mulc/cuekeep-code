@@ -6,10 +6,11 @@ paired_diff    mean of x - y over paired units, with a percentile bootstrap conf
 
 All gate comparisons are paired by item id (by pair id in G12). The bootstrap resamples whole items, so each
 item always contributes its result under both conditions."""
+
 from __future__ import annotations
 
 import math
-from typing import Dict, Sequence, Tuple
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -19,7 +20,8 @@ Z95 = 1.959963984540054
 # Token caps at which accuracy and the visible image share are reported.
 TOKEN_CAPS = (1024, 2048, 4096, 8192, 16384)
 
-def wilson(k: int, n: int, z: float = Z95) -> Tuple[float, float]:
+
+def wilson(k: int, n: int, z: float = Z95) -> tuple[float, float]:
     """The Wilson score interval for k successes in n trials."""
     if n == 0:
         return float("nan"), float("nan")
@@ -36,12 +38,13 @@ def mcnemar_exact(b: int, c: int) -> float:
     if n == 0:
         return 1.0
     k = min(b, c)
-    tail = sum(math.comb(n, i) for i in range(k + 1)) / 2 ** n
+    tail = sum(math.comb(n, i) for i in range(k + 1)) / 2**n
     return min(1.0, 2 * tail)
 
 
-def paired_diff(x: Sequence[float], y: Sequence[float], n_boot: int = 10000, seed: int = 0,
-                alpha: float = 0.05) -> Dict[str, float]:
+def paired_diff(
+    x: Sequence[float], y: Sequence[float], n_boot: int = 10000, seed: int = 0, alpha: float = 0.05
+) -> dict[str, float]:
     """The mean of x - y with a bootstrap confidence interval. x[i] and y[i] belong to the same item."""
     xa, ya = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
     if xa.shape != ya.shape or xa.ndim != 1:
@@ -56,7 +59,7 @@ def paired_diff(x: Sequence[float], y: Sequence[float], n_boot: int = 10000, see
     return {"n": int(n), "diff": float(d.mean()), "lo": float(lo), "hi": float(hi)}
 
 
-def discordant(a: Sequence[bool], b: Sequence[bool]) -> Dict[str, float]:
+def discordant(a: Sequence[bool], b: Sequence[bool]) -> dict[str, float]:
     """Counts for paired booleans: only_a (A right, B wrong), only_b, and the exact McNemar p."""
     only_a = sum(1 for x, y in zip(a, b) if x and not y)
     only_b = sum(1 for x, y in zip(a, b) if y and not x)
