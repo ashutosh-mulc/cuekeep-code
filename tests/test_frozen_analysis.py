@@ -152,6 +152,23 @@ def test_mmstar_sample_is_seeded_and_prompts_for_reasoning():
         load_mmstar({"n": 20, "seed": 0}, ds)
 
 
+def test_mmstar_decodes_raw_bytes_and_dict():
+    from io import BytesIO
+
+    Image = pytest.importorskip("PIL.Image")
+    from cuekeep.data.mmstar import PROMPT, normalize_mmstar
+
+    buf = BytesIO()
+    Image.new("L", (8, 6), color=128).save(buf, format="PNG")
+    raw = buf.getvalue()
+    for img_val in (raw, {"bytes": raw, "path": None}):
+        item = normalize_mmstar(
+            {"index": 7, "question": "q", "image": img_val, "answer": "C"},
+            PROMPT,
+        )
+        assert item["image"].mode == "RGB" and item["image"].size == (8, 6)
+
+
 def test_the_conditions_cross_models_benchmarks_and_views():
     c = load_config(CFG, [])
     want = {f"{m}-{b}-{v}" for m in ("qi", "qt", "gt") for b in ("mmstar", "mathverse") for v in ("full", "img0", "blank")}

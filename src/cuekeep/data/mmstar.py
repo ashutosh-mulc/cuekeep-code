@@ -17,6 +17,19 @@ PROMPT = (
 DEFAULTS = {"hf_id": "Lin-Chen/MMStar", "split": "val", "data_files": "mmstar.parquet", "prompt": PROMPT}
 
 
+def _to_rgb(img: Any):
+    """Accept a PIL image, raw image bytes, or an HF `{'bytes': ...}` dict and return an RGB PIL image."""
+    if isinstance(img, dict) and "bytes" in img:
+        img = img["bytes"]
+    if isinstance(img, (bytes, bytearray)):
+        from io import BytesIO
+
+        from PIL import Image
+
+        img = Image.open(BytesIO(img))
+    return img.convert("RGB")
+
+
 def normalize_mmstar(row: dict[str, Any], prompt: str) -> dict[str, Any]:
     """One dataset row as a run item. Raises on a gold answer that is not one of the letters A to D."""
     gold = str(row["answer"]).strip().upper()
@@ -24,7 +37,7 @@ def normalize_mmstar(row: dict[str, Any], prompt: str) -> dict[str, Any]:
         raise ValueError(f"mmstar-{row['index']}: gold answer {row['answer']!r} is not A, B, C or D")
     return {
         "id": f"mmstar-{row['index']}",
-        "image": row["image"].convert("RGB"),
+        "image": _to_rgb(row["image"]),
         "question": prompt.format(question=str(row["question"]).strip()),
         "system": None,
         "answer": gold,
