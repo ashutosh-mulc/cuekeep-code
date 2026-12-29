@@ -83,10 +83,60 @@ The settings of each run are in `replay.py` (`RUNS`). On Kaggle one line goes ab
 repository file's. A problem that fails is logged in `failed_*.jsonl` and skipped. A smoke run of an earlier version of the script
 was submitted on 2026-12-26 (same masking and measures, without the skipping).
 
+## Amendment 1 (2026-12-30): a fair opening arm, and where the prompt's part sits
+
+**When.** After GLM's Kaggle result was seen (arms `pp` to `none`), before Qwen's was, and before any run of the arms below. The
+rules above and their readings stay as they are.
+
+**Why: `po` has a flaw.** In `po` the prompt is pruned and the opening reads the whole image. But the dropped image tokens were
+computed under the prompt's mask, which hides each of them even from itself. FastV never reads those tokens again, so in `pp` this does
+no harm. In `po` the opening does read them. So `po` makes the opening look worse than it is, and R1 leans towards `prompt`.
+
+**New arms.** The dropped image tokens are always computed with the whole image. Opening whole, FastV's third from step 256, as in `ww`.
+
+| arm | kept image tokens computed with | question's words see | what it tests |
+|---|---|---|---|
+| `pc` | a third | a third | the pruned prompt, without the flaw. Replaces `po` |
+| `pk` | a third | the whole image | only the kept image tokens lose the context of the dropped ones |
+| `pq` | the whole image | a third | only the question's words are pruned |
+
+**Readings,** from step 256, same intervals, margin (0.10 of FastV's KL) and validity checks as above:
+
+| Reading | Rule |
+|---|---|
+| **R1c** | R1 with `pc` in place of `po`: (K(wp) − K(pc)) / K(pp). `opening`, `prompt` or `not_separated` |
+| **R5** | (K(pk) − K(pq)) / K(pp). At least 0.10 with the CI above 0: `image_tokens`. At most −0.10 with the CI below 0: `question_words`. Else `not_separated`. If the pruned prompt costs nothing, that is K(pc) − K(ww) has a CI that reaches 0: `no_prompt_part` |
+
+`pk` includes what the question's words pick up from poorer image tokens, so the two parts need not add up. R1c replaces R1 as the
+answer to the question. R1 is still reported.
+
+**What R5 can change.** `image_tokens`: a pruner should let the kept tokens read the whole image first, and the damage is not about what
+the question absorbed. `question_words`: the known picture for short answers holds for long reasoning too. Neither is a method, and
+neither changes a gate.
+
+**Is it already known?** Checked on 2026-12-30 in the papers' own text, by search, so a miss is possible.
+- arXiv 2607.12815: with the same generated text, image access while the question is read changes how much the answer needs the image
+  later. This covers the general idea behind R1. It removes the image completely, on short synthetic and VQA tasks, without pruning.
+- arXiv 2611.28684: removing the image early in generation hurts more than late. It covers when, not what the prompt leaves behind.
+- arXiv 2503.13108, 2411.18620 and 2411.17491: image information moves into the question's words, for short answers. They predict
+  `question_words`. 2503.13108 also finds that blocking attention among image tokens hardly changes such answers.
+- None of them splits a pruned prompt into kept image tokens and question's words, or does it on long reasoning traces.
+
+**Which run counts.** The server run has every arm and replays GLM's five problems that did not fit on the T4. Its readings are the ones
+used, for both models. The Kaggle runs are reported beside it as a repeat on other hardware, with their own traces.
+
 ## Runs
 
 | Date | Run | What | Status |
 |---|---|---|---|
+| 2026-12-26 | Kaggle `masked-replay-smoke` v1, `runs/E032-prompt-or-opening-replay/20261226-163228-kaggle-smoke` | smoke, earlier version of the script (sha256 of the uploaded text `d2b593f2`) | done in 12 min of T4 x2, no worker failed. Agreement with the trace 0.997 to 1.000 in float16, 0.990 and 0.998 in bfloat16. Null KL prints as 0.0000. Peak memory 10.5 GB (Qwen) and 11.8 GB (GLM) at up to 900 tokens, so longer traces are not tested. Speed 13.0 to 15.4 tokens/s (Qwen) and 10.2 (GLM) |
+| 2026-12-29 | Kaggle `masked-replay-main` v1 | `qwen`, script sha256 `c7f8e564` (the repository file) | running on 2026-12-30 |
+| 2026-12-29 | Kaggle `masked-replay-second` v1, `runs/E032-prompt-or-opening-replay/20261229-kaggle-glm` | `glm`, same script | done in 2.3 hours. 35 of 40 problems. Five ran out of memory on the T4 (four at about 4,096 tokens, one with 4,636 image tokens). Curated in [results/kaggle](results/kaggle) |
+| 2026-12-30 | Server, `./ck run E032` (`replay-qwen`, `replay-glm`) | registered settings, all arms and Amendment 1's. `run.py` and `cuekeep/analysis/replay_arms.py`, checked against the Kaggle script and against a plain rule on both tiny models. `./ck dryrun E032` passed on the laptop | built, not run |
+
+Cost read from the smoke run before submitting: about 2.6 hours for Qwen (mean trace of 2,401 tokens on E013's development problems,
+40 problems per GPU). GLM is 3 to 4 hours if its traces are as long, which is not measured. Each run stops itself at about 5 hours,
+so the total stays below the 12 hours at which the plan says to ask.
 
 ## Results
 

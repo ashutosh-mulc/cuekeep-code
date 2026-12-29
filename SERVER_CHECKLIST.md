@@ -158,6 +158,25 @@ Read this file before doing anything on the server.
 - **All results so far:** [research/results.md](research/results.md).
 - **The plan after this round:** [research/roadmap.md](research/roadmap.md).
 
+**E032, exploratory, on an idle card** ([README](experiments/E032-prompt-or-opening-replay/README.md), no gate). It replays the models'
+own traces to see what later reasoning inherits from the prompt and the opening. It needs no earlier run.
+
+**If another experiment is running in this checkout, do not pull here.** Its conditions load the code when they start. Clone the repo into
+a second folder and run E032 there. The model files are shared through the Hugging Face cache.
+
+| | Step | Time |
+|---|---|---|
+| ☐ | In the folder for E032: `uv sync`, then `./ck dryrun E032` | minutes |
+| ☐ | `./ck smoke E032 --gpus 1`, then `./ck report E032` and send it | minutes |
+| ☐ | `./ck run E032 --gpus 1` | not measured. On T4 cards Qwen took about 5 GPU-hours and GLM 2.3, with 9 of the 12 arms |
+| ☐ | `./ck report E032` and send it | minutes |
+
+- `--gpus 1` is an example. Pick a card with about 45 GB free: both models run side by side (about 14 and 22 GB, estimates, plus long
+  traces). With less, start one model at a time: `./ck run E032 --gpus 1 --only replay-qwen`, then `--only replay-glm`.
+- If a problem fails, the others go on and the condition ends as **failed**, on purpose. Run `./ck run E032` once more. It tries only the
+  missing problems. If they fail again, send the report as it is.
+- Nothing is analysed on the server. The laptop reads the report with `analyze.py`.
+
 ## Progress
 
 The laptop ticks these from the decoded reports; the server cannot push, so it does not tick them.

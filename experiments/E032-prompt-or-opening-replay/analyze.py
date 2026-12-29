@@ -79,21 +79,54 @@ def readings(rows, family, failed=0):
     return out
 
 
+def split_readings(rows, family, valid):
+    """Amendment 1, from step 256: R1 with the fair arm pc in place of po (R1c), and where the prompt's part sits (R5).
+    None for rows without the split arms (the Kaggle runs)."""
+    if not all("pc" in r["arms"] for r in rows):
+        return None
+    k, n = table(rows, list(rows[0]["arms"]), "from_E", 256)
+    pp = lambda i: k["pp"][i].sum()
+    diff = lambda a, b: (lambda i: (k[a][i].sum() - k[b][i].sum()) / pp(i))
+    out = {"n": n}
+    for name, f in {"R1c": diff("wp", "pc"), "opening_alone_fair": lambda i: k["pc"][i].sum() / pp(i),
+                    "damaged_tokens": diff("po", "pc"), "prompt_part": diff("pc", "ww"), "image_part": diff("pk", "ww"),
+                    "question_part": diff("pq", "ww"), "R5": diff("pk", "pq")}.items():
+        out[name], out[name + "_ci"] = with_ci(f, n)
+    r5 = two_sided(out["R5"], out["R5_ci"], "image_tokens", "question_words")
+    if not out["prompt_part_ci"][0] > 0:
+        r5 = "no_prompt_part"
+    out["verdicts"] = {"R1c": two_sided(out["R1c"], out["R1c_ci"], "opening", "prompt"), "R5": r5}
+    if not valid:
+        out["verdicts"] = {x: "not_used" for x in out["verdicts"]}
+    return out
+
+
 def main(folder):
+    """Reads the Kaggle copies (rows_*.jsonl, failed_*.jsonl) and the server's condition folders (replay-*/results.jsonl,
+    failed.jsonl). The family is GLM for a name with "glm" in it, else Qwen."""
     folder = Path(folder)
     groups, lost = {}, {}
-    for f in sorted(folder.glob("rows_*.jsonl")):
+    server = [folder / "replay-qwen", folder / "replay-glm"]      # by name, so backups of older runs are left out
+    for f in sorted(folder.glob("rows_*.jsonl")) + [d / "results.jsonl" for d in server if (d / "results.jsonl").exists()]:
+        fam = "GLM" if "glm" in (f.name if f.name.startswith("rows_") else f.parent.name).lower() else "Qwen"
         for line in open(f):
             r = json.loads(line)
-            groups.setdefault("GLM" if "GLM" in f.name else "Qwen", {})[r["id"]] = r
-    for f in folder.glob("failed_*.jsonl"):
-        lost.setdefault("GLM" if "GLM" in f.name else "Qwen", set()).update(json.loads(x)["order"] for x in open(f))
+            groups.setdefault(fam, {})[r["id"]] = r
+    for f in sorted(folder.glob("failed_*.jsonl")) + [d / "failed.jsonl" for d in server if (d / "failed.jsonl").exists()]:
+        fam = "GLM" if "glm" in (f.name if f.name.startswith("failed_") else f.parent.name).lower() else "Qwen"
+        lost.setdefault(fam, set()).update(json.loads(x)["order"] for x in open(f))
     if not groups:
-        raise SystemExit(f"no rows_*.jsonl in {folder}")
+        raise SystemExit(f"no rows_*.jsonl and no replay-*/results.jsonl in {folder}")
     res = {fam: readings(sorted(g.values(), key=lambda r: r["order"]), fam,
                          len(lost.get(fam, set()) - {r["order"] for r in g.values()})) for fam, g in groups.items()}
     res["general"] = {x: (res["Qwen"]["verdicts"][x] if len(groups) == 2 and
                           res["Qwen"]["verdicts"][x] == res["GLM"]["verdicts"][x] != "not_used" else None) for x in ("R1", "R2", "R3")}
+    for fam, g in groups.items():
+        res[fam]["amendment_1"] = split_readings(sorted(g.values(), key=lambda r: r["order"]), fam, not res[fam]["not_valid"])
+    both = [res[fam]["amendment_1"] for fam in groups]
+    if len(both) == 2 and all(both):
+        res["general"].update({x: both[0]["verdicts"][x] if both[0]["verdicts"][x] == both[1]["verdicts"][x] != "not_used"
+                               else None for x in ("R1c", "R5")})
     (folder / "summary.json").write_text(json.dumps(res, indent=1))
     L = ["# E032: prompt or opening (replay)", ""]
     for fam in groups:
@@ -111,6 +144,18 @@ def main(folder):
               f"| **R3** random third / FastV's third | {c('R3')} |", f"| **R4** no image / FastV's third | {c('R4')} |", "",
               "Mean KL from step 256: " + ", ".join(f"{a} {v:.5f}" for a, v in r["K"].items()), "",
               "Readings: " + ", ".join(f"{a} `{v}`" for a, v in r["verdicts"].items()), ""]
+        if r["amendment_1"]:
+            a1 = r["amendment_1"]
+            c = lambda x: f"{a1[x]:.3f} [{a1[x + '_ci'][0]:.3f}, {a1[x + '_ci'][1]:.3f}]"
+            L += ["Amendment 1, shares of FastV's KL from step 256:", "", "| | value [95 % CI] |", "|---|---|",
+                  f"| opening whole / FastV, fair arm (pc) | {c('opening_alone_fair')} |",
+                  f"| **R1c** opening minus prompt, fair arm | {c('R1c')} |",
+                  f"| what the damaged tokens add to po | {c('damaged_tokens')} |",
+                  f"| the pruned prompt's part (pc minus ww) | {c('prompt_part')} |",
+                  f"| of it, only the kept image tokens pruned (pk minus ww) | {c('image_part')} |",
+                  f"| of it, only the question's words pruned (pq minus ww) | {c('question_part')} |",
+                  f"| **R5** image tokens minus question's words | {c('R5')} |", "",
+                  "Readings: " + ", ".join(f"{a} `{v}`" for a, v in a1["verdicts"].items()), ""]
     L += ["General (both models give it): " + ", ".join(f"{a} {v or 'no'}" for a, v in res["general"].items()), ""]
     (folder / "analysis.md").write_text("\n".join(L))
     print("\n".join(L))

@@ -1,0 +1,19 @@
+{
+ "model": "zai-org/GLM-4.1V-9B-Thinking",
+ "revision": "3c1471e51dc811b589d4d12b1c1c7c1c941267c2",
+ "dtype": "float16",
+ "device_map": "auto",
+ "shards": 1,
+ "n_problems": 40,
+ "max_new_tokens": 4096,
+ "hours": 5.0,
+ "opening": 256,
+ "keep_ratio": 0.333,
+ "k_layer": 2,
+ "bin": 32,
+ "smoke": false,
+ "data_revision": "3bc86196678bad115a923d2851c6821dbe235939",
+ "out": "/kaggle/working",
+ "transformers": "5.23.0",
+ "sha256": "c7f8e56407d295b20aa48f467dc64149930eb429fec4d987fffc906faeb4d755"
+}
