@@ -1,0 +1,23 @@
+# ARS Material Passport `experiment_provenance[]` entry (schema: ARS shared/contracts/passport/experiment_provenance_entry.schema.json).
+# Exported with `python scripts/export_provenance.py`. Keep it honest: ARS integrity gates check claims against it.
+experiment_id: "E036"
+title: "Which look-ups survive when the image is hidden from everything the model writes?"
+description: "Pictures of boxes with arrows. Eight look-ups per question, independent or dependent, mentioned in the prompt or not, with the image hidden from everything the model writes. Teacher forced, two thinking models of two families decide, one Instruct model is reported."
+# GPU experiments are not ARS/LLM sessions, so the ARS repro_lock does not apply. Our configuration trail is
+# runs/<id>/<ts>/{config.yaml,meta.json,env.json}.
+repro_lock: null
+repro_lock_reason: "GPU experiment run outside ARS, with no ARS prompts to hash. Config, git SHA and environment (torch/transformers/CUDA/GPU) are recorded per run in runs/E036/<timestamp>/."
+planned_vs_executed:
+  - planned: "100 pictures with Qwen3-VL-4B-Thinking (decides)"
+    executed: false
+    skip_reason: "not yet run"
+  - planned: "100 pictures with GLM-4.1V-9B-Thinking (decides)"
+    executed: false
+    skip_reason: "not yet run"
+  - planned: "100 pictures with Qwen3-VL-4B-Instruct (reported)"
+    executed: false
+    skip_reason: "not yet run"
+negative_results: []
+known_limitations:
+  - "Drawn pictures and forced answer lines. No free writing, no long reasoning and no natural images."
+  - "Only Qwen has both a thinking and an Instruct model here."

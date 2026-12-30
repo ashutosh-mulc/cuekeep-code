@@ -1,0 +1,32 @@
+# Keep it honest: ARS integrity gates check claims against it.
+experiment_id: "E035"
+title: "Toy tests of sharp questions"
+description: "Seventeen registered tests in five rounds on a small transformer with known truth, and two on E027's boxes. Most predictions failed and are kept."
+repro_lock: null
+repro_lock_reason: "Small networks trained on a laptop CPU with fixed seeds. The code, the seeds and all outputs are in this folder."
+planned_vs_executed:
+  - planned: "Round 1: T1 to T6"
+    executed: true
+    result_file: "experiments/E035-toy-tests-of-sharp-questions/results/round1/visible-0.json"
+  - planned: "Round 2: U1 to U5 and T6 again"
+    executed: true
+    result_file: "experiments/E035-toy-tests-of-sharp-questions/results/round2/visible-0.json"
+  - planned: "Round 3: V1 to V3, new seeds"
+    executed: true
+    result_file: "experiments/E035-toy-tests-of-sharp-questions/results/round3/law-10.json"
+  - planned: "Rounds 4 and 4b: W1 to W4, naming against dependence"
+    executed: true
+    result_file: "experiments/E035-toy-tests-of-sharp-questions/results/round4/last-20.json"
+negative_results:
+  - "W1: mentioning a chain's cells in the question does not rescue it with the image hidden (1.5 % or less in three seeds)."
+  - "W3: networks never trained on a mentioned chain read it as a list, also with the image visible, so W3 tests nothing."
+  - "T1: attention to the image does not fall by dilution. Dividing by the text length over-corrects."
+  - "T3 and T4: a network trained with the image hidden solves dependent look-ups too, because a few prompt tokens carry the whole image."
+  - "T5: undoing the packing makes Qwen's boxes worse (31 to 9 right of 100). They are not in other coordinates."
+  - "U2: 1,000 further training steps with the image hidden bring the last dependent look-up back to 20 to 38 % only."
+  - "U4 and V2: mean attention to the image does not cleanly separate a model that must look from one that need not."
+known_limitations:
+  - "Toy networks of four layers on made up images. Not evidence about Qwen or GLM."
+  - "The toy was changed between rounds: size before round 1, image without unique values in round 2, 20 cells in round 3."
+  - "U3, U4 and T1 have one seed per cell. T6's repeat and U2 have two."
+  - "The predictions were written to disk and hashed before each round, but not committed to git at that time."

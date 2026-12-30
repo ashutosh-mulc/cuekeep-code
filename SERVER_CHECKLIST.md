@@ -177,6 +177,17 @@ a second folder and run E032 there. The model files are shared through the Huggi
   missing problems. If they fail again, send the report as it is.
 - Nothing is analysed on the server. The laptop reads the report with `analyze.py`.
 
+**E036, gate G36, before E032 if both wait** ([README](experiments/E036-named-or-dependent-look-ups-on-real-models/README.md)). It is shorter and decides more. It draws its own
+pictures, needs no dataset and no earlier run, and generates nothing. Run it in the second folder as well.
+
+| | Step | Time |
+|---|---|---|
+| ☐ | `uv sync`, then `./ck dryrun E036` | minutes |
+| ☐ | `./ck smoke E036 --gpus 1`, then `./ck report E036` and send it. `visible_right` should be 29 or more of 32 for every model. If not, stop | minutes |
+| ☐ | `./ck run E036 --gpus 1`, then `./ck report E036` and send it | not measured, well under an hour per model (estimate). Stop and ask above 3 hours |
+
+One model runs at a time, so about 25 GB free is enough (estimate).
+
 ## Progress
 
 The laptop ticks these from the decoded reports; the server cannot push, so it does not tick them.

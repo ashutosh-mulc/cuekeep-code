@@ -47,9 +47,10 @@ def setup(request, tmp_path_factory):
     inp = ad.build_inputs(s["image"], s["question"])
     (sp,) = ad.visual_spans(inp)
     ids = torch.randint(100, 5000, (T,), generator=torch.Generator().manual_seed(5)).tolist()
-    before = F["sdpa"]
+    before = dict(F._local_mapping)
     yield ad, inp, sp, ids
-    F["sdpa"] = before
+    F._local_mapping.clear()                 # leave no entry behind, later tests check that
+    F._local_mapping.update(before)
 
 
 @pytest.mark.integration

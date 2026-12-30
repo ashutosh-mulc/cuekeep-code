@@ -6,6 +6,16 @@ proposal: not approved, not built.** This file is not a pre-registration. The ex
 **Read on 2026-12-28:** E025's D1 is `not_separated`. By the tables below that means E034 and E030 next, not E033. E031
 (D2, D3) is unchanged.
 
+**Checked on 2026-12-30, at the human's request: do E033 and E034 still ask something that is open?** Neither is registered or built.
+
+| | Its question | Is it still open? | Outcome |
+|---|---|---|---|
+| E033 | Why is the opening special? | Its premise was not shown. It runs only if D1 says `opening`, and D1 is `not_separated`. That the image matters most early is also published (2611.28684, 2606.28864) | **closed** by its own rule |
+| E034 | Does the schedule hold on GLM and on large images? | Not answered as such, but no answer would change what we do: E031 did not show the schedule to beat a smaller image, so there is no method to generalise. About 290 job-hours | **not to be built** unless the human asks for it |
+
+What stays ours from this line: with a **thinking** model on MathVerse, dropping the image after 256 tokens still costs 5.3 points [1.3, 9.3] (E031, Qwen). 2606.28864 reports
+"almost no effect" after about 200 steps, for prompted models that are not thinking models and at most 1,024 tokens. GLM's difference in E031 is +3.0 [−3.0, 10.0], not shown.
+
 ## The claim under test
 
 > In a thinking VLM the image matters most at the start of the reasoning. At one budget, keep it whole for the prompt and the

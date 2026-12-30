@@ -1,0 +1,74 @@
+# E036 / gate G36: which look-ups survive when the image is hidden from everything the model writes?
+# Pre-registered in README.md (2026-12-30), before any run.
+#
+#   ./ck dryrun E036                on the laptop first (tiny models, 2 pictures)
+#   ./ck smoke E036 --gpus 0        3 pictures per model, for time and memory
+#   ./ck run E036 --gpus 0          all three models, then the verdict
+#   ./ck report E036
+extends:
+  - configs/base.yaml
+  - configs/model/qwen3_vl_4b_thinking.yaml
+
+tier: gate
+requires_gates: []
+seed: 0
+
+model:                               # "main": Qwen Thinking. Its chat template already opens the reasoning
+  revision: 1de27d8c51f12e819435303b9e84c4e25ba8401e
+  answer_opening: ""
+models:
+  instruct:
+    id: Qwen/Qwen3-VL-4B-Instruct
+    revision: ebb281ec70b05090aa6165b016eac8ec08e71b17
+  glm:                               # GLM writes <think> itself, so the answer lines are put behind it
+    family: glm4v
+    id: zai-org/GLM-4.1V-9B-Thinking
+    revision: 3c1471e51dc811b589d4d12b1c1c7c1c941267c2
+    answer_opening: "<think>"
+
+lookups:
+  first_seed: 0                      # pictures 0 to 99 are the development pictures. A later main run starts at 1000
+  n_pictures: 100
+  n_boxes: 20
+  cell: [192, 128]                   # pixels per box
+
+condition: look-qwen
+conditions:
+  look-qwen:     {kind: lookups, model: main}
+  look-instruct: {kind: lookups, model: instruct}
+  look-glm:      {kind: lookups, model: glm}
+run_conditions: [look-qwen, look-instruct, look-glm]
+jobs: 1                              # short, and it may share the card with E030
+
+smoke:
+  set: ["lookups.n_pictures=3"]
+  jobs: 1
+  show: [id, prompt_tokens, image_tokens, visible_right]      # visible_right should be 29 or more of 32
+  expect: {}
+
+dryrun:
+  prepare:
+    - "{python} -m cuekeep.testing.tiny_glm4v {tmp}/tiny_glm"
+  set:
+    - "model.revision=null"
+    - "models.instruct.id={tmp}/tiny"
+    - "models.instruct.revision=null"
+    - "models.glm.id={tmp}/tiny_glm"
+    - "models.glm.revision=null"
+    - "lookups.n_pictures=2"
+    - "gate.n_items=2"
+  jobs: 3
+
+gate:
+  id: G36
+  n_items: 100
+  deciding: [look-qwen, look-glm]
+  names: {look-qwen: Qwen Thinking, look-instruct: Qwen Instruct, look-glm: GLM Thinking}
+  visible_min: 90                    # percent right with the image visible, in every question
+  floor_max: 20                      # percent right when no word sees the image, in every group of look-ups
+  kept: 70                           # percent right that counts as surviving
+  half: 50                           # below this, list does not survive
+  lost: 30                           # percent right that counts as lost
+  gain: 20                           # points by which mentioned links must beat the others
+  n_boot: 10000
+  seed: 0

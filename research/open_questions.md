@@ -6,6 +6,16 @@ linking the evidence.
 **2026-12-03:** paging and inference optimisation are dropped ([decisions/0009](decisions/0009-drop-paging-focus-attention-and-dstp.md)).
 Q1, Q2, Q5, Q7, Q9, Q10, Q11, Q12 and Q16 belong to that work and are parked, not answered.
 
+**2026-12-30, where the 36 stand.** The table below is unchanged and keeps the details.
+
+| | Which | What it means now |
+|---|---|---|
+| **To answer** | Q36, Q34 | Why does hiding the image hurt while the model writes? E036 is built for this |
+| **To check** | Q8, Q17 | Has anyone released code (look again in January 2027)? Does our DSTP match the earlier harness, if we quote its numbers? |
+| **Care when reading results** | Q20, Q25, Q26, Q27, Q29, Q30, Q35 | Not questions to work on. Length caps, rerun noise, small samples, short traces, ChartQA's scoring, budgets at different layers |
+| **Answered** | Q4, Q14, Q15, Q18, Q23, Q28, Q31, Q32, Q33 | Q15 by the trace lengths in Q29, Q23 by G15 and G22, Q33 by G26 (300 problems, interval above 0) |
+| **Belong to dropped work** | Q1, Q2, Q3, Q5, Q6, Q7, Q9 to Q13, Q16, Q19, Q21, Q22, Q24 | Paging, its reference runs, chart pairs and local setup |
+
 | # | Question / risk | Severity | Resolved by | Status |
 |---|---|---|---|---|
 | Q1 | Does the log m pooled stand-in approximate attention well on *real* Qwen3-VL keys, given that RoPE spreads keys within a region? Pool pre- or post-RoPE? | High | E001 (gate G2, then main) | open |
@@ -43,3 +53,4 @@ Q1, Q2, Q5, Q7, Q9, Q10, Q11, Q12 and Q16 belong to that work and are parked, no
 | Q33 | G25 (E024) passes on `sched256` − `fastv-matched` ≥ 3 points at 100 MathVerse problems. Rerun noise there may be larger: 3 of 83 correctness verdicts differ between G11's Full and E013's rerun (scorer version 1, two torch builds), a 95 % band of about ±3.7 points at n = 100. Item sampling adds more | High (G25 releases about 60 GPU-hours, E025 and E026) | Keep the registered rule. Read a G25 result within about 4 points of zero as unresolved in the text, and let G26 (300 problems, decided on a CI) carry the claim. Recompute the band after server step 1 | open (2026-12-24, from E023). G25 read +14.0 [4.0, 24.0], well outside that zone |
 | Q34 | arXiv 2612.18988 finds that hiding the image from generated tokens costs non-thinking VLMs about 3 points on MMStar. The same mask costs our thinking models 35 to 46 on MathVerse. Is it the benchmark, the thinking model, or both? | High (it decides the paper's main claim) | E028 (G28), pre-registered and built | open (2026-12-25) |
 | Q35 | Token budgets at different layers are not comparable. VisionPulse keeps at most 10 % of the image tokens, but only from layer 17 of 36, so layers 0 to 16 see the whole image. Averaged over all layers it still sees about 52 %. FastV as we usually run it (a third of the tokens from layer 2) sees about 37 %. A budget from the VisionPulse paper set beside one of ours would mislead | High (how E029 and E030 are read beside E025) | Compare budgets only between arms that prune from the same layer. E030 reports the visible share at the pruned layers and averaged over all layers. In the paper, give the layer with every budget | open (2026-12-26, from reimplementing VisionPulse, decision 0019) |
+| Q36 | In the toy, hiding the image costs exactly the look-ups that depend on an earlier answer (E035). Mentioning their cells in the question does not help, although the values are then in the prompt (rounds 4 and 4b). Does this hold in Qwen and GLM, and how many links ahead does their prompt work out? | High (it would be the paper's main claim) | A real model test with one picture and eight facts in every arm. E036 (G36), built 2026-12-30, not run (decisions/0020) | open (2026-12-29) |

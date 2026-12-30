@@ -1535,3 +1535,7 @@ ANALYZERS.update(_VISIONPULSE)
 from .schedule_design_analysis import ANALYZERS as _SCHEDULE_DESIGN
 
 ANALYZERS.update(_SCHEDULE_DESIGN)
+
+from .lookup_analysis import ANALYZERS as _LOOKUPS
+
+ANALYZERS.update(_LOOKUPS)

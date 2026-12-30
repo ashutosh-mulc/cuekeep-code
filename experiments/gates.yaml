@@ -419,3 +419,11 @@ gates:
     note: Pre-registered 2026-12-26, after E025 had started and before any E025 result was read. Passes
       when the two Qwen arms and E025's four reference runs are complete. D2 and D3 are findings either
       way, and GLM is reported only. About 60 job-hours (estimate), so the human approves it first.
+  G36:
+    title: Which look-ups survive when the image is hidden from everything the model writes?
+    experiment: E036-named-or-dependent-look-ups-on-real-models
+    unlocks:
+    - the choice of the method to build (name things in the prompt, or a fine-tune)
+    status: pending
+    note: Pre-registered 2026-12-30, before any run. Passes when both thinking models give the same buildable
+      verdict (mention_rescues or there_but_unused). prompt_holds_little or looks_ahead ends decision 0020.
