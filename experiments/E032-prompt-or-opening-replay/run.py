@@ -72,14 +72,15 @@ def main(cfg: dict, run) -> Dict[str, Any]:
             ids = [int(x) for x in gen["token_ids"].tolist()]
             if not ids:
                 raise RuntimeError("the model generated no tokens")
-            row = {"id": it["id"], "order": j, "capped": bool(gen["truncated"]), "gen_s": round(time.time() - t1, 1),
+            row = {"id": it["id"], "condition": name, "order": j, "capped": bool(gen["truncated"]),
+                   "gen_s": round(time.time() - t1, 1),
                    **replay_trace(adapter, inputs, ids, close_id, cfg["opening"], cfg["keep_ratio"], cfg["k_layer"],
                                   cfg["profile_bin"], seed=j)}
         except Exception as e:                       # one bad problem must not stop the others
             err = f"{type(e).__name__}: {str(e)[:300]}"
         if err:                                      # outside the except block, which still holds the GPU tensors
             failed += 1
-            append_jsonl(out / "failed.jsonl", {"id": it["id"], "order": j, "error": err})
+            append_jsonl(out / "failed.jsonl", {"id": it["id"], "condition": name, "order": j, "error": err})
             print(f"[E032] {name} {k}/{len(todo)} {it['id']}: FAILED, {err}", flush=True)
             gc.collect()
             if torch.cuda.is_available():

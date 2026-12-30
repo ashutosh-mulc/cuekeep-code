@@ -200,6 +200,19 @@ def test_a_failed_problem_leaves_the_condition_unfinished_and_is_tried_again(mon
     assert go() == {"condition": "c", "n": 5} and tried == [1, 3, 3]
 
 
+def test_the_rows_pass_the_smoke_check(monkeypatch, tmp_path):
+    """./ck smoke finds a condition's rows by their condition field. Without it a good smoke run is reported as failed."""
+    from cuekeep.cli import smoke_problems
+    from cuekeep.tracking.records import read_jsonl
+
+    go, _ = _start(monkeypatch, tmp_path, {3})
+    with pytest.raises(RuntimeError, match="1 of 5"):
+        go()
+    rows = read_jsonl(tmp_path / "results.jsonl")[0]
+    assert len(rows) == 4 and smoke_problems(rows, {}, ["c"]) == []
+    assert [r["condition"] for r in read_jsonl(tmp_path / "failed.jsonl")[0]] == ["c"]
+
+
 def test_a_general_fault_stops_at_once(monkeypatch, tmp_path):
     go, tried = _start(monkeypatch, tmp_path, set(range(5)))
     with pytest.raises(RuntimeError, match="first 3 problems all failed"):
