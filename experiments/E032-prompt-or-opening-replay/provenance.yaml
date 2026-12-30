@@ -6,8 +6,8 @@ repro_lock: null
 repro_lock_reason: "GPU experiment run outside ARS, on Kaggle, with no ARS prompts to hash. The script's SHA-256, its settings and the library versions are printed in the run log and kept in runs/E032-prompt-or-opening-replay/."
 planned_vs_executed:
   - planned: "Replay on 80 development problems with Qwen3-VL-4B-Thinking"
-    executed: false
-    skip_reason: "not yet run"
+    executed: true
+    result_file: experiments/E032-prompt-or-opening-replay/results/kaggle/rows_qwen.jsonl
   - planned: "Replay on 40 development problems with GLM-4.1V-9B-Thinking"
     executed: true
     result_file: experiments/E032-prompt-or-opening-replay/results/kaggle/rows_glm.jsonl
@@ -16,6 +16,7 @@ planned_vs_executed:
     skip_reason: "not yet run"
 negative_results:
   - "GLM on Kaggle: 5 of 40 problems ran out of memory, more than the registered 10 %, so its readings are not used."
+  - "Qwen on Kaggle: 8 of 80 problems ran out of memory, exactly the allowed 10 %. The hypothesis that the opening matters more than the prompt is not supported (R1 reads prompt, with the flaw of arm po)."
 known_limitations:
   - "In the registered arm po the opening reads image tokens computed under the prompt mask, which biases R1 towards the prompt (Amendment 1)."
   - "Teacher forcing fixes the text, so the measure is damage to next-token predictions, not accuracy."

@@ -130,7 +130,7 @@ used, for both models. The Kaggle runs are reported beside it as a repeat on oth
 | Date | Run | What | Status |
 |---|---|---|---|
 | 2026-12-26 | Kaggle `masked-replay-smoke` v1, `runs/E032-prompt-or-opening-replay/20261226-163228-kaggle-smoke` | smoke, earlier version of the script (sha256 of the uploaded text `d2b593f2`) | done in 12 min of T4 x2, no worker failed. Agreement with the trace 0.997 to 1.000 in float16, 0.990 and 0.998 in bfloat16. Null KL prints as 0.0000. Peak memory 10.5 GB (Qwen) and 11.8 GB (GLM) at up to 900 tokens, so longer traces are not tested. Speed 13.0 to 15.4 tokens/s (Qwen) and 10.2 (GLM) |
-| 2026-12-29 | Kaggle `masked-replay-main` v1 | `qwen`, script sha256 `c7f8e564` (the repository file) | running on 2026-12-30 |
+| 2026-12-29 | Kaggle `masked-replay-main` v1, `runs/E032-prompt-or-opening-replay/20261229-kaggle-qwen` | `qwen`, script sha256 `c7f8e564` (the repository file) | done in 3.5 hours. 72 of 80 problems. Eight ran out of memory on the T4. Curated in [results/kaggle](results/kaggle) |
 | 2026-12-29 | Kaggle `masked-replay-second` v1, `runs/E032-prompt-or-opening-replay/20261229-kaggle-glm` | `glm`, same script | done in 2.3 hours. 35 of 40 problems. Five ran out of memory on the T4 (four at about 4,096 tokens, one with 4,636 image tokens). Curated in [results/kaggle](results/kaggle) |
 | 2026-12-30 | Server, `./ck run E032` (`replay-qwen`, `replay-glm`) | registered settings, all arms and Amendment 1's. `run.py` and `cuekeep/analysis/replay_arms.py`, checked against the Kaggle script and against a plain rule on both tiny models. `./ck dryrun E032` passed on the laptop | built, not run |
 
@@ -140,4 +140,23 @@ so the total stays below the 12 hours at which the plan says to ask.
 
 ## Results
 
-_None yet._
+### Kaggle runs (2026-12-30), the repeat on other hardware
+
+Damage from step 256 on, as a share of FastV's. Files and all numbers: [results/kaggle/analysis.md](results/kaggle/analysis.md).
+
+| | Qwen, 70 problems | GLM, 29 problems |
+|---|---|---|
+| prompt whole (`wp`) | 0.713 [0.648, 0.779] | 0.615 [0.555, 0.683] |
+| opening whole (`po`, flawed) | 0.860 [0.796, 0.926] | 0.863 [0.739, 1.008] |
+| both whole, the schedule (`ww`) | 0.485 [0.412, 0.555] | 0.394 [0.315, 0.467] |
+| R1, opening minus prompt | −0.147 [−0.237, −0.055], `prompt` | −0.248 [−0.408, −0.098], not used |
+| R2, opening minus a later window | 0.125 [0.058, 0.205], `opening_special` | 0.149 [0.047, 0.266], not used |
+| R3, a random third over FastV's third | 1.065 [0.915, 1.281], `unclear` | 0.992 [0.805, 1.234], not used |
+
+- **Validity.** Qwen passes every check, with 8 of 80 problems failed, which is exactly the 10 % allowed. GLM has 5 of 40 failed, over the limit,
+  so its readings are not used. By the rule for "general" no reading holds for both models.
+- **What Qwen shows.** Leaving the prompt whole removes 29 % of FastV's later damage, although every generated token still sees only a third.
+  This does not depend on the flawed arm.
+- **What it does not show.** That the prompt matters more than the opening. `po` makes the opening look worse (Amendment 1). The server run with `pc` decides.
+- **What failed.** All 13 failures are out of memory on a 16 GB card. That selects against long traces and large images, so these numbers
+  lean towards the easier part of the sample. The server run has no such limit.
